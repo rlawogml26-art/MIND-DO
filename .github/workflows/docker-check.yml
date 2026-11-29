@@ -82,6 +82,15 @@ jobs:
           docker logs api
           test "$code" = 401
 
+      # 서버 오류 처리기는 로그를 남기지 않아서, 실패하면 앱과 같은 드라이버로 직접 붙어 에러 문구를 본다
+      - name: Diagnose DB connection
+        if: failure()
+        run: >-
+          docker run --rm --network host mindo-api:ci node -e
+          "require('mariadb').createConnection({host:'127.0.0.1',port:3306,user:'root',password:'ci',database:'memore_ci'})
+          .then(c=>{console.log('mariadb connect ok');return c.end()})
+          .catch(e=>{console.error('mariadb error:',e.code,e.message);process.exit(1)})"
+
       # --init은 작업 정의 initProcessEnabled와 같은 역할. 종료 신호를 받고 바로 멈춰야 한다
       - name: Stops on SIGTERM
         run: |
