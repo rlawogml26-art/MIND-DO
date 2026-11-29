@@ -186,7 +186,8 @@ function memoOp(memo: DesignMemo, text: string): DrawText {
       color: memo.color,
       align: memo.align,
       rotate: 0,
-      // 칸은 메모 최대 길이가 다 들어가는 크기로 만든다(플러그인 검사). 기기 글꼴 차이로 넘칠 때만 칸 안에서 끝낸다
+      // 칸에 들어가는 줄까지만 그리고 넘치면 말줄임표로 끝낸다.
+      // 후속 Issue #140: 잘린 메모를 누르면 전체 메모를 보여 주는 화면을 붙인다
       maxLines: Math.max(1, Math.floor(memo.h / (memo.size * memo.lineHeight))),
       letterSpacing: memo.letterSpacing,
       lineHeight: memo.lineHeight,

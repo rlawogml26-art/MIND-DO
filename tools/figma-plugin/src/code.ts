@@ -1190,15 +1190,15 @@ function readMemo(
   }
   lineHeight = Math.min(3, Math.max(1, Math.round(lineHeight * 100) / 100));
 
-  // 메모를 자르지 않으려고, 최대 길이가 다 들어가지 않는 칸은 막는다.
+  // 긴 메모는 앱에서 잘라 보여 주므로 막지 않는다. 디자이너가 칸 크기를 정할 때 참고하도록 대략 몇 자가 들어가는지만 알린다.
   // 한글은 한 글자가 글자 크기만큼 넓다고 보고 센다 (띄어쓰기·영문은 더 좁아서 실제로는 더 들어감)
   const lines = Math.floor(box.h / (size * lineHeight));
   const perLine = Math.floor(box.w / Math.max(1, size + letterSpacing));
   const fits = lines * perLine;
   if (fits < PERSONAL_TICKET_MEMO_MAX) {
     report(
-      "error",
-      `메모 칸에 ${PERSONAL_TICKET_MEMO_MAX}자가 다 들어가지 않아요 (대략 ${fits}자). 칸을 키우거나 글자 크기·줄 간격을 줄여 주세요.`,
+      "warn",
+      `메모 칸에 대략 ${fits}자까지 들어가요. 이보다 긴 메모는 앱에서 말줄임표로 잘리고, 눌러서 전체를 보게 돼요.`,
     );
   }
   const align =
