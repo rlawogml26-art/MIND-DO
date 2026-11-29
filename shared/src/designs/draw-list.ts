@@ -3,7 +3,12 @@ import {
   DESIGN_PHOTO_COUNTS,
   type DesignOrientation,
 } from "./constants.js";
-import type { DesignFile, DesignPhotoSlot, DesignText } from "./schema.js";
+import type {
+  DesignFile,
+  DesignMemo,
+  DesignPhotoSlot,
+  DesignText,
+} from "./schema.js";
 
 // 디자인 파일을 "무엇을 어디에 어떤 순서로 그릴지" 목록으로 바꾼다 (AGENTS.md "티켓 디자인").
 // 앱 렌더러와 피그마 플러그인 미리보기가 이 목록대로 칠하기만 하도록, 판단은 여기 한 곳에만 둔다.
@@ -38,7 +43,10 @@ export type DrawPhoto = {
 export type DrawText = {
   kind: "text";
   text: string;
-  style: Omit<DesignText, "bind" | "value" | "fallback">;
+  // lineHeight는 뒷면 메모처럼 여러 줄인 글자만 쓴다 (글자 크기 대비 줄 높이). 없으면 글꼴 기본 줄 높이
+  style: Omit<DesignText, "bind" | "value" | "fallback"> & {
+    lineHeight?: number;
+  };
 };
 
 export type DrawOp = DrawImage | DrawPhoto | DrawText;
@@ -152,6 +160,59 @@ export function buildDrawList(
   ops.push(...textOps(design.stub.texts, values, stub));
   ops.push(...textOps(variant.texts, values, body));
 
+  return {
+    orientation: design.orientation,
+    width: layout.ticket.w,
+    height: layout.ticket.h,
+    cornerRadius: design.shape.cornerRadius,
+    notchRadius: design.shape.notchRadius,
+    notches: layout.notches,
+    ops,
+  };
+}
+
+function memoOp(memo: DesignMemo, text: string): DrawText {
+  return {
+    kind: "text",
+    text,
+    style: {
+      x: memo.x,
+      y: memo.y,
+      w: memo.w,
+      h: memo.h,
+      font: memo.font,
+      size: memo.size,
+      weight: memo.weight,
+      color: memo.color,
+      align: memo.align,
+      rotate: 0,
+      // 칸은 메모 최대 길이가 다 들어가는 크기로 만든다(플러그인 검사). 기기 글꼴 차이로 넘칠 때만 칸 안에서 끝낸다
+      maxLines: Math.max(1, Math.floor(memo.h / (memo.size * memo.lineHeight))),
+      letterSpacing: memo.letterSpacing,
+      lineHeight: memo.lineHeight,
+    },
+  };
+}
+
+// 뒷면: 뒷면 그림 → 메모 글자. 뒷면이 없는 디자인이면 null (앱이 기본 뒷면을 쓴다)
+export function buildBackDrawList(
+  design: DesignFile,
+  memo: string | null | undefined,
+): DrawList | null {
+  if (!design.back) return null;
+  const layout = DESIGN_LAYOUTS[design.orientation];
+  const ops: DrawOp[] = [
+    {
+      kind: "image",
+      file: design.back.image,
+      x: 0,
+      y: 0,
+      w: layout.ticket.w,
+      h: layout.ticket.h,
+    },
+  ];
+  const text = (memo ?? "").trim();
+  if (text) ops.push(memoOp(design.back.memo, text));
   return {
     orientation: design.orientation,
     width: layout.ticket.w,

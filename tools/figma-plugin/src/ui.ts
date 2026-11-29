@@ -104,6 +104,7 @@ $("blank-vertical").addEventListener("click", () =>
 $("background").addEventListener("click", () =>
   send({ type: "apply-background" }),
 );
+$("attach-back").addEventListener("click", () => send({ type: "attach-back" }));
 $("check").addEventListener("click", () => {
   notice("검사하는 중…");
   send({ type: "check" });
@@ -113,7 +114,7 @@ $("export").addEventListener("click", () => {
   send({ type: "export" });
 });
 function toAssignRole(v: string | undefined): AssignRole | undefined {
-  if (v === "photo") return v;
+  if (v === "photo" || v === "memo") return v;
   return DESIGN_TEXT_BINDS.find((b) => b === v);
 }
 
@@ -240,6 +241,9 @@ async function buildZip(
     ...design,
     stub: { ...design.stub, image: fileOf(design.stub.image) },
     body,
+    ...(design.back
+      ? { back: { ...design.back, image: fileOf(design.back.image) } }
+      : {}),
   };
   const json = JSON.stringify(out, null, 2) + "\n";
   zip.file(`shared/src/designs/${design.category}/${design.id}.json`, json);

@@ -58,11 +58,12 @@ export type PreparedImage = {
   removedPercent: number;
 };
 
-export type AssignRole = "photo" | TextBind;
+export type AssignRole = "photo" | "memo" | TextBind;
 
 export type ToCode =
   | { type: "create-blank"; orientation: DesignOrientation }
   | { type: "apply-background" }
+  | { type: "attach-back" }
   | { type: "image-prepared"; id: number; result: PreparedImage }
   | { type: "save-meta"; meta: Meta }
   | { type: "check" }

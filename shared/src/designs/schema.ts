@@ -95,6 +95,27 @@ export const designTextSchema = z
     message: "static 글자는 value가 필요합니다",
   });
 
+// 뒷면 메모 칸 (11/29). 디자이너가 피그마에서 `text:memo`로 둔 상자의 위치·글꼴·색을 그대로 쓴다.
+// 좌표는 티켓 한 장(가로형 2000×800, 세로형 800×2000)의 왼쪽 위가 기준이다.
+// 글자 크기는 디자이너가 정한 대로 쓰고 자동으로 줄이지 않는다. 메모 최대 길이(500자)가 칸에 다 들어가야 하며,
+// 플러그인 [검사]가 넉넉하게 어림해 들어가지 않으면 막는다 (메모를 자르지 않기 위해)
+export const designMemoSchema = z.object({
+  ...box,
+  font: z.enum(DESIGN_FONT_IDS),
+  size: z.number().min(16).max(120),
+  weight: z.enum(["regular", "bold"]).default("regular"),
+  color: hex,
+  align: z.enum(["left", "center", "right"]).default("left"),
+  // 글자 크기 대비 줄 높이
+  lineHeight: z.number().min(1).max(3).default(1.4),
+  letterSpacing: z.number().min(-20).max(60).default(0),
+});
+
+export const designBackSchema = z.object({
+  image: imageFile,
+  memo: designMemoSchema,
+});
+
 export const designBodyVariantSchema = z.object({
   under: imageFile,
   over: imageFile.optional(),
@@ -127,6 +148,10 @@ export const designFileSchema = z
       "3": designBodyVariantSchema,
       "4": designBodyVariantSchema,
     }),
+    // 뒷면 그림 + 메모 칸. 디자인마다 꼭 있어야 하지만, 이미 올라온 디자인에 뒷면이 다 들어올 때까지는 선택 칸으로 둔다.
+    // 새로 내보내는 디자인은 플러그인 [검사]가 뒷면이 없으면 막는다
+    // 후속 Issue #138: 모든 디자인에 뒷면이 들어오면 .optional()을 지워 필수로 바꾼다
+    back: designBackSchema.optional(),
   })
   .superRefine((d, ctx) => {
     const layout = DESIGN_LAYOUTS[d.orientation];
@@ -203,10 +228,15 @@ export const designFileSchema = z
         inside(shownBox(t), layout.body, "개인 쪽", ["body", n, "texts", i]),
       );
     }
+    if (d.back) {
+      inside(d.back.memo, layout.ticket, "뒷면", ["back", "memo"]);
+    }
   });
 
 export type DesignPhotoSlot = z.infer<typeof designPhotoSlotSchema>;
 export type DesignText = z.infer<typeof designTextSchema>;
 export type DesignBodyVariant = z.infer<typeof designBodyVariantSchema>;
+export type DesignMemo = z.infer<typeof designMemoSchema>;
+export type DesignBack = z.infer<typeof designBackSchema>;
 export type DesignFile = z.infer<typeof designFileSchema>;
 export type DesignCategory = (typeof DESIGN_CATEGORIES)[number];

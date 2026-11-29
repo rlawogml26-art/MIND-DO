@@ -107,12 +107,14 @@ for (const entry of readdirSync(designsDir)) {
       checkImage(d.id, d.body[n].under, layout.body, owner);
       if (d.body[n].over) checkImage(d.id, d.body[n].over, layout.body, owner);
     }
+    if (d.back) checkImage(d.id, d.back.image, layout.ticket, owner);
     // 디자인 파일이 쓰지 않는 그림 (다시 내보낼 때 예전 그림이 남은 경우). 앱 용량만 늘린다
     const used = new Set([
       d.stub.image,
       ...DESIGN_PHOTO_COUNTS.flatMap((n) =>
         [d.body[n].under, d.body[n].over].filter(Boolean),
       ),
+      ...(d.back ? [d.back.image] : []),
     ]);
     const assetDir = join(assetsDir, d.id);
     if (isDir(assetDir)) {
