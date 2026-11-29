@@ -319,7 +319,6 @@ type TicketListEntry = {
 };
 
 export default function MyPageScreen({
-  currentUserId,
   onOpenHome,
   onOpenGroup,
   onOpenStore,
@@ -327,7 +326,6 @@ export default function MyPageScreen({
   savedProfile,
   onSaveProfile,
 }: {
-  currentUserId: number;
   onOpenHome: () => void;
   onOpenGroup?: () => void;
   onOpenStore: () => void;
