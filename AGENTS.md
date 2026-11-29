@@ -1,29 +1,29 @@
 # AGENTS.md — MIND-DO AI 작업 규칙
 
-> v1.27 · 최종 업데이트: 2026-11-24. 이 문서에 없는 사항은 추측해서 정하지 말고 사용자에게 묻는다.
+> v1.28 · 최종 업데이트: 2026-11-29. 이 문서에 없는 사항은 추측해서 정하지 말고 사용자에게 묻는다.
 
 ## 아키텍처 (코드를 짜기 전에 전제로 둘 것)
 
 - 앱: React Native + Expo + TypeScript (`frontend/`)
 - API 서버: Node.js + Express + TypeScript (`backend/`), DB 접근은 Prisma 7, 입력 검증은 zod
 - 공통 코드: `shared/` (프론트·백엔드가 함께 가져다 쓴다)
-- 요청 흐름: 앱 → HTTPS → ALB → EC2(API 서버) → RDS MySQL
-- HTTPS는 ALB에서 끝나고, ALB → EC2 구간은 HTTP다. 그래서 Express는 `trust proxy`를 `1`(앞단 프록시가 ALB 하나)로 설정해 원래 요청이 HTTPS였음을 인식해야 한다. `true`로 두지 않는다.
+- 요청 흐름: 앱 → HTTPS → ALB → ECS Fargate 컨테이너(API 서버) → RDS MySQL
+- HTTPS는 ALB에서 끝나고, ALB → 컨테이너 구간은 HTTP다. 그래서 Express는 `trust proxy`를 `1`(앞단 프록시가 ALB 하나)로 설정해 원래 요청이 HTTPS였음을 인식해야 한다. `true`로 두지 않는다.
 - dev·운영 두 환경이 있다. 코드는 같고 환경변수만 다르다. 코드에 환경별 분기를 직접 쓰지 않는다. 주소는 서브도메인으로 나뉜다 (`dev-api.memore.site`, `api.memore.site`).
 - `NODE_ENV`나 주소 값을 보고 기능을 켜고 끄지 않는다. 환경마다 달라야 하는 기능은 기능 단위 환경변수(예: `SWAGGER_ENABLED`)로 켜고 끈다.
-- EC2는 ALB를 통한 요청만 받는다. RDS는 외부에서 접근할 수 없는 프라이빗 영역에 있다.
-- EC2는 Auto Scaling으로 **언제든 교체·추가될 수 있다.**
+- 컨테이너는 공인 IP 없이 프라이빗 서브넷에 있고 ALB를 통한 요청만 받는다. 바깥(S3·Bedrock 등)으로 나가는 통신은 NAT Gateway를 거친다. RDS도 외부에서 접근할 수 없는 프라이빗 영역에 있다.
+- 컨테이너는 배포·장애 때마다 ECS가 **언제든 교체·추가할 수 있다.**
 - 사진·미디어는 비공개 S3에 저장하고, 서버가 발급한 S3 Presigned URL(시간 제한 링크)로만 제공한다. CDN(CloudFront)은 현재 쓰지 않는다.
 - 운영 비밀값은 AWS Parameter Store에 있다. 코드는 환경변수로만 읽는다.
 - 인증은 JWT. 토큰은 서버가 httpOnly 쿠키로 주고받는다.
-- 배포는 GitHub Actions → CodeDeploy로만 한다. 서버에 직접 접속해 코드를 고치지 않는다.
-- 서버는 컨테이너(ECS)로 옮길 예정이다. 아래 규칙(상태 저장 금지, 환경변수, 기본 자격 증명)을 지키면 옮길 때 코드를 고치지 않는다. 인프라·배포 변경은 팀장만 한다.
+- 배포는 GitHub Actions(develop 병합) → Docker 이미지 → ECR → ECS로만 한다. DB 마이그레이션도 이 배포 안에서 실행된다. 컨테이너에 접속해 코드를 고치지 않는다.
+- 인프라·배포 변경은 팀장만 한다. 코드에서 새 환경변수를 필수로 읽게 되면 사용자에게 알린다. ECS 작업 정의에 그 변수를 추가하지 않으면 컨테이너가 시작 직후 죽는다.
 
 ## 아키텍처에서 나오는 규칙
 
 - **서버 디스크에 파일·세션·상태를 저장하지 않는다.** 서버가 교체되면 사라진다. 파일은 S3, 데이터는 DB에 둔다.
 - **비밀값(DB 비밀번호, JWT 비밀키, AWS 키, API 키)을 코드에 쓰지 않는다.** 환경변수로만 읽고, `.env`는 커밋하지 않는다. 새 환경변수가 필요하면 `.env.example`에 이름만 추가하고 사용자에게 알린다.
-- **AWS 액세스 키를 쓰는 코드를 작성하지 않는다.** 서버(EC2)는 IAM Role로 AWS 권한을 받는다. AWS SDK 클라이언트를 만들 때 accessKeyId, secretAccessKey를 넘기지 않고 SDK 기본 자격 증명을 그대로 쓴다.
+- **AWS 액세스 키를 쓰는 코드를 작성하지 않는다.** 서버(ECS 컨테이너)는 IAM Role(작업 역할)로 AWS 권한을 받는다. AWS SDK 클라이언트를 만들 때 accessKeyId, secretAccessKey를 넘기지 않고 SDK 기본 자격 증명을 그대로 쓴다.
 - 사용자에게 실제 키·비밀번호·토큰 값을 묻거나 대화에 붙여넣으라고 요청하지 않는다. 필요하면 환경변수 이름만 안내한다.
 - **앱(`frontend/`)과 `shared/`에는 비밀값을 넣지 않는다.** 앱 코드는 사용자 휴대폰에 설치되므로 누구나 꺼내볼 수 있다. `EXPO_PUBLIC_`으로 시작하는 환경변수도 마찬가지다.
 - DB는 백엔드의 Prisma로만 접근한다. 앱이 DB나 S3 접속 정보를 직접 가지지 않는다.
@@ -218,7 +218,7 @@
 다음 파일은 수정하지 않는다. 수정이 필요하다고 판단되면 이유를 설명하고 사용자에게 묻는다.
 
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/` 아래 전체
-- 배포 파일: `appspec.yml`, `deploy/` 아래 전체
+- 배포 파일: `Dockerfile`, `.dockerignore`, `deploy/` 아래 전체 (RDS 인증서)
 - 루트 설정 파일: `package.json`, `.npmrc`, `.nvmrc`, `.gitattributes`, `.gitignore`, `eslint.config.mjs`, `.prettierrc.json`, `.prettierignore`, `tsconfig.base.json`
 - 각 폴더의 `tsconfig.json`
 - 설정 파일을 새로 만들거나 추가하지 않는다 (예: 폴더별 ESLint·Prettier 설정). 단, 폴더별 `.gitignore`는 허용한다.
