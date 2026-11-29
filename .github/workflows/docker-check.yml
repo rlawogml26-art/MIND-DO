@@ -55,7 +55,7 @@ jobs:
         run: |
           docker run -d --init --name api --network host \
             -e DATABASE_URL=mysql://root:ci@127.0.0.1:3306/memore_ci -e DB_SSL_CA_PATH= \
-            -e JWT_SECRET=ci -e ACCESS_TOKEN_TTL_SECONDS=3600 -e REFRESH_TOKEN_TTL_SECONDS=2592000 \
+            -e JWT_SECRET="$(openssl rand -hex 32)" -e ACCESS_TOKEN_TTL_SECONDS=3600 -e REFRESH_TOKEN_TTL_SECONDS=2592000 \
             -e COOKIE_SECURE=true -e INVITE_LINK_TTL_HOURS=24 -e INVITE_BASE_URL=https://memore.site \
             -e AWS_REGION=ap-northeast-2 -e S3_BUCKET_NAME=ci \
             -e S3_UPLOAD_URL_EXPIRES_IN_SECONDS=300 -e S3_VIEW_URL_EXPIRES_IN_SECONDS=3600 \
@@ -81,15 +81,6 @@ jobs:
           echo "login status: $code"
           docker logs api
           test "$code" = 401
-
-      # 서버 오류 처리기는 로그를 남기지 않아서, 실패하면 앱과 같은 드라이버로 직접 붙어 에러 문구를 본다
-      - name: Diagnose DB connection
-        if: failure()
-        run: >-
-          docker run --rm --network host mindo-api:ci node -e
-          "require('mariadb').createConnection({host:'127.0.0.1',port:3306,user:'root',password:'ci',database:'memore_ci'})
-          .then(c=>{console.log('mariadb connect ok');return c.end()})
-          .catch(e=>{console.error('mariadb error:',e.code,e.message);process.exit(1)})"
 
       # --init은 작업 정의 initProcessEnabled와 같은 역할. 종료 신호를 받고 바로 멈춰야 한다
       - name: Stops on SIGTERM
