@@ -279,17 +279,17 @@ export default function SharedTicketEditor({
 
   if (selected) {
     const previewWidth = Math.max(1, Math.min(360, width - 48));
-    const dispenserDesignId = issued?.design.designId ?? selected.design.designId;
-    const title =
-      issued
-        ? printing
-          ? "발권 중"
-          : "발권 완료"
-        : stage === "decorate"
-          ? "티켓 꾸미기"
-          : stage === "memo"
-            ? "뒷면 메모"
-            : "발권하기";
+    const dispenserDesignId =
+      issued?.design.designId ?? selected.design.designId;
+    const title = issued
+      ? printing
+        ? "발권 중"
+        : "발권 완료"
+      : stage === "decorate"
+        ? "티켓 꾸미기"
+        : stage === "memo"
+          ? "뒷면 메모"
+          : "발권하기";
     const openMemo = () => {
       setMemoBeforeEdit({ text: memo, appearance: memoAppearance });
       setStage("memo");
@@ -459,9 +459,7 @@ export default function SharedTicketEditor({
                                     0,
                                   ],
                                 })
-                              : -dispenserWidth +
-                                dispenserOutputPadding +
-                                4,
+                              : -dispenserWidth + dispenserOutputPadding + 4,
                           },
                         ],
                       },
@@ -504,9 +502,7 @@ export default function SharedTicketEditor({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: busy || printing }}
-                  disabled={
-                    busy || printing || (!issued && editingUnavailable)
-                  }
+                  disabled={busy || printing || (!issued && editingUnavailable)}
                   onPress={issued ? onOpenTodaysTickets : () => void save()}
                   style={[
                     styles.issueButton,

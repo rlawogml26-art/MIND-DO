@@ -783,25 +783,23 @@ export default function HomeScreen({
                         }}
                       >
                         {ownTicket.ticket.design ? (
-                            <TicketRenderer
-                              designId={ownTicket.ticket.design.designId}
-                              photoUris={ownTicket.ticket.photos.map(
-                                (photo) => photo.url,
-                              )}
-                              values={ownTicket.values}
-                              width={width}
-                              lieDown
-                            />
-                          ) : (
-                            <PersonalPhotoTicket
-                              ticket={ownTicket.ticket}
-                              width={width}
-                            />
-                          )}
+                          <TicketRenderer
+                            designId={ownTicket.ticket.design.designId}
+                            photoUris={ownTicket.ticket.photos.map(
+                              (photo) => photo.url,
+                            )}
+                            values={ownTicket.values}
+                            width={width}
+                            lieDown
+                          />
+                        ) : (
+                          <PersonalPhotoTicket
+                            ticket={ownTicket.ticket}
+                            width={width}
+                          />
+                        )}
                       </Pressable>
-                    ) : !entries || waitingForDetail ? (
-                      null
-                    ) : (
+                    ) : !entries || waitingForDetail ? null : (
                       <View style={styles.batchEmptyTicket}>
                         <Text style={styles.batchEmptyPlus}>+</Text>
                         <Text style={styles.batchEmptyText}>
@@ -959,100 +957,97 @@ export default function HomeScreen({
                   </Pressable>
                 </View>
                 <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.ticketSlots}
-                  >
-                    {orderedGroups.map((group) => {
-                      const label = group.name;
-                      const groupTickets = sharedTicketsByGroup[group.id];
-                      const ticket = groupTickets?.find(
-                        (entry) => entry.ticketDate === selectedDate,
-                      );
-                      const ownTicket = ownGroupTickets[group.id];
-                      const design =
-                        ticket?.myStatus === SLOT_STATUS_COMPLETED &&
-                        ownTicket?.values.date === selectedDate
-                          ? ownTicket.ticket.design
-                          : null;
-                      return (
-                        <Pressable
-                          key={group.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            ticket
-                              ? `${label} ${ticket.title ?? "공동 티켓"} 보기`
-                              : `${label} 공동 티켓 만들기`
-                          }
-                          disabled={!groupTickets}
-                          onPress={() =>
-                            onOpenGroupSlot(
-                              group.id,
-                              selectedDate,
-                              ticket?.sharedTicketId ?? null,
-                            )
-                          }
-                          style={({ pressed }) => [
-                            styles.ticketSlot,
-                            styles.groupSlot,
-                            group.isDefault && styles.personalGroupSlot,
-                            ticket && styles.filledGroupSlot,
-                            design && styles.designedGroupSlot,
-                            pressed && styles.slotPressed,
-                          ]}
-                        >
-                          {design && ownTicket ? (
-                            <TicketRenderer
-                              designId={design.designId}
-                              photoUris={ownTicket.ticket.photos.map(
-                                (photo) => photo.url,
-                              )}
-                              values={ownTicket.values}
-                              width={homeTicketSlotWidth}
-                              part="stub"
-                              lieDown
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.ticketSlots}
+                >
+                  {orderedGroups.map((group) => {
+                    const label = group.name;
+                    const groupTickets = sharedTicketsByGroup[group.id];
+                    const ticket = groupTickets?.find(
+                      (entry) => entry.ticketDate === selectedDate,
+                    );
+                    const ownTicket = ownGroupTickets[group.id];
+                    const design =
+                      ticket?.myStatus === SLOT_STATUS_COMPLETED &&
+                      ownTicket?.values.date === selectedDate
+                        ? ownTicket.ticket.design
+                        : null;
+                    return (
+                      <Pressable
+                        key={group.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          ticket
+                            ? `${label} ${ticket.title ?? "공동 티켓"} 보기`
+                            : `${label} 공동 티켓 만들기`
+                        }
+                        disabled={!groupTickets}
+                        onPress={() =>
+                          onOpenGroupSlot(
+                            group.id,
+                            selectedDate,
+                            ticket?.sharedTicketId ?? null,
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.ticketSlot,
+                          styles.groupSlot,
+                          group.isDefault && styles.personalGroupSlot,
+                          ticket && styles.filledGroupSlot,
+                          design && styles.designedGroupSlot,
+                          pressed && styles.slotPressed,
+                        ]}
+                      >
+                        {design && ownTicket ? (
+                          <TicketRenderer
+                            designId={design.designId}
+                            photoUris={ownTicket.ticket.photos.map(
+                              (photo) => photo.url,
+                            )}
+                            values={ownTicket.values}
+                            width={homeTicketSlotWidth}
+                            part="stub"
+                            lieDown
+                          />
+                        ) : ticket ? (
+                          <>
+                            <Text style={styles.slotDay}>
+                              {selectedDate.slice(5, 7)}
+                              {"\n"}
+                              {selectedDate.slice(8)}
+                            </Text>
+                            <Text numberOfLines={2} style={styles.slotLabel}>
+                              {ticket.title || label}
+                            </Text>
+                          </>
+                        ) : (
+                          <>
+                            <Text style={styles.emptySlotPlus}>
+                              {groupTickets
+                                ? "+"
+                                : sharedTicketsLoading
+                                  ? "…"
+                                  : "–"}
+                            </Text>
+                            <Text numberOfLines={1} style={styles.slotLabel}>
+                              {label}
+                            </Text>
+                          </>
+                        )}
+                        {!design && (
+                          <>
+                            <View
+                              style={[styles.slotNotch, styles.slotNotchTop]}
                             />
-                          ) : ticket ? (
-                            <>
-                              <Text style={styles.slotDay}>
-                                {selectedDate.slice(5, 7)}
-                                {"\n"}
-                                {selectedDate.slice(8)}
-                              </Text>
-                              <Text numberOfLines={2} style={styles.slotLabel}>
-                                {ticket.title || label}
-                              </Text>
-                            </>
-                          ) : (
-                            <>
-                              <Text style={styles.emptySlotPlus}>
-                                {groupTickets
-                                  ? "+"
-                                  : sharedTicketsLoading
-                                    ? "…"
-                                    : "–"}
-                              </Text>
-                              <Text numberOfLines={1} style={styles.slotLabel}>
-                                {label}
-                              </Text>
-                            </>
-                          )}
-                          {!design && (
-                            <>
-                              <View
-                                style={[styles.slotNotch, styles.slotNotchTop]}
-                              />
-                              <View
-                                style={[
-                                  styles.slotNotch,
-                                  styles.slotNotchBottom,
-                                ]}
-                              />
-                            </>
-                          )}
-                        </Pressable>
-                      );
-                    })}
+                            <View
+                              style={[styles.slotNotch, styles.slotNotchBottom]}
+                            />
+                          </>
+                        )}
+                      </Pressable>
+                    );
+                  })}
                 </ScrollView>
                 {sharedTicketsFailed && (
                   <Pressable
