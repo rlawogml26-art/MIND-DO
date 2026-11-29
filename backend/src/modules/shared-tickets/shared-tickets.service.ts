@@ -143,6 +143,16 @@ const canEditSharedTicket = (
   userId: number,
 ) => sharedTicket.creatorId === userId || sharedTicket.leaderId === userId;
 
+export function deleteMyTicket(
+  cookieHeader: string | undefined,
+  ticketId: number,
+) {
+  return repository.softDeleteOwnedTicket(
+    ticketId,
+    getRequesterId(cookieHeader),
+  );
+}
+
 export async function getMyTickets(cookieHeader: string | undefined) {
   const tickets = await repository.findOwnedCompletedTickets(
     getRequesterId(cookieHeader),

@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import {
   currentUserResponseSchema,
   ErrorCode,
+  deleteMyTicketResponseSchema,
+  myTicketIdParamsSchema,
   myTicketListResponseSchema,
 } from "@mind-do/shared";
 import {
@@ -9,7 +11,37 @@ import {
   UnauthorizedError,
 } from "../auth/auth.service.js";
 import * as service from "./users.service.js";
-import { getMyTickets } from "../shared-tickets/shared-tickets.service.js";
+import {
+  deleteMyTicket,
+  getMyTickets,
+} from "../shared-tickets/shared-tickets.service.js";
+
+export const removeMyTicket = async (req: Request, res: Response) => {
+  const params = myTicketIdParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    return res.status(400).json({
+      error: {
+        code: ErrorCode.INVALID_INPUT,
+        message: "올바른 티켓 ID가 필요합니다.",
+      },
+    });
+  }
+  const { ticketId } = params.data;
+  try {
+    const deleted = await deleteMyTicket(req.headers.cookie, ticketId);
+    if (!deleted) {
+      return res.status(404).json({
+        error: {
+          code: ErrorCode.TICKET_NOT_FOUND,
+          message: "티켓을 찾을 수 없습니다.",
+        },
+      });
+    }
+    return res.json({ data: deleteMyTicketResponseSchema.parse({ ticketId }) });
+  } catch (error: unknown) {
+    return respondToAuthError(error, res);
+  }
+};
 
 export const getMyTicketList = async (req: Request, res: Response) => {
   try {

@@ -1,6 +1,14 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 
+export async function softDeleteOwnedTicket(ticketId: number, userId: number) {
+  const { count } = await getPrismaClient().ticket.updateMany({
+    where: { id: ticketId, userId, status: "COMPLETED", deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  return count === 1;
+}
+
 export async function findOwnedCompletedTickets(userId: number) {
   const tickets = await getPrismaClient().ticket.findMany({
     where: { userId, status: "COMPLETED", deletedAt: null },
@@ -251,6 +259,12 @@ export const createIssuedTicket = async ({
         FOR UPDATE
       `;
       if (invitees.length === 0) return { status: "not_invited" as const };
+
+      // 재발권할 때만 삭제된 티켓의 슬롯 연결을 비워 고유 키를 재사용한다.
+      await transaction.ticket.updateMany({
+        where: { sharedTicketId, userId, deletedAt: { not: null } },
+        data: { sharedTicketId: null },
+      });
 
       const ticket = await transaction.ticket.create({
         data: {

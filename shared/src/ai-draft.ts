@@ -12,6 +12,7 @@ export const MOOD_PROMPT_MAX = 50;
 
 // 한 번에 돌려주는 초안 수. AI가 실패해도 기본 템플릿으로 항상 이 개수를 채운다.
 export const AI_DRAFT_COUNT = 3;
+export const VIP_AI_REGENERATION_DAILY_LIMIT = 3;
 
 // 초안을 누가 골랐나: ai = AI가 고름, fallback = AI 실패로 기본 템플릿
 export const AI_DRAFT_SOURCES = ["ai", "fallback"] as const;
@@ -39,6 +40,11 @@ export const aiDraftsRequestSchema = z.object({
     .max(PHOTO_UPLOAD_MAX_COUNT)
     .refine((photoKeys) => new Set(photoKeys).size === photoKeys.length),
   moodPrompt: moodPromptSchema.optional(),
+  regenerateFrom: z
+    .array(ticketDesignSchema.shape.designId)
+    .length(AI_DRAFT_COUNT)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
 });
 
 export const aiDraftSchema = z.object({
@@ -49,6 +55,13 @@ export const aiDraftSchema = z.object({
 
 export const aiDraftsResponseSchema = z.object({
   drafts: z.array(aiDraftSchema).length(AI_DRAFT_COUNT),
+  // Older servers omit this field. Only a server-confirmed VIP is shown the action.
+  regeneration: z
+    .object({
+      remaining: z.number().int().min(0).max(VIP_AI_REGENERATION_DAILY_LIMIT),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type AiDraftSource = (typeof AI_DRAFT_SOURCES)[number];

@@ -86,6 +86,14 @@ export const ticketPhotoResponseSchema = z.object({
   sortOrder: z.number().int().positive(),
 });
 
+export const myTicketIdParamsSchema = z.object({
+  ticketId: idParamSchema,
+});
+
+export const deleteMyTicketResponseSchema = z.object({
+  ticketId: positiveIdSchema,
+});
+
 export const myTicketListResponseSchema = z.object({
   tickets: z.array(
     z.object({

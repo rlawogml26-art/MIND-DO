@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   PROFILE_NICKNAME_MAX,
-  SLOT_STATUS_COMPLETED,
   type MyTicket,
   type TicketTextValues,
 } from "@mind-do/shared";
@@ -12,6 +11,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  SectionList,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,6 +20,7 @@ import {
   Image,
   useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import {
   getGroupSharedTickets,
@@ -28,6 +29,7 @@ import {
 } from "../lib/api";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import TicketRenderer from "./TicketRenderer";
+import MonthPicker from "./MonthPicker";
 
 const colors = {
   "background/canvas": "#FFFFFF",
@@ -40,7 +42,7 @@ const colors = {
   "border/default": "#DFE5EF",
 };
 import defaultProfileImage from "../../assets/memo-re-mascot.png";
-import logo from "../../assets/memo-re-wordmark.png";
+import logo from "../../assets/memo-re-wordmark-transparent.png";
 import MenuExperience, { type MenuRoute } from "./MenuScreens";
 
 type BottomTab = "home" | "group" | "store" | "my";
@@ -74,11 +76,18 @@ function BottomNavigation({
             ]}
           >
             <BottomNavIcon tab={tab.key} />
-            <Text style={bottomNavStyles.label}>{tab.label}</Text>
+            <Text
+              style={[
+                bottomNavStyles.label,
+                activeTab === tab.key && bottomNavStyles.activeLabel,
+              ]}
+            >
+              {tab.label}
+            </Text>
             <View
               style={[
                 bottomNavStyles.activeMarker,
-                activeTab === tab.key && bottomNavStyles.activeMarkerVisible,
+                activeTab !== tab.key && bottomNavStyles.indicatorHidden,
               ]}
             />
           </Pressable>
@@ -126,19 +135,22 @@ function BottomNavIcon({ tab }: { tab: BottomTab }) {
   );
 }
 const bottomNavStyles = StyleSheet.create({
-  outer: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
+  outer: {
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 4,
+    backgroundColor: "#FFFFFF",
+  },
   bar: {
-    height: 76,
+    height: 68,
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 20,
+    borderRadius: 18,
     backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#F0F2F6",
     shadowColor: "#282B33",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 5,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
     elevation: 2,
   },
   item: {
@@ -150,14 +162,17 @@ const bottomNavStyles = StyleSheet.create({
     borderRadius: 18,
   },
   pressed: { opacity: 0.65 },
-  label: { color: "#282B33", fontSize: 11, lineHeight: 14, fontWeight: "500" },
+  label: { color: "#767A85", fontSize: 11, lineHeight: 14, fontWeight: "500" },
+  activeLabel: { color: "#0750ED", fontWeight: "700" },
   activeMarker: {
-    width: 16,
-    height: 3,
+    position: "absolute",
+    bottom: 4,
+    width: 18,
+    height: 2,
     borderRadius: 2,
-    backgroundColor: "transparent",
+    backgroundColor: "#FF7868",
   },
-  activeMarkerVisible: { backgroundColor: "#FF7868" },
+  indicatorHidden: { opacity: 0 },
   icon: {
     width: 30,
     height: 24,
@@ -335,9 +350,6 @@ export default function MyPageScreen({
   const [ticketTypeFilter, setTicketTypeFilter] =
     useState<TicketTypeFilter>("all");
   const [sharedTickets, setSharedTickets] = useState<TicketListEntry[]>([]);
-  const [groupContext, setGroupContext] = useState<
-    Record<number, { sharedTicketId: number; values: TicketTextValues }>
-  >({});
   const [sharedTicketStatus, setSharedTicketStatus] = useState<
     "loading" | "ready" | "error"
   >("loading");
@@ -348,72 +360,73 @@ export default function MyPageScreen({
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
   });
-  const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 
   useEffect(() => {
-    if (screen !== "tickets") return;
+    if (screen !== "tickets" || ticketTypeFilter !== "shared") return;
     let active = true;
     setSharedTicketStatus("loading");
-    setGroupContext({});
     void getMyGroups()
       .then(({ groups }) =>
         Promise.all(
-          groups.map(async (group) => {
-            const { sharedTickets } = await getGroupSharedTickets(
-              group.groupId,
-            );
-            return { group, sharedTickets };
-          }),
+          groups
+            .filter((group) => !group.isDefault)
+            .map(async (group) => {
+              const { sharedTickets } = await getGroupSharedTickets(
+                group.groupId,
+              );
+              return { group, sharedTickets };
+            }),
         ),
       )
       .then(async (results) => {
         if (!active) return;
-        setSharedTickets(
-          results.flatMap(({ group, sharedTickets }) =>
-            group.isDefault
-              ? []
-              : sharedTickets
-                  .filter((ticket) => ticket.isInvited)
-                  .map((ticket): TicketListEntry => ({
-                    key: `shared-${ticket.sharedTicketId}`,
-                    visitDate: ticket.ticketDate,
-                    title: ticket.title || "공동 티켓",
-                    subtitle: group.name,
-                    segment: "shared",
-                    sharedTicketId: ticket.sharedTicketId,
-                  })),
-          ),
+        const entries = results.flatMap(({ group, sharedTickets }) =>
+          sharedTickets
+            .filter((ticket) => ticket.isInvited)
+            .map((ticket): TicketListEntry => ({
+              key: `shared-${ticket.sharedTicketId}`,
+              visitDate: ticket.ticketDate,
+              title: ticket.title || "공동 티켓",
+              subtitle: group.name,
+              thumbnail: ticket.coverPhotoUrl ?? undefined,
+              segment: "shared",
+              sharedTicketId: ticket.sharedTicketId,
+            })),
         );
+        setSharedTickets(entries);
         setSharedTicketStatus("ready");
-        await Promise.all(
-          results.map(async ({ sharedTickets }) => {
-            for (const summary of sharedTickets) {
-              if (!active) return;
-              if (summary.myStatus !== SLOT_STATUS_COMPLETED) continue;
-              const detail = await getSharedTicketDetail(
-                summary.sharedTicketId,
-              ).catch(() => null);
-              if (!active || !detail) continue;
-              const ownSlot = detail.slots.find(
-                (slot) => slot.userId === currentUserId,
-              );
-              if (!ownSlot?.ticket) continue;
-              const ticketId = ownSlot.ticket.ticketId;
-              setGroupContext((current) => ({
-                ...current,
-                [ticketId]: {
-                  sharedTicketId: detail.sharedTicketId,
-                  values: {
-                    title: detail.title,
-                    date: detail.ticketDate,
-                    groupName: detail.groupName,
-                    participants: detail.slots.map((slot) => slot.name),
-                  },
-                },
-              }));
-            }
+        const decoratedEntries = await Promise.all(
+          entries.map(async (entry): Promise<TicketListEntry> => {
+            if (!entry.sharedTicketId || !entry.thumbnail) return entry;
+            const detail = await getSharedTicketDetail(
+              entry.sharedTicketId,
+            ).catch(() => null);
+            if (!active || !detail) return entry;
+            const representative = detail.slots.find(
+              (slot) => slot.ticket?.design,
+            )?.ticket;
+            if (!representative?.design) return entry;
+            return {
+              ...entry,
+              ticket: {
+                ticketId: representative.ticketId,
+                visitDate: detail.ticketDate,
+                photos: entry.thumbnail
+                  ? [{ url: entry.thumbnail, sortOrder: 1 }]
+                  : [],
+                memo: representative.memo,
+                design: representative.design,
+              },
+              values: {
+                title: detail.title ?? "",
+                date: detail.ticketDate,
+                groupName: detail.groupName,
+                participants: detail.slots.map((slot) => slot.name),
+              },
+            };
           }),
         );
+        if (active) setSharedTickets(decoratedEntries);
       })
       .catch(() => {
         if (!active) return;
@@ -423,7 +436,7 @@ export default function MyPageScreen({
     return () => {
       active = false;
     };
-  }, [screen, sharedTicketAttempt, currentUserId]);
+  }, [screen, ticketTypeFilter, sharedTicketAttempt]);
 
   const isEditing = screen === "edit";
   const visibleProfile = isEditing ? draftProfile : savedProfile;
@@ -530,7 +543,7 @@ export default function MyPageScreen({
       subtitle: "내 티켓",
       thumbnail: ticket.photos[0]?.url,
       ticket,
-      values: groupContext[ticket.ticketId]?.values,
+      values: undefined,
       segment: ticketTypeFilter === "personal" ? "personal" : "full",
     }));
     const ticketEntries =
@@ -554,49 +567,33 @@ export default function MyPageScreen({
       }, new Map<string, TicketListEntry[]>()),
     );
     const [selectedYear, selectedMonth] = selectedYearMonth.split("-");
-    const ownedBySharedId = new Map(
-      tickets.flatMap((ticket) => {
-        const context = groupContext[ticket.ticketId];
-        return context
-          ? [
-              [
-                context.sharedTicketId,
-                { ticket, values: context.values },
-              ] as const,
-            ]
-          : [];
-      }),
-    );
+    const selectedPeriod = `${selectedYear}년 ${Number(selectedMonth)}월`;
     const renderTicketCard = (ticket: TicketListEntry) => {
-      const linked =
-        ticket.sharedTicketId === undefined
-          ? undefined
-          : ownedBySharedId.get(ticket.sharedTicketId);
-      const savedTicket = linked?.ticket ?? ticket.ticket;
-      const values = linked?.values ?? ticket.values;
+      const savedTicket = ticket.ticket;
       if (savedTicket?.design) {
         const part =
           ticket.segment === "shared"
             ? "stub"
-            : ticket.segment === "personal" || !values
+            : ticket.segment === "personal"
               ? "body"
               : undefined;
         const fullWidth = Math.min(windowWidth, 420) - 16;
         return (
           <View
             key={ticket.key}
-            style={part === "body" && styles.savedPersonalCard}
+            style={
+              (part === "body" || part === "stub") &&
+              styles.savedPersonalCard
+            }
           >
             <TicketRenderer
               designId={savedTicket.design.designId}
               photoUris={savedTicket.photos.map((photo) => photo.url)}
-              values={
-                values ?? {
-                  date: savedTicket.visitDate,
-                  groupName: "",
-                  participants: [],
-                }
-              }
+              values={ticket.values ?? {
+                date: savedTicket.visitDate,
+                groupName: "",
+                participants: [],
+              }}
               width={
                 part === "stub"
                   ? 80
@@ -746,32 +743,22 @@ export default function MyPageScreen({
             ))}
           </View>
 
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.ticketListContent}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.ticketPeriodRow}>
-              {ticketViewMode === "all" ? (
-                <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${selectedYear}년 ${Number(selectedMonth)}월 선택`}
-                  onPress={() => {
-                    setPickerYear(Number(selectedYear));
-                    setMonthPickerOpen(true);
-                  }}
-                  style={styles.monthPeriodButton}
-                >
-                  <Text style={styles.ticketPeriodTitle}>
-                    {selectedYear}년 {Number(selectedMonth)}월
-                  </Text>
-                  <Text style={styles.monthPeriodChevron}>⌄</Text>
-                </Pressable>
-              )}
-            </View>
-            {ticketTypeFilter === "shared" && sharedTicketStatus === "error" ? (
+          <View style={styles.ticketPeriodRow}>
+            {ticketViewMode === "all" ? (
+              <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${selectedPeriod} · 월별 보기`}
+                onPress={() => setMonthPickerOpen(true)}
+                style={styles.monthPeriodButton}
+              >
+                <Text style={styles.ticketPeriodTitle}>{selectedPeriod}</Text>
+                <Text style={styles.monthPeriodChevron}>⌄</Text>
+              </Pressable>
+            )}
+          </View>
+          {ticketTypeFilter === "shared" && sharedTicketStatus === "error" ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setSharedTicketAttempt((attempt) => attempt + 1)}
@@ -780,423 +767,370 @@ export default function MyPageScreen({
                   공동 티켓을 불러오지 못했어요. 다시 시도
                 </Text>
               </Pressable>
-            ) : ticketTypeFilter === "shared" &&
-              sharedTicketStatus === "loading" ? (
-              <Text style={styles.ticketListEmpty}>
-                공동 티켓을 불러오는 중이에요.
-              </Text>
             ) : ticketTypeFilter !== "shared" && ticketLoadError ? (
               <Pressable accessibilityRole="button" onPress={reload}>
                 <Text style={styles.ticketListEmpty}>
                   내 티켓을 불러오지 못했어요. 다시 시도
                 </Text>
               </Pressable>
-            ) : ticketTypeFilter !== "shared" && ticketLoading ? (
-              <Text style={styles.ticketListEmpty}>
-                티켓을 불러오는 중이에요.
-              </Text>
-            ) : visibleTickets.length === 0 ? (
+            ) : visibleTickets.length === 0 &&
+              (ticketTypeFilter === "shared"
+                ? sharedTicketStatus !== "loading"
+                : !ticketLoading) ? (
               <Text style={styles.ticketListEmpty}>
                 {ticketTypeFilter === "shared"
                   ? "공동 티켓이 없어요."
                   : "아직 발권한 티켓이 없어요."}
               </Text>
             ) : ticketTypeFilter === "shared" ? (
-              <View style={styles.sharedTicketGrid}>
-                {visibleTickets.map(renderTicketCard)}
-              </View>
+              <ScrollView
+                style={styles.scroll}
+                contentContainerStyle={styles.ticketListContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.sharedTicketGrid}>
+                  {visibleTickets.map(renderTicketCard)}
+                </View>
+              </ScrollView>
             ) : (
-              monthGroups.map(([month, monthTickets], monthIndex) => (
-                <View key={month} style={styles.ticketMonthGroup}>
-                  {ticketViewMode === "all" && monthIndex > 0 && (
+              <SectionList
+                style={styles.scroll}
+                contentContainerStyle={styles.ticketListContent}
+                sections={monthGroups.map(([month, data], index) => ({
+                  key: month,
+                  month,
+                  showDivider: ticketViewMode === "all" && index > 0,
+                  data,
+                }))}
+                keyExtractor={(ticket) => ticket.key}
+                renderSectionHeader={({ section }) =>
+                  section.showDivider ? (
                     <Text style={styles.ticketMonthDivider}>
-                      {month.slice(0, 4)}년 {Number(month.slice(5, 7))}월
+                      {section.month.slice(0, 4)}년 {Number(section.month.slice(5, 7))}월
                     </Text>
-                  )}
-                  {monthTickets.map(renderTicketCard)}
-                </View>
-              ))
-            )}
-          </ScrollView>
-          <Modal
-            visible={monthPickerOpen}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setMonthPickerOpen(false)}
-          >
-            <View style={styles.monthPickerOverlay}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="월 선택 닫기"
-                onPress={() => setMonthPickerOpen(false)}
-                style={styles.monthPickerBackdrop}
+                  ) : null
+                }
+                renderItem={({ item }) => renderTicketCard(item)}
+                showsVerticalScrollIndicator={false}
+                initialNumToRender={2}
+                maxToRenderPerBatch={2}
+                windowSize={3}
               />
-              <View style={styles.monthPickerCard}>
-                <View style={styles.monthPickerHeader}>
-                  <Text style={styles.monthPickerTitle}>월별 보기</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="닫기"
-                    onPress={() => setMonthPickerOpen(false)}
-                    hitSlop={8}
-                  >
-                    <Text style={styles.monthPickerClose}>×</Text>
-                  </Pressable>
-                </View>
-                <View style={styles.monthPickerYearRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="이전 연도"
-                    onPress={() => setPickerYear((year) => year - 1)}
-                    style={styles.monthPickerYearArrow}
-                  >
-                    <Text style={styles.monthPickerArrowText}>‹</Text>
-                  </Pressable>
-                  <Text style={styles.monthPickerYear}>{pickerYear}년</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="다음 연도"
-                    onPress={() => setPickerYear((year) => year + 1)}
-                    style={styles.monthPickerYearArrow}
-                  >
-                    <Text style={styles.monthPickerArrowText}>›</Text>
-                  </Pressable>
-                </View>
-                <View style={styles.monthPickerGrid}>
-                  {Array.from({ length: 12 }, (_, index) => index + 1).map(
-                    (month) => {
-                      const monthKey = `${pickerYear}-${String(month).padStart(2, "0")}`;
-                      const selected = monthKey === selectedYearMonth;
-                      return (
-                        <Pressable
-                          key={month}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          onPress={() => {
-                            setSelectedYearMonth(monthKey);
-                            setMonthPickerOpen(false);
-                          }}
-                          style={[
-                            styles.monthPickerMonth,
-                            selected && styles.monthPickerMonthSelected,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.monthPickerMonthText,
-                              selected && styles.monthPickerMonthTextSelected,
-                            ]}
-                          >
-                            {month}월
-                          </Text>
-                        </Pressable>
-                      );
-                    },
-                  )}
-                </View>
-              </View>
-            </View>
-          </Modal>
+            )}
+          {monthPickerOpen && (
+            <MonthPicker
+              selectedMonth={selectedYearMonth}
+              initialYear={Number(selectedYear)}
+              onApply={setSelectedYearMonth}
+              onClose={() => setMonthPickerOpen(false)}
+            />
+          )}
         </View>
       </View>
     );
   }
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <View style={styles.app}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.content,
-            !isEditing && styles.profileContent,
-          ]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={[styles.header, isEditing && styles.editHeader]}>
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      <KeyboardAvoidingView
+        style={styles.keyboardRoot}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={styles.app}>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.content,
+              !isEditing && styles.profileContent,
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={[styles.header, isEditing && styles.editHeader]}>
+              {isEditing ? (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="마이페이지로 돌아가기"
+                    onPress={returnToMy}
+                    style={styles.editBackButton}
+                  >
+                    <Text style={styles.editBackText}>‹</Text>
+                  </Pressable>
+                  <Text style={styles.title}>프로필 편집</Text>
+                </>
+              ) : (
+                <>
+                  <Image
+                    source={logo}
+                    resizeMode="contain"
+                    accessibilityLabel="MEMO:RE"
+                    style={styles.brandLogo}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="알림"
+                    onPress={showPendingFeature}
+                    style={styles.notificationButton}
+                  >
+                    <View style={styles.bellIcon}>
+                      <View style={styles.bellHandle} />
+                      <View style={styles.bellBody} />
+                      <View style={styles.bellBase} />
+                      <View style={styles.bellClapper} />
+                    </View>
+                  </Pressable>
+                </>
+              )}
+            </View>
+
             {isEditing ? (
               <>
+                <View style={styles.editPhotoSection}>
+                  <View style={[styles.avatar, styles.largeAvatar]}>
+                    <Image
+                      source={
+                        visibleProfile.photoUri
+                          ? { uri: visibleProfile.photoUri }
+                          : defaultProfileImage
+                      }
+                      resizeMode="cover"
+                      accessibilityLabel="프로필 사진"
+                      style={styles.profileImage}
+                    />
+                  </View>
+                  <View style={styles.photoActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void chooseProfilePhoto()}
+                      style={({ pressed }) => [
+                        styles.photoActionButton,
+                        styles.photoChangeButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.photoChangeText}>사진 변경</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="프로필 사진 삭제"
+                      onPress={deleteProfilePhoto}
+                      style={({ pressed }) => [
+                        styles.photoActionButton,
+                        styles.photoRemoveButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.photoRemoveText}>사진 삭제</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={styles.form}>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>닉네임</Text>
+                    <TextInput
+                      accessibilityLabel="닉네임"
+                      maxLength={PROFILE_NICKNAME_MAX}
+                      value={draftProfile.nickname}
+                      onChangeText={updateNickname}
+                      onFocus={() => {
+                        if (
+                          draftProfile.nickname === "닉네임 입력" ||
+                          draftProfile.nickname === "닉네임"
+                        ) {
+                          updateNickname("");
+                        }
+                      }}
+                      placeholder="닉네임 입력"
+                      placeholderTextColor={colors["text/secondary"]}
+                      autoCorrect={false}
+                      style={[styles.input, styles.nicknameInput]}
+                    />
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>아이디</Text>
+                    <TextInput
+                      accessibilityLabel="아이디"
+                      value={draftProfile.username}
+                      editable={false}
+                      style={[styles.input, styles.usernameInput]}
+                    />
+                  </View>
+                </View>
+
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="마이페이지로 돌아가기"
-                  onPress={returnToMy}
-                  style={styles.editBackButton}
+                  onPress={saveProfile}
+                  style={({ pressed }) => [
+                    styles.saveButton,
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Text style={styles.editBackText}>‹</Text>
+                  <Text style={styles.saveText}>저장</Text>
                 </Pressable>
-                <Text style={styles.title}>프로필 편집</Text>
               </>
             ) : (
               <>
-                <Image
-                  source={logo}
-                  resizeMode="contain"
-                  accessibilityLabel="MEMO:RE"
-                  style={styles.brandLogo}
-                />
+                <View style={styles.profileRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="프로필 사진 크게 보기"
+                    onPress={() => setProfilePhotoExpanded(true)}
+                    style={styles.avatar}
+                  >
+                    <Image
+                      source={
+                        savedProfile.photoUri
+                          ? { uri: savedProfile.photoUri }
+                          : defaultProfileImage
+                      }
+                      resizeMode="cover"
+                      accessibilityLabel="프로필 사진"
+                      style={styles.profileImage}
+                    />
+                  </Pressable>
+                  <View style={styles.profileInfo}>
+                    <Text style={styles.nickname}>
+                      {savedProfile.nickname.trim() || "닉네임"}
+                    </Text>
+                    <Text style={styles.username}>{savedProfile.username}</Text>
+                    <Pressable accessibilityRole="button" onPress={openEditor}>
+                      <Text style={styles.editProfileLink}>프로필 편집</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="알림"
-                  onPress={showPendingFeature}
-                  style={styles.notificationButton}
+                  onPress={() => openMenuRoute("subscription")}
+                  style={styles.vipLink}
                 >
-                  <View style={styles.bellBody} />
-                  <View style={styles.bellBase} />
-                  <View style={styles.bellDot} />
+                  <Text style={styles.vipText}>VIP 구독 중</Text>
                 </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="내 티켓 모아보기"
+                  onPress={() => setScreen("tickets")}
+                  style={({ pressed }) => [
+                    styles.archiveCard,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View>
+                    <Text style={styles.archiveTitle}>내 티켓 모아보기</Text>
+                    <Text style={styles.archiveCount}>
+                      {ticketLoadError || ticketLoading ? "-" : tickets.length}
+                      장
+                    </Text>
+                  </View>
+                  <Text style={styles.archiveArrow}>›</Text>
+                </Pressable>
+
+                <View style={styles.settingsList}>
+                  {[
+                    { label: "환경설정", route: "settings" },
+                    { label: "구독 및 구매", route: "subscription" },
+                    { label: "자주 묻는 질문", route: "faq" },
+                    { label: "1:1 문의하기", route: "inquiry" },
+                    { label: "공지사항", route: "notice" },
+                  ].map(({ label, route }) => (
+                    <Pressable
+                      key={route}
+                      accessibilityRole="button"
+                      onPress={() => openMenuRoute(route as MenuRoute)}
+                      style={({ pressed }) => [
+                        styles.settingsItem,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.settingsItemText}>{label}</Text>
+                      <Text style={styles.settingsArrow}>›</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <View style={styles.accountActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openMenuRoute("logout")}
+                    style={styles.accountAction}
+                  >
+                    <Text style={styles.accountActionText}>로그아웃</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openMenuRoute("withdraw")}
+                    style={styles.accountAction}
+                  >
+                    <Text style={styles.accountActionText}>회원 탈퇴</Text>
+                  </Pressable>
+                </View>
               </>
             )}
-          </View>
-
-          {isEditing ? (
-            <>
-              <View style={styles.editPhotoSection}>
-                <View style={[styles.avatar, styles.largeAvatar]}>
-                  <Image
-                    source={
-                      visibleProfile.photoUri
-                        ? { uri: visibleProfile.photoUri }
-                        : defaultProfileImage
-                    }
-                    resizeMode="cover"
-                    accessibilityLabel="프로필 사진"
-                    style={styles.profileImage}
-                  />
-                </View>
-                <View style={styles.photoActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void chooseProfilePhoto()}
-                    style={({ pressed }) => [
-                      styles.photoActionButton,
-                      styles.photoChangeButton,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.photoChangeText}>사진 변경</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="프로필 사진 삭제"
-                    onPress={deleteProfilePhoto}
-                    style={({ pressed }) => [
-                      styles.photoActionButton,
-                      styles.photoRemoveButton,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.photoRemoveText}>사진 삭제</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.form}>
-                <View style={styles.field}>
-                  <Text style={styles.label}>닉네임</Text>
-                  <TextInput
-                    accessibilityLabel="닉네임"
-                    maxLength={PROFILE_NICKNAME_MAX}
-                    value={draftProfile.nickname}
-                    onChangeText={updateNickname}
-                    onFocus={() => {
-                      if (
-                        draftProfile.nickname === "닉네임 입력" ||
-                        draftProfile.nickname === "닉네임"
-                      ) {
-                        updateNickname("");
-                      }
-                    }}
-                    placeholder="닉네임 입력"
-                    placeholderTextColor={colors["text/secondary"]}
-                    autoCorrect={false}
-                    style={[styles.input, styles.nicknameInput]}
-                  />
-                </View>
-                <View style={styles.field}>
-                  <Text style={styles.label}>아이디</Text>
-                  <TextInput
-                    accessibilityLabel="아이디"
-                    value={draftProfile.username}
-                    editable={false}
-                    style={[styles.input, styles.usernameInput]}
-                  />
-                </View>
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={saveProfile}
-                style={({ pressed }) => [
-                  styles.saveButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.saveText}>저장</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <View style={styles.profileRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="프로필 사진 크게 보기"
-                  onPress={() => setProfilePhotoExpanded(true)}
-                  style={styles.avatar}
-                >
-                  <Image
-                    source={
-                      savedProfile.photoUri
-                        ? { uri: savedProfile.photoUri }
-                        : defaultProfileImage
-                    }
-                    resizeMode="cover"
-                    accessibilityLabel="프로필 사진"
-                    style={styles.profileImage}
-                  />
-                </Pressable>
-                <View style={styles.profileInfo}>
-                  <Text style={styles.nickname}>
-                    {savedProfile.nickname.trim() || "닉네임"}
-                  </Text>
-                  <Text style={styles.username}>{savedProfile.username}</Text>
-                  <Pressable accessibilityRole="button" onPress={openEditor}>
-                    <Text style={styles.editProfileLink}>프로필 편집</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => openMenuRoute("subscription")}
-                style={styles.vipLink}
-              >
-                <Text style={styles.vipText}>VIP 구독 중</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="내 티켓 모아보기"
-                onPress={() => setScreen("tickets")}
-                style={({ pressed }) => [
-                  styles.archiveCard,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View>
-                  <Text style={styles.archiveTitle}>내 티켓 모아보기</Text>
-                  <Text style={styles.archiveCount}>
-                    {ticketLoadError || ticketLoading ? "-" : tickets.length}장
-                  </Text>
-                </View>
-                <Text style={styles.archiveArrow}>›</Text>
-              </Pressable>
-
-              <View style={styles.settingsList}>
-                {[
-                  { label: "환경설정", route: "settings" },
-                  { label: "구독 및 구매", route: "subscription" },
-                  { label: "자주 묻는 질문", route: "faq" },
-                  { label: "1:1 문의하기", route: "inquiry" },
-                  { label: "공지사항", route: "notice" },
-                ].map(({ label, route }) => (
-                  <Pressable
-                    key={route}
-                    accessibilityRole="button"
-                    onPress={() => openMenuRoute(route as MenuRoute)}
-                    style={({ pressed }) => [
-                      styles.settingsItem,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.settingsItemText}>{label}</Text>
-                    <Text style={styles.settingsArrow}>›</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <View style={styles.accountActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => openMenuRoute("logout")}
-                  style={styles.accountAction}
-                >
-                  <Text style={styles.accountActionText}>로그아웃</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => openMenuRoute("withdraw")}
-                  style={styles.accountAction}
-                >
-                  <Text style={styles.accountActionText}>회원 탈퇴</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-        </ScrollView>
-        {!isEditing && (
-          <BottomNavigation
-            activeTab="my"
-            onSelect={(tab) => {
-              if (tab === "home") onOpenHome();
-              else if (tab === "group") {
-                if (onOpenGroup) onOpenGroup();
-                else {
-                  Alert.alert(
-                    "그룹 화면 연결 필요",
-                    "App.tsx의 MyPageScreen에 onOpenGroup={openGroups}를 전달해 주세요.",
-                  );
-                }
-              } else if (tab === "store") onOpenStore();
-              else returnToMy();
-            }}
-          />
-        )}
-        <MenuExperience
-          visible={menuOpen}
-          initialPage={menuRoute}
-          onClose={() => setMenuOpen(false)}
-          onLogout={onLogout}
-        />
-        <Modal
-          visible={profilePhotoExpanded}
-          transparent
-          animationType="fade"
-          statusBarTranslucent
-          onRequestClose={() => setProfilePhotoExpanded(false)}
-        >
-          <View style={styles.profilePhotoOverlay}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="프로필 사진 확대 닫기"
-              onPress={() => setProfilePhotoExpanded(false)}
-              style={styles.profilePhotoBackdrop}
+          </ScrollView>
+          {!isEditing && (
+            <BottomNavigation
+              activeTab="my"
+              onSelect={(tab) => {
+                if (tab === "home") onOpenHome();
+                else if (tab === "group") {
+                  if (onOpenGroup) onOpenGroup();
+                  else {
+                    Alert.alert(
+                      "그룹 화면 연결 필요",
+                      "App.tsx의 MyPageScreen에 onOpenGroup={openGroups}를 전달해 주세요.",
+                    );
+                  }
+                } else if (tab === "store") onOpenStore();
+                else returnToMy();
+              }}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="닫기"
-              onPress={() => setProfilePhotoExpanded(false)}
-              style={styles.profilePhotoClose}
-            >
-              <Text style={styles.profilePhotoCloseText}>×</Text>
-            </Pressable>
-            <View style={styles.profilePhotoLargeWrap}>
-              <Image
-                source={
-                  savedProfile.photoUri
-                    ? { uri: savedProfile.photoUri }
-                    : defaultProfileImage
-                }
-                resizeMode="contain"
-                accessibilityLabel="확대된 프로필 사진"
-                style={styles.profilePhotoLarge}
+          )}
+          <MenuExperience
+            visible={menuOpen}
+            initialPage={menuRoute}
+            onClose={() => setMenuOpen(false)}
+            onLogout={onLogout}
+          />
+          <Modal
+            visible={profilePhotoExpanded}
+            transparent
+            animationType="fade"
+            statusBarTranslucent
+            onRequestClose={() => setProfilePhotoExpanded(false)}
+          >
+            <View style={styles.profilePhotoOverlay}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="프로필 사진 확대 닫기"
+                onPress={() => setProfilePhotoExpanded(false)}
+                style={styles.profilePhotoBackdrop}
               />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="닫기"
+                onPress={() => setProfilePhotoExpanded(false)}
+                style={styles.profilePhotoClose}
+              >
+                <Text style={styles.profilePhotoCloseText}>×</Text>
+              </Pressable>
+              <View style={styles.profilePhotoLargeWrap}>
+                <Image
+                  source={
+                    savedProfile.photoUri
+                      ? { uri: savedProfile.photoUri }
+                      : defaultProfileImage
+                  }
+                  resizeMode="contain"
+                  accessibilityLabel="확대된 프로필 사진"
+                  style={styles.profilePhotoLarge}
+                />
+              </View>
             </View>
-          </View>
-        </Modal>
-      </View>
-    </KeyboardAvoidingView>
+          </Modal>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -1254,48 +1188,70 @@ const styles = StyleSheet.create({
     backgroundColor: colors["background/canvas"],
     alignItems: "center",
   },
+  keyboardRoot: { flex: 1, width: "100%", alignItems: "center" },
   app: { flex: 1, width: "100%", maxWidth: 420 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 32, paddingBottom: 32 },
-  profileContent: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 18 },
+  profileContent: { paddingHorizontal: 24, paddingTop: 0, paddingBottom: 18 },
   header: {
-    height: 54,
+    height: 64,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   editHeader: { justifyContent: "center" },
   title: { fontSize: 14, fontWeight: "500", color: colors["text/primary"] },
-  brandLogo: { width: 143, height: 30 },
+  brandLogo: { width: 132, height: 46, transform: [{ translateY: 6 }] },
   notificationButton: {
     width: 32,
     height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
+  bellIcon: {
+    width: 20,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellHandle: {
+    position: "absolute",
+    top: 1,
+    width: 4,
+    height: 3,
+    borderTopWidth: 1.6,
+    borderLeftWidth: 1.6,
+    borderRightWidth: 1.6,
+    borderColor: "#282B33",
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
   bellBody: {
-    width: 15,
-    height: 17,
-    borderWidth: 1.8,
+    position: "absolute",
+    top: 4,
+    width: 14,
+    height: 13,
+    borderWidth: 1.6,
+    borderBottomWidth: 0,
     borderColor: "#282B33",
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
   },
   bellBase: {
-    width: 19,
-    height: 2,
-    marginTop: -1,
+    position: "absolute",
+    bottom: 3,
+    width: 18,
+    height: 1.6,
+    borderRadius: 1,
     backgroundColor: "#282B33",
-    borderRadius: 2,
   },
-  bellDot: {
-    width: 4,
-    height: 4,
-    marginTop: 2,
-    backgroundColor: "#282B33",
+  bellClapper: {
+    position: "absolute",
+    bottom: 0,
+    width: 3,
+    height: 2,
     borderRadius: 2,
+    backgroundColor: "#282B33",
   },
   editBackButton: {
     position: "absolute",
@@ -1350,7 +1306,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     height: 102,
-    marginTop: 8,
+    marginTop: 16,
     marginBottom: 0,
     gap: 16,
   },
@@ -1638,78 +1594,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors["text/secondary"],
   },
-  monthPickerOverlay: { flex: 1, justifyContent: "flex-end" },
-  monthPickerBackdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: "rgba(28, 30, 44, 0.36)",
-  },
-  monthPickerCard: {
-    width: "100%",
-    paddingHorizontal: 22,
-    paddingTop: 20,
-    paddingBottom: 32,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    backgroundColor: "#FFFFFF",
-  },
-  monthPickerHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  monthPickerTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: colors["text/primary"],
-  },
-  monthPickerClose: {
-    fontSize: 26,
-    lineHeight: 28,
-    color: colors["text/secondary"],
-  },
-  monthPickerYearRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 24,
-    marginTop: 18,
-    marginBottom: 14,
-  },
-  monthPickerYearArrow: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthPickerArrowText: { fontSize: 26, color: colors["text/secondary"] },
-  monthPickerYear: {
-    minWidth: 82,
-    textAlign: "center",
-    fontSize: 16,
-    fontWeight: "600",
-    color: colors["text/primary"],
-  },
-  monthPickerGrid: { flexDirection: "row", flexWrap: "wrap" },
-  monthPickerMonth: {
-    width: "33.333%",
-    height: 46,
-    padding: 4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthPickerMonthSelected: {
-    borderRadius: 12,
-    backgroundColor: colors["accent/soft"],
-  },
-  monthPickerMonthText: { fontSize: 14, color: colors["text/primary"] },
-  monthPickerMonthTextSelected: {
-    color: colors["accent/primary"],
-    fontWeight: "600",
-  },
   ticketMonthGroup: { gap: 14 },
   ticketMonthDivider: {
     paddingHorizontal: 14,
@@ -1747,6 +1631,7 @@ const styles = StyleSheet.create({
     width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
+    justifyContent: "center",
     alignItems: "flex-start",
     gap: 10,
     rowGap: 14,

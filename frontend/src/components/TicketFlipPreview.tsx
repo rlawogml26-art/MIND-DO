@@ -3,6 +3,7 @@ import {
   type MyTicket,
   type TicketTextValues,
 } from "@mind-do/shared";
+import { useRef, type Ref } from "react";
 import {
   Image,
   Pressable,
@@ -26,9 +27,11 @@ function formattedDate(date: string) {
 export function PersonalPhotoTicket({
   ticket,
   width,
+  onPhotoLoad,
 }: {
   ticket: MyTicket;
   width: number;
+  onPhotoLoad?: (index: number) => void;
 }) {
   const photos = ticket.photos.map((photo) => photo.url);
   const photoHeight = width * legacyPhotoHeightRatio;
@@ -40,6 +43,7 @@ export function PersonalPhotoTicket({
             source={{ uri: photos[0] }}
             style={styles.personalPhotoSingle}
             resizeMode="cover"
+            onLoadEnd={() => onPhotoLoad?.(0)}
           />
         ) : photos.length > 1 ? (
           <>
@@ -47,6 +51,7 @@ export function PersonalPhotoTicket({
               source={{ uri: photos[0] }}
               style={styles.personalPhotoMain}
               resizeMode="cover"
+              onLoadEnd={() => onPhotoLoad?.(0)}
             />
             <View style={styles.personalPhotoSide}>
               {photos.slice(1).map((uri, index) => (
@@ -55,6 +60,7 @@ export function PersonalPhotoTicket({
                   source={{ uri }}
                   style={styles.personalPhotoThumb}
                   resizeMode="cover"
+                  onLoadEnd={() => onPhotoLoad?.(index + 1)}
                 />
               ))}
               {photos.length === 2 && (
@@ -114,13 +120,20 @@ export default function TicketFlipPreview({
   width,
   showingBack,
   onFlip,
+  snapshotRef,
+  captureViewRef,
+  onCaptureReady,
 }: {
   ticket: MyTicket;
   values: TicketTextValues;
   width: number;
   showingBack: boolean;
   onFlip: () => void;
+  snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
+  captureViewRef?: Ref<View>;
+  onCaptureReady?: (ready: boolean) => void;
 }) {
+  const loadedPhotos = useRef(new Set<number>());
   const { w, h } = DESIGN_LAYOUTS.horizontal.ticket;
   const height = ticket.design
     ? width * (h / w)
@@ -140,7 +153,9 @@ export default function TicketFlipPreview({
       ]}
     >
       {showingBack ? (
-        <PersonalTicketBack ticket={ticket} width={width} height={height} />
+        <View ref={captureViewRef} collapsable={false}>
+          <PersonalTicketBack ticket={ticket} width={width} height={height} />
+        </View>
       ) : ticket.design ? (
         <TicketRenderer
           designId={ticket.design.designId}
@@ -148,9 +163,20 @@ export default function TicketFlipPreview({
           values={values}
           width={width}
           lieDown
+          snapshotRef={snapshotRef}
         />
       ) : (
-        <PersonalPhotoTicket ticket={ticket} width={width} />
+        <View ref={captureViewRef} collapsable={false}>
+          <PersonalPhotoTicket
+            ticket={ticket}
+            width={width}
+            onPhotoLoad={(index) => {
+              loadedPhotos.current.add(index);
+              const ready = loadedPhotos.current.size === ticket.photos.length;
+              onCaptureReady?.(ready);
+            }}
+          />
+        </View>
       )}
     </Pressable>
   );

@@ -15,6 +15,7 @@ import {
   loginResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketDetailResponseSchema,
+  deleteMyTicketResponseSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
@@ -159,6 +160,11 @@ export const logout = () =>
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
+
+export const deleteMyTicket = (ticketId: number) =>
+  request(`/api/users/me/tickets/${ticketId}`, deleteMyTicketResponseSchema, {
+    method: "DELETE",
+  });
 
 // 그룹
 export const getMyGroups = () =>

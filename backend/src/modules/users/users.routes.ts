@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getMe, getMyTicketList } from "./users.controller.js";
+import { getMe, getMyTicketList, removeMyTicket } from "./users.controller.js";
 
 const router = Router();
 
@@ -69,5 +69,6 @@ router.get("/me", getMe);
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.get("/me/tickets", getMyTicketList);
+router.delete("/me/tickets/:ticketId", removeMyTicket);
 
 export default router;
