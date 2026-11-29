@@ -1,6 +1,7 @@
 import {
   DESIGN_LAYOUTS,
   PHOTO_UPLOAD_MAX_COUNT,
+  buildBackDrawList,
   buildDrawList,
   findDesign,
   type DrawList,
@@ -40,6 +41,10 @@ type TicketRendererProps = {
   // 세로형을 시계 방향으로 90도 눕혀 공동 쪽이 왼쪽에 오게 그린다 (일괄 보기, 11/18). 가로형에는 영향 없음
   lieDown?: boolean;
   part?: "stub" | "body";
+  // 뒷면(디자인의 뒷면 그림 + 메모)을 그린다. 뒷면이 없는 디자인이면 아무것도 그리지 않는다
+  side?: "front" | "back";
+  // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
+  memo?: string | null;
 };
 
 // 글꼴 id → 기기 글꼴 이름.
@@ -109,6 +114,7 @@ function buildParagraph(op: DrawText, stroke: boolean) {
       weight: s.weight === "bold" ? FontWeight.Bold : FontWeight.Normal,
     },
     letterSpacing: s.letterSpacing,
+    ...(s.lineHeight ? { heightMultiplier: s.lineHeight } : {}),
     shadows:
       !stroke && s.shadow
         ? [
@@ -195,6 +201,8 @@ export default function TicketRenderer({
   width,
   lieDown = false,
   part,
+  side = "front",
+  memo,
 }: TicketRendererProps) {
   const design = findDesign(designId);
   const photoCount = Math.min(
@@ -203,15 +211,19 @@ export default function TicketRenderer({
   );
   // 부르는 쪽이 매번 새 values 객체를 넘겨도 내용이 같으면 다시 계산하지 않는다 (일괄 보기에서 여러 장을 그림)
   const valuesKey = JSON.stringify(values);
-  const list = useMemo(
-    () => (design ? buildDrawList(design, photoCount, values) : null),
-    [design, photoCount, valuesKey],
-  );
+  const back = side === "back";
+  const list = useMemo(() => {
+    if (!design) return null;
+    return back
+      ? buildBackDrawList(design, memo)
+      : buildDrawList(design, photoCount, values);
+  }, [design, back, memo, photoCount, valuesKey]);
   const images = list?.ops.filter((o) => o.kind === "image") ?? [];
 
-  // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다
+  // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.
+  // 뒷면은 그림이 하나(뒷면 그림)라 첫 칸만 쓰고 사진은 부르지 않는다
   const stubImg = useImage(assetSource(designId, images[0]?.file));
-  const showBody = part !== "stub";
+  const showBody = part !== "stub" && !back;
   const underImg = useImage(
     showBody ? assetSource(designId, images[1]?.file) : null,
   );
@@ -229,9 +241,10 @@ export default function TicketRenderer({
 
   const rotated = lieDown && list.orientation === "vertical";
   // 눕히면 화면에서 가로·세로가 바뀐다
-  const region = part
-    ? DESIGN_LAYOUTS[list.orientation][part]
-    : { x: 0, y: 0, w: list.width, h: list.height };
+  const region =
+    part && !back
+      ? DESIGN_LAYOUTS[list.orientation][part]
+      : { x: 0, y: 0, w: list.width, h: list.height };
   const shownW = rotated ? region.h : region.w;
   const shownH = rotated ? region.w : region.h;
   const scale = width / shownW;
