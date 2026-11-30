@@ -24,6 +24,10 @@ import {
   purchaseSticker,
   startStickerCheckout,
 } from "./google-play.service.js";
+import {
+  authenticatePlayNotification,
+  processPlayNotification,
+} from "./google-play-rtdn.service.js";
 
 const sendError = (
   res: Response,
@@ -33,6 +37,21 @@ const sendError = (
 ) => res.status(status).json({ error: { code, message } });
 const requester = (req: Request) =>
   getAuthenticatedUserId(getAccessTokenFromCookieHeader(req.headers.cookie));
+
+export async function postGooglePlayNotification(req: Request, res: Response) {
+  if (!(await authenticatePlayNotification(req.headers.authorization))) {
+    return sendError(res, 401, ErrorCode.UNAUTHORIZED, "인증이 필요합니다.");
+  }
+  if (!(await processPlayNotification(req.body))) {
+    return sendError(
+      res,
+      400,
+      ErrorCode.INVALID_INPUT,
+      "알림 형식이 올바르지 않습니다.",
+    );
+  }
+  return res.status(204).end();
+}
 
 const acquisitionErrors = {
   [ErrorCode.ASSET_NOT_FOUND]: {

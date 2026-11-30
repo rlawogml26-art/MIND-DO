@@ -73,13 +73,17 @@ export async function purchaseSticker(
     throw new PlayVerificationError();
 
   // 확인 호출 전에 주문을 예약해야 외부 응답을 잃어도 같은 계정의 동일 주문으로 재개할 수 있다.
-  purchase ??= await repository.reserveVerifiedPurchase({
-    userId,
-    assetId,
-    paidPrice: asset.price,
-    orderId,
-    tokenHash,
-  });
+  const reserved =
+    purchase ??
+    (await repository.reserveVerifiedPurchase({
+      userId,
+      assetId,
+      paidPrice: asset.price,
+      orderId,
+      tokenHash,
+    }));
+  if (reserved === "invalid_order") throw new PlayVerificationError();
+  purchase = reserved;
   purchase ??= resumable(await findExisting()) || null;
   if (!purchase) return ErrorCode.ALREADY_OWNED_STICKER;
   if (verified.acknowledgementState === 0)

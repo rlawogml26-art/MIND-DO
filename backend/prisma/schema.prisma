@@ -246,6 +246,14 @@ model Purchase {
   @@map("purchases")
 }
 
+model GooglePlayOrderRefund {
+  orderId    String    @id @map("order_id") @db.VarChar(255)
+  tokenHash  String    @map("token_hash") @db.Char(64)
+  refundedAt DateTime? @map("refunded_at")
+
+  @@map("google_play_order_refunds")
+}
+
 model Subscription {
   id         Int              @id @default(autoincrement())
   userId     Int              @map("user_id")

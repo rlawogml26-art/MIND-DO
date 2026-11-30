@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getProducts,
+  postGooglePlayNotification,
   postAcquireAsset,
   postStickerCheckout,
   postStickerPurchase,
@@ -106,5 +107,19 @@ router.post("/assets/:assetId/acquire", postAcquireAsset);
  */
 router.post("/stickers/:assetId/checkout", postStickerCheckout);
 router.post("/stickers/:assetId/purchase", postStickerPurchase);
+
+/**
+ * @swagger
+ * /api/store/google-play/rtdn:
+ *   post:
+ *     summary: Google Play 전액 환불 알림 수신
+ *     tags: [스토어]
+ *     security: [{ PubSubPushToken: [] }]
+ *     responses:
+ *       '204': { description: 알림 처리 완료 }
+ *       '400': { description: 잘못된 Pub/Sub 알림 }
+ *       '401': { description: Pub/Sub 푸시 인증 실패 }
+ */
+router.post("/google-play/rtdn", postGooglePlayNotification);
 
 export default router;

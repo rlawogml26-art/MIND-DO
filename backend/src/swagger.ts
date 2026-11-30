@@ -47,6 +47,11 @@ const options: swaggerJsdoc.Options = {
     },
     components: {
       securitySchemes: {
+        PubSubPushToken: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
         AccessTokenCookie: {
           type: "apiKey",
           in: "cookie",
