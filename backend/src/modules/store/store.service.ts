@@ -46,13 +46,14 @@ export async function acquireAsset(userId: number, assetId: number) {
       ? ErrorCode.PAYMENT_REQUIRED
       : ErrorCode.ALREADY_OWNED_ASSET;
   }
-  if (asset.price !== 0 && !(isVip && asset.vipIncluded))
+  const isFree = asset.price === 0 && !asset.vipIncluded;
+  if (!isFree && !(isVip && asset.vipIncluded))
     return ErrorCode.PAYMENT_REQUIRED;
 
   const acquired = await repository.createAcquisition(
     userId,
     assetId,
-    asset.price === 0 ? "FREE" : "VIP",
+    isFree ? "FREE" : "VIP",
   );
   if (!acquired) return ErrorCode.ALREADY_OWNED_ASSET;
   return {
