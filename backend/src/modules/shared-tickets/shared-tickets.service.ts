@@ -379,3 +379,29 @@ export const removeSharedTicketInvitee = async (
 
   return buildSharedTicketDetail(sharedTicketId, userId);
 };
+
+export const deletePersonalTicket = async (
+  cookieHeader: string | undefined,
+  ticketId: number,
+) => {
+  const requesterId = getRequesterId(cookieHeader);
+  const ticket = await repository.findActivePersonalTicket(ticketId);
+  if (!ticket) return "not_found";
+
+  if (ticket.userId !== requesterId) {
+    const canView =
+      ticket.sharedTicketId !== null &&
+      (await canViewPersonalTicketInSharedTicket(
+        ticket.sharedTicketId,
+        ticketId,
+        requesterId,
+      ));
+    return canView ? "not_owner" : "not_found";
+  }
+
+  const count = await repository.softDeleteOwnedPersonalTicket(
+    ticketId,
+    requesterId,
+  );
+  return count === 1 ? "deleted" : "not_found";
+};
