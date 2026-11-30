@@ -547,6 +547,7 @@ export default function HomeScreen({
               <Text style={styles.groupTicketDate}>
                 {formattedDate(groupTicketPage.visitDate)}
               </Text>
+              <Text style={styles.groupTicketMenu}>•••</Text>
             </View>
             <View style={styles.groupTicketPreviewArea}>
               <TicketFlipPreview
@@ -1158,6 +1159,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: ticketDetailInset,
   },
   groupTicketDate: { color: colors.secondary, fontSize: 10 },
+  groupTicketMenu: { color: colors.primary, fontSize: 16, letterSpacing: 2 },
   groupTicketPreviewArea: {
     flex: 1,
     alignItems: "center",
