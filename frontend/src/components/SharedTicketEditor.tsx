@@ -428,6 +428,7 @@ export default function SharedTicketEditor({
                         values={values}
                         width={dispenserWidth}
                         lieDown
+                        showPhotoLoading
                       />
                     </Animated.View>
                   )}

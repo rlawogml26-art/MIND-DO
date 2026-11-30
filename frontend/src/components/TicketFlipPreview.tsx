@@ -148,6 +148,7 @@ export default function TicketFlipPreview({
           values={values}
           width={width}
           lieDown
+          showPhotoLoading
         />
       ) : (
         <PersonalPhotoTicket ticket={ticket} width={width} />

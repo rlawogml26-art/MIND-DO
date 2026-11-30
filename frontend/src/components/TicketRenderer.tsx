@@ -20,11 +20,13 @@ import {
   PathOp,
   Skia,
   TextAlign,
+  loadData,
   useImage,
   type SkImage,
   type SkPath,
 } from "@shopify/react-native-skia";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
@@ -46,7 +48,34 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  showPhotoLoading?: boolean;
+  resizeRemotePhotos?: boolean;
 };
+
+function useTicketImage(source: string | number | null, trackLoading: boolean) {
+  const image = useImage(trackLoading ? null : source);
+  const trackedSource = trackLoading ? source : null;
+  const [loaded, setLoaded] = useState<{
+    source: string | number;
+    image: SkImage | null;
+  }>();
+  useEffect(() => {
+    if (trackedSource === null) return;
+    let active = true;
+    void loadData(trackedSource, (data) =>
+      Skia.Image.MakeImageFromEncoded(data),
+    )
+      .catch(() => null)
+      .then((image) => {
+        if (active) setLoaded({ source: trackedSource, image });
+      });
+    return () => {
+      active = false;
+    };
+  }, [trackedSource]);
+  if (!trackLoading) return image;
+  return loaded?.source === source ? loaded.image : undefined;
+}
 
 // 글꼴 id → 기기 글꼴 이름.
 // 후속 Issue #99: 앱에 넣을 글꼴 목록이 정해지면 useFonts로 글꼴 파일을 넣고 이 표를 바꾼다.
@@ -204,6 +233,8 @@ export default function TicketRenderer({
   part,
   side = "front",
   memo,
+  showPhotoLoading = false,
+  resizeRemotePhotos = false,
 }: TicketRendererProps) {
   const design = findDesign(designId);
   const photoCount = Math.min(
@@ -223,24 +254,25 @@ export default function TicketRenderer({
 
   // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.
   // 뒷면은 그림이 하나(뒷면 그림)라 첫 칸만 쓰고 사진은 부르지 않는다
-  const stubImg = useImage(assetSource(designId, images[0]?.file));
+  const stubSource = assetSource(designId, images[0]?.file);
   const showBody = part !== "stub" && !back;
-  const underImg = useImage(
-    showBody ? assetSource(designId, images[1]?.file) : null,
-  );
-  const overImg = useImage(
-    showBody ? assetSource(designId, images[2]?.file) : null,
-  );
+  const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
+  const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
+  const stubImg = useTicketImage(stubSource, showPhotoLoading);
+  const underImg = useTicketImage(underSource, showPhotoLoading);
+  const overImg = useTicketImage(overSource, showPhotoLoading);
   // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)
   const shownPhotos = useDisplayPhotos(
     showBody ? photoUris.slice(0, PHOTO_UPLOAD_MAX_COUNT) : [],
+    resizeRemotePhotos,
   );
-  const p0 = useImage(shownPhotos[0] ?? null);
-  const p1 = useImage(shownPhotos[1] ?? null);
-  const p2 = useImage(shownPhotos[2] ?? null);
-  const p3 = useImage(shownPhotos[3] ?? null);
+  const p0 = useTicketImage(shownPhotos[0] ?? null, showPhotoLoading);
+  const p1 = useTicketImage(shownPhotos[1] ?? null, showPhotoLoading);
+  const p2 = useTicketImage(shownPhotos[2] ?? null, showPhotoLoading);
+  const p3 = useTicketImage(shownPhotos[3] ?? null, showPhotoLoading);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
+  const photoImages = [p0, p1, p2, p3];
 
   if (!list || !clip) return null;
 
@@ -259,11 +291,31 @@ export default function TicketRenderer({
   const transform = rotated
     ? [{ scale }, { translateX: list.height }, { rotate: Math.PI / 2 }]
     : [{ scale }];
-  const photoImages = [p0, p1, p2, p3];
+  if (showPhotoLoading) {
+    const expectedImages = showBody
+      ? photoImages.slice(0, photoUris.length)
+      : [];
+    if (stubSource !== null) expectedImages.push(stubImg);
+    if (underSource !== null) expectedImages.push(underImg);
+    if (overSource !== null) expectedImages.push(overImg);
+    const failed = expectedImages.includes(null);
+    if (failed || expectedImages.includes(undefined)) {
+      return (
+        <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
+          {!failed && <ActivityIndicator />}
+          <Text accessibilityLiveRegion="polite">
+            {failed
+              ? "티켓 이미지를 불러오지 못했어요."
+              : "티켓을 불러오는 중이에요."}
+          </Text>
+        </View>
+      );
+    }
+  }
   const imageByFile = new Map<string, SkImage | null>([
-    [images[0]?.file ?? "", stubImg],
-    [images[1]?.file ?? "", underImg],
-    [images[2]?.file ?? "", overImg],
+    [images[0]?.file ?? "", stubImg ?? null],
+    [images[1]?.file ?? "", underImg ?? null],
+    [images[2]?.file ?? "", overImg ?? null],
   ]);
 
   const render = (op: DrawOp, i: number) => {
@@ -310,3 +362,11 @@ export default function TicketRenderer({
     </Canvas>
   );
 }
+
+const styles = StyleSheet.create({
+  photoStatus: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+});

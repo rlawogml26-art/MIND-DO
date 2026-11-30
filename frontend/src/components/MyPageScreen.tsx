@@ -7,6 +7,7 @@ import {
 } from "@mind-do/shared";
 import {
   Alert,
+  FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -554,6 +555,12 @@ export default function MyPageScreen({
       }, new Map<string, TicketListEntry[]>()),
     );
     const [selectedYear, selectedMonth] = selectedYearMonth.split("-");
+    const listRows = monthGroups.flatMap(([month, monthTickets], index) => [
+      ...(ticketViewMode === "all" && index > 0 ? [{ key: month, month }] : []),
+      ...monthTickets.map((ticket) => ({ key: ticket.key, ticket })),
+    ]);
+    const showTicketRows =
+      ticketTypeFilter !== "shared" && !ticketLoadError && !ticketLoading;
     const ownedBySharedId = new Map(
       tickets.flatMap((ticket) => {
         const context = groupContext[ticket.ticketId];
@@ -606,6 +613,7 @@ export default function MyPageScreen({
               }
               part={part}
               lieDown
+              resizeRemotePhotos
             />
           </View>
         );
@@ -746,78 +754,81 @@ export default function MyPageScreen({
             ))}
           </View>
 
-          <ScrollView
+          <FlatList
             style={styles.scroll}
             contentContainerStyle={styles.ticketListContent}
             showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.ticketPeriodRow}>
-              {ticketViewMode === "all" ? (
-                <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
+            data={showTicketRows ? listRows : []}
+            keyExtractor={(row) => row.key}
+            initialNumToRender={3}
+            maxToRenderPerBatch={3}
+            windowSize={3}
+            renderItem={({ item }) =>
+              "month" in item ? (
+                <Text style={styles.ticketMonthDivider}>
+                  {item.month.slice(0, 4)}년 {Number(item.month.slice(5, 7))}월
+                </Text>
               ) : (
+                renderTicketCard(item.ticket)
+              )
+            }
+            ListHeaderComponent={
+              <View style={styles.ticketPeriodRow}>
+                {ticketViewMode === "all" ? (
+                  <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${selectedYear}년 ${Number(selectedMonth)}월 선택`}
+                    onPress={() => {
+                      setPickerYear(Number(selectedYear));
+                      setMonthPickerOpen(true);
+                    }}
+                    style={styles.monthPeriodButton}
+                  >
+                    <Text style={styles.ticketPeriodTitle}>
+                      {selectedYear}년 {Number(selectedMonth)}월
+                    </Text>
+                    <Text style={styles.monthPeriodChevron}>⌄</Text>
+                  </Pressable>
+                )}
+              </View>
+            }
+            ListEmptyComponent={
+              ticketTypeFilter === "shared" &&
+              sharedTicketStatus === "error" ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${selectedYear}년 ${Number(selectedMonth)}월 선택`}
-                  onPress={() => {
-                    setPickerYear(Number(selectedYear));
-                    setMonthPickerOpen(true);
-                  }}
-                  style={styles.monthPeriodButton}
+                  onPress={() =>
+                    setSharedTicketAttempt((attempt) => attempt + 1)
+                  }
                 >
-                  <Text style={styles.ticketPeriodTitle}>
-                    {selectedYear}년 {Number(selectedMonth)}월
+                  <Text style={styles.ticketListEmpty}>
+                    공동 티켓을 불러오지 못했어요. 다시 시도
                   </Text>
-                  <Text style={styles.monthPeriodChevron}>⌄</Text>
                 </Pressable>
-              )}
-            </View>
-            {ticketTypeFilter === "shared" && sharedTicketStatus === "error" ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setSharedTicketAttempt((attempt) => attempt + 1)}
-              >
+              ) : ticketTypeFilter === "shared" &&
+                sharedTicketStatus === "loading" ? null : ticketTypeFilter !==
+                  "shared" && ticketLoadError ? (
+                <Pressable accessibilityRole="button" onPress={reload}>
+                  <Text style={styles.ticketListEmpty}>
+                    내 티켓을 불러오지 못했어요. 다시 시도
+                  </Text>
+                </Pressable>
+              ) : ticketTypeFilter !== "shared" &&
+                ticketLoading ? null : visibleTickets.length === 0 ? (
                 <Text style={styles.ticketListEmpty}>
-                  공동 티켓을 불러오지 못했어요. 다시 시도
+                  {ticketTypeFilter === "shared"
+                    ? "공동 티켓이 없어요."
+                    : "아직 발권한 티켓이 없어요."}
                 </Text>
-              </Pressable>
-            ) : ticketTypeFilter === "shared" &&
-              sharedTicketStatus === "loading" ? (
-              <Text style={styles.ticketListEmpty}>
-                공동 티켓을 불러오는 중이에요.
-              </Text>
-            ) : ticketTypeFilter !== "shared" && ticketLoadError ? (
-              <Pressable accessibilityRole="button" onPress={reload}>
-                <Text style={styles.ticketListEmpty}>
-                  내 티켓을 불러오지 못했어요. 다시 시도
-                </Text>
-              </Pressable>
-            ) : ticketTypeFilter !== "shared" && ticketLoading ? (
-              <Text style={styles.ticketListEmpty}>
-                티켓을 불러오는 중이에요.
-              </Text>
-            ) : visibleTickets.length === 0 ? (
-              <Text style={styles.ticketListEmpty}>
-                {ticketTypeFilter === "shared"
-                  ? "공동 티켓이 없어요."
-                  : "아직 발권한 티켓이 없어요."}
-              </Text>
-            ) : ticketTypeFilter === "shared" ? (
-              <View style={styles.sharedTicketGrid}>
-                {visibleTickets.map(renderTicketCard)}
-              </View>
-            ) : (
-              monthGroups.map(([month, monthTickets], monthIndex) => (
-                <View key={month} style={styles.ticketMonthGroup}>
-                  {ticketViewMode === "all" && monthIndex > 0 && (
-                    <Text style={styles.ticketMonthDivider}>
-                      {month.slice(0, 4)}년 {Number(month.slice(5, 7))}월
-                    </Text>
-                  )}
-                  {monthTickets.map(renderTicketCard)}
+              ) : ticketTypeFilter === "shared" ? (
+                <View style={styles.sharedTicketGrid}>
+                  {visibleTickets.map(renderTicketCard)}
                 </View>
-              ))
-            )}
-          </ScrollView>
+              ) : null
+            }
+          />
           <Modal
             visible={monthPickerOpen}
             transparent
@@ -1710,7 +1721,6 @@ const styles = StyleSheet.create({
     color: colors["accent/primary"],
     fontWeight: "600",
   },
-  ticketMonthGroup: { gap: 14 },
   ticketMonthDivider: {
     paddingHorizontal: 14,
     paddingTop: 2,

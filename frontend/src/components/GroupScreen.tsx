@@ -23,6 +23,7 @@ import {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -517,6 +518,42 @@ function FormInput({
 }
 
 type GroupTicketDesign = { designId: string; values: TicketTextValues };
+
+function IssuedTicketPhotos({
+  uris,
+  width,
+}: {
+  uris: string[];
+  width: number;
+}) {
+  const [finished, setFinished] = useState<Record<number, boolean>>({});
+  const pending = uris.some((_, index) => finished[index] === undefined);
+  return (
+    <View>
+      {uris.map((uri, index) => (
+        <View key={index}>
+          <Image
+            source={{ uri }}
+            style={{ width, aspectRatio: 2.5, opacity: pending ? 0 : 1 }}
+            resizeMode="contain"
+            onLoad={() => setFinished((old) => ({ ...old, [index]: true }))}
+            onError={() => setFinished((old) => ({ ...old, [index]: false }))}
+          />
+          {!pending && finished[index] === false && (
+            <Text>티켓 사진을 불러오지 못했어요.</Text>
+          )}
+        </View>
+      ))}
+      {pending && (
+        <ActivityIndicator
+          accessibilityLabel="티켓 사진을 불러오는 중이에요."
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </View>
+  );
+}
+
 const groupTicketMaxWidth = 68;
 const groupTicketCellPadding = 4;
 
@@ -693,6 +730,7 @@ export default function GroupScreen({
   const [ticketDetail, setTicketDetail] =
     useState<SharedTicketDetailResponse | null>(null);
   const requestVersion = useRef(0);
+  const [loadingTicketVersion, setLoadingTicketVersion] = useState<number>();
   const submitting = useRef(false);
   useEffect(
     () => () => {
@@ -1346,6 +1384,7 @@ export default function GroupScreen({
     onFailure?: () => void,
   ) {
     const version = ++requestVersion.current;
+    setLoadingTicketVersion(version);
     try {
       const detail = await getSharedTicketDetail(sharedTicketId);
       if (version !== requestVersion.current) return;
@@ -1358,6 +1397,10 @@ export default function GroupScreen({
         Alert.alert("티켓 조회 오류", "티켓을 불러오지 못했어요.");
         onFailure?.();
       }
+    } finally {
+      setLoadingTicketVersion((loading) =>
+        loading === version ? undefined : loading,
+      );
     }
   }
   function startLeave() {
@@ -1463,6 +1506,7 @@ export default function GroupScreen({
           photoUris={photoUris}
           width={width}
           lieDown
+          showPhotoLoading
           values={{
             title: ticketDetail.title,
             date: ticketDetail.ticketDate,
@@ -1472,14 +1516,13 @@ export default function GroupScreen({
         />
       );
     }
-    return photoUris.map((uri, index) => (
-      <Image
-        key={index}
-        source={{ uri }}
-        style={{ width, aspectRatio: 2.5 }}
-        resizeMode="contain"
+    return (
+      <IssuedTicketPhotos
+        key={JSON.stringify(photoUris)}
+        uris={photoUris}
+        width={width}
       />
-    ));
+    );
   }
 
   const selectedSlot = ticketDetail?.slots.find(
@@ -1508,14 +1551,23 @@ export default function GroupScreen({
     );
   }
 
-  if (homeTicket && page === "groups") {
+  if (
+    (homeTicket && page === "groups") ||
+    loadingTicketVersion === requestVersion.current
+  ) {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
         <View style={styles.detailHeader}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="홈으로 돌아가기"
-            onPress={back}
+            accessibilityLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
+            onPress={() => {
+              if (homeTicket) back();
+              else {
+                requestVersion.current += 1;
+                setLoadingTicketVersion(undefined);
+              }
+            }}
             style={styles.backBox}
           >
             <Text style={styles.backLabel}>‹</Text>
@@ -1523,6 +1575,10 @@ export default function GroupScreen({
           <Text style={styles.detailHeaderTitle}>공동 티켓 불러오는 중</Text>
           <View style={styles.ellipsisBox} />
         </View>
+        <ActivityIndicator
+          accessibilityLabel="공동 티켓을 불러오는 중이에요."
+          style={styles.flex}
+        />
       </SafeAreaView>
     );
   }

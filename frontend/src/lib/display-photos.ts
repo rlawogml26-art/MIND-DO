@@ -1,5 +1,7 @@
+import { Image as ExpoImage } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useEffect, useState } from "react";
+import { Platform } from "react-native";
 
 import { imageSize } from "./photo-upload";
 
@@ -10,6 +12,7 @@ const DISPLAY_PHOTO_QUALITY = 0.85;
 
 // 같은 사진을 여러 티켓이 그려도 줄이는 작업은 앱이 켜져 있는 동안 한 번만 한다
 const cache = new Map<string, Promise<string>>();
+const remotePreviews = new Map<string, Promise<string | null>>();
 
 // 기기 안의 사진만 줄인다. 서버 사진(Presigned URL)은 manipulator가 받지 않아 그대로 쓴다
 const isLocal = (uri: string) => /^(file|content|ph|assets-library):/.test(uri);
@@ -42,22 +45,62 @@ export function displayPhotoUri(uri: string): Promise<string> {
   return pending;
 }
 
+function remotePreviewUri(uri: string): Promise<string | null> {
+  const existing = remotePreviews.get(uri);
+  if (existing) return existing;
+
+  const preview = (async () => {
+    const source = await ExpoImage.loadAsync(uri, {
+      maxWidth: DISPLAY_PHOTO_MAX_SIDE,
+      maxHeight: DISPLAY_PHOTO_MAX_SIDE,
+    });
+    const context = ImageManipulator.manipulate(source);
+    const image = await context.renderAsync();
+    const saved = await image.saveAsync({
+      format: SaveFormat.JPEG,
+      compress: DISPLAY_PHOTO_QUALITY,
+    });
+    return saved.uri;
+  })()
+    .catch(() => null)
+    .finally(() => remotePreviews.delete(uri));
+  remotePreviews.set(uri, preview);
+  return preview;
+}
+
 // 사진 사본이 준비되기 전에는 null을 돌려준다 (그 사이 원본을 풀지 않게)
-export function useDisplayPhotos(uris: readonly string[]): (string | null)[] {
+export function useDisplayPhotos(
+  uris: readonly string[],
+  resizeRemotePhotos = false,
+): (string | null)[] {
+  const resizeRemote = resizeRemotePhotos && Platform.OS === "android";
   const key = uris.join("\n");
-  const [ready, setReady] = useState<{ key: string; uris: string[] }>({
+  const [ready, setReady] = useState<{
+    key: string;
+    resizeRemote: boolean;
+    uris: (string | null)[];
+  }>({
     key: "",
+    resizeRemote: false,
     uris: [],
   });
   useEffect(() => {
     const list = key ? key.split("\n") : [];
     let alive = true;
-    void Promise.all(list.map(displayPhotoUri)).then((shown) => {
-      if (alive) setReady({ key, uris: shown });
+    void Promise.all(
+      list.map((uri) =>
+        resizeRemote && /^https?:\/\//.test(uri)
+          ? remotePreviewUri(uri)
+          : displayPhotoUri(uri),
+      ),
+    ).then((shown) => {
+      if (alive) setReady({ key, resizeRemote, uris: shown });
     });
     return () => {
       alive = false;
     };
-  }, [key]);
-  return ready.key === key ? ready.uris : uris.map(() => null);
+  }, [key, resizeRemote]);
+  return ready.key === key && ready.resizeRemote === resizeRemote
+    ? ready.uris
+    : uris.map(() => null);
 }
