@@ -442,6 +442,7 @@ export default function SharedTicketEditor({
                         photoUris={photos}
                         values={values}
                         width={dispenserTicketHeight}
+                        showPhotoLoading
                       />
                     ) : (
                       <View
@@ -456,6 +457,7 @@ export default function SharedTicketEditor({
                           photoUris={photos}
                           values={values}
                           width={dispenserWidth}
+                          showPhotoLoading
                         />
                       </View>
                     )}
