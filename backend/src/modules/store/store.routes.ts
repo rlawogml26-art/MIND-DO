@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { getProducts, postAcquireAsset } from "./store.controller.js";
+import {
+  getProducts,
+  postAcquireAsset,
+  postStickerPermissionCheck,
+} from "./store.controller.js";
 
 const router = Router();
 
@@ -47,5 +51,31 @@ const router = Router();
  */
 router.get("/products", getProducts);
 router.post("/assets/:assetId/acquire", postAcquireAsset);
+
+/**
+ * @swagger
+ * /api/store/stickers/permission-check:
+ *   post:
+ *     summary: 스티커 이용 권한 사전 검사
+ *     tags: [스토어]
+ *     security: [{ AccessTokenCookie: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/StickerPermissionRequest' }
+ *     responses:
+ *       '200':
+ *         description: 스티커별 이용 권한
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/StickerPermissionResponse' }
+ *       '400': { description: 잘못된 스티커 ID 또는 목록 (INVALID_STICKER_ID) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED) }
+ */
+router.post("/stickers/permission-check", postStickerPermissionCheck);
 
 export default router;

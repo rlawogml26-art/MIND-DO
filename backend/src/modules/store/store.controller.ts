@@ -3,6 +3,8 @@ import {
   acquireAssetParamsSchema,
   acquireAssetResponseSchema,
   ErrorCode,
+  stickerPermissionRequestSchema,
+  stickerPermissionResponseSchema,
   storeProductsQuerySchema,
   storeProductsResponseSchema,
 } from "@mind-do/shared";
@@ -22,6 +24,37 @@ const sendError = (
 ) => res.status(status).json({ error: { code, message } });
 const requester = (req: Request) =>
   getAuthenticatedUserId(getAccessTokenFromCookieHeader(req.headers.cookie));
+
+export async function postStickerPermissionCheck(req: Request, res: Response) {
+  try {
+    const userId = requester(req);
+    const parsed = stickerPermissionRequestSchema.safeParse(req.body);
+    if (!parsed.success)
+      return sendError(
+        res,
+        400,
+        ErrorCode.INVALID_STICKER_ID,
+        "유효하지 않은 스티커가 포함되어 있습니다.",
+      );
+    const result = await service.checkStickerPermissions(
+      userId,
+      parsed.data.stickerIds,
+    );
+    return res
+      .status(200)
+      .json({ data: stickerPermissionResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (error instanceof service.StickerPermissionError) {
+      return sendError(
+        res,
+        400,
+        error.code,
+        "유효하지 않은 스티커가 포함되어 있습니다.",
+      );
+    }
+    return respondToAuthError(error, res);
+  }
+}
 
 const acquisitionErrors = {
   [ErrorCode.ASSET_NOT_FOUND]: {

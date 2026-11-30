@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { StickerPermissionError } from "../store/store.service.js";
 import {
   createSharedTicketRequestSchema,
   ErrorCode,
@@ -171,6 +172,21 @@ const sendKnownError = (res: Response, error: unknown): boolean => {
     sendError(res, 400, ErrorCode.INVALID_PHOTO_KEY, "사진을 확인해주세요.");
   } else if (error instanceof InvalidDesignError) {
     sendError(res, 400, ErrorCode.INVALID_DESIGN, "디자인을 확인해주세요.");
+  } else if (error instanceof StickerPermissionError) {
+    const messages = {
+      [ErrorCode.INVALID_STICKER_ID]:
+        "유효하지 않은 스티커가 포함되어 있습니다.",
+      [ErrorCode.FORBIDDEN_VIP_STICKER]:
+        "VIP 구독 권한이 필요한 스티커가 포함되어 발권할 수 없습니다.",
+      [ErrorCode.FORBIDDEN_STICKER_ACCESS]:
+        "이용 권한이 없는 스티커가 포함되어 발권할 수 없습니다.",
+    };
+    sendError(
+      res,
+      error.code === ErrorCode.INVALID_STICKER_ID ? 400 : 403,
+      error.code,
+      messages[error.code],
+    );
   } else if (error instanceof TicketAlreadyCompletedError) {
     sendError(
       res,

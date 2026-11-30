@@ -14,9 +14,12 @@ const purchaseSelect = {
   refundedAt: true,
 } satisfies Prisma.PurchaseSelect;
 
-export const findProducts = (userId: number) =>
+export const findProducts = (userId: number, assetIds?: readonly number[]) =>
   getPrismaClient().asset.findMany({
-    where: { type: "STICKER" },
+    where: {
+      type: "STICKER",
+      ...(assetIds ? { id: { in: [...assetIds] } } : {}),
+    },
     orderBy: { id: "asc" },
     select: {
       ...assetSelect,

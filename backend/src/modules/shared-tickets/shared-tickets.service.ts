@@ -23,6 +23,10 @@ import {
   photoObjectExists,
 } from "../../lib/photo-storage.js";
 import * as repository from "./shared-tickets.repository.js";
+import {
+  getUsableStickerIds,
+  requireStickerPermissions,
+} from "../store/store.service.js";
 
 export class SharedTicketNotFoundError extends Error {}
 export class NotInvitedError extends Error {}
@@ -136,6 +140,25 @@ const toStoredDesign = (design: unknown) => {
   return parsed.success ? parsed.data : null;
 };
 
+async function filterStoredDesigns(userId: number, values: unknown[]) {
+  const designs = values.map(toStoredDesign);
+  const stickerIds = designs.flatMap(
+    (design) => design?.stickers?.map(({ stickerId }) => stickerId) ?? [],
+  );
+  if (stickerIds.length === 0) return designs;
+  const usable = await getUsableStickerIds(userId, stickerIds);
+  return designs.map((design) =>
+    design?.stickers
+      ? {
+          ...design,
+          stickers: design.stickers.filter(({ stickerId }) =>
+            usable.has(stickerId),
+          ),
+        }
+      : design,
+  );
+}
+
 // 공동 티켓 제목 수정·초대자 추가·제외 권한. 요청자가 그룹의 현재 멤버로 확인된 뒤에만 부르므로
 // "생성자이면서 현재 멤버"는 creatorId 비교만으로 충분하다 (생성자가 나가면 그룹장만 남는다)
 const canEditSharedTicket = (
@@ -144,14 +167,17 @@ const canEditSharedTicket = (
 ) => sharedTicket.creatorId === userId || sharedTicket.leaderId === userId;
 
 export async function getMyTickets(cookieHeader: string | undefined) {
-  const tickets = await repository.findOwnedCompletedTickets(
-    getRequesterId(cookieHeader),
+  const userId = getRequesterId(cookieHeader);
+  const tickets = await repository.findOwnedCompletedTickets(userId);
+  const designs = await filterStoredDesigns(
+    userId,
+    tickets.map((ticket) => ticket.design),
   );
   return {
     tickets: await Promise.all(
-      tickets.map(async (ticket) => ({
+      tickets.map(async (ticket, index) => ({
         ...ticket,
-        design: toStoredDesign(ticket.design),
+        design: designs[index] ?? null,
         photos: await toPhotoResponses(ticket.photos),
       })),
     ),
@@ -181,6 +207,9 @@ async function buildSharedTicketDetail(sharedTicketId: number, userId: number) {
   const slots = await Promise.all(
     detail.invitees.map(async (invitee) => {
       const ticket = ticketByUserId.get(invitee.userId);
+      const [design] = ticket
+        ? await filterStoredDesigns(ticket.userId, [ticket.design])
+        : [];
       return {
         userId: invitee.userId,
         name: invitee.nickname,
@@ -191,7 +220,7 @@ async function buildSharedTicketDetail(sharedTicketId: number, userId: number) {
               ticketId: ticket.ticketId,
               photos: await toPhotoResponses(ticket.photos),
               memo: ticket.memo,
-              design: toStoredDesign(ticket.design),
+              design: design ?? null,
               createdAt: ticket.createdAt.toISOString(),
             }
           : null,
@@ -266,6 +295,10 @@ export const issueTicket = async (
   }
   const exists = await Promise.all(input.photoKeys.map(photoObjectExists));
   if (exists.includes(false)) throw new InvalidPhotoKeyError();
+  await requireStickerPermissions(
+    userId,
+    design.data.stickers?.map(({ stickerId }) => stickerId) ?? [],
+  );
 
   const result = await repository.createIssuedTicket({
     sharedTicketId,
