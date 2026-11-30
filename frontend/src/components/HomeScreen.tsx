@@ -5,6 +5,7 @@ import {
 } from "@mind-do/shared";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -599,6 +600,7 @@ export default function HomeScreen({
                             values={ownTicket.values}
                             width={width}
                             lieDown
+                            showPhotoLoading
                           />
                         ) : (
                           <PersonalPhotoTicket
@@ -607,12 +609,16 @@ export default function HomeScreen({
                           />
                         )}
                       </Pressable>
+                    ) : (!entries || waitingForDetail) &&
+                      (sharedTicketsLoading ||
+                        (waitingForDetail && !detailFailed)) ? (
+                      <ActivityIndicator
+                        accessibilityLabel="티켓을 불러오는 중이에요."
+                        color={colors.primary}
+                      />
                     ) : !entries || waitingForDetail ? (
                       <Text style={styles.emptyTickets}>
-                        {sharedTicketsLoading ||
-                        (waitingForDetail && !detailFailed)
-                          ? "티켓을 불러오는 중이에요."
-                          : "티켓을 불러오지 못했어요."}
+                        티켓을 불러오지 못했어요.
                       </Text>
                     ) : (
                       <View style={styles.batchEmptyTicket}>
