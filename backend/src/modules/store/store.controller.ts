@@ -63,13 +63,11 @@ export async function getProducts(req: Request, res: Response) {
         "입력값을 확인해주세요.",
       );
     }
-    return res
-      .status(200)
-      .json({
-        data: storeProductsResponseSchema.parse(
-          await service.getProducts(userId),
-        ),
-      });
+    return res.status(200).json({
+      data: storeProductsResponseSchema.parse(
+        await service.getProducts(userId),
+      ),
+    });
   } catch (error: unknown) {
     return respondToAuthError(error, res);
   }
