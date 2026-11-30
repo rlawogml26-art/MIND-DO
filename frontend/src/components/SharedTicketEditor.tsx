@@ -1,6 +1,6 @@
 import {
-  DESIGN_LAYOUTS,
   ErrorCode,
+  findDesign,
   MOOD_PROMPT_MAX,
   PERSONAL_TICKET_MEMO_MAX,
   PHOTO_UPLOAD_MAX_COUNT,
@@ -36,9 +36,8 @@ import {
   uploadTicketPhotos,
 } from "../lib/photo-upload";
 import TicketRenderer from "./TicketRenderer";
+import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
 const dispenserOutputPadding = 8;
-const { w: ticketFaceWidth, h: ticketFaceHeight } =
-  DESIGN_LAYOUTS.horizontal.ticket;
 
 type Props = {
   detail: SharedTicketDetailResponse;
@@ -53,10 +52,14 @@ export default function SharedTicketEditor({
   onIssued,
   onOpenTodaysTickets,
 }: Props) {
-  const { width, height } = useWindowDimensions();
-  const dispenserWidth = Math.max(1, Math.min(320, width - 48));
-  const dispenserTicketHeight =
-    (dispenserWidth * ticketFaceHeight) / ticketFaceWidth;
+  const { width } = useWindowDimensions();
+  const dispenserWidth = Math.max(1, Math.min(342, width - 48));
+  const dispenserTicketHeight = dispenserWidth / 2.5;
+  const dispenserOutputWidth = Math.min(
+    dispenserWidth / 2,
+    dispenserTicketHeight + 34,
+  );
+  const dispenserOutputHeight = dispenserWidth + 14;
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
@@ -233,14 +236,17 @@ export default function SharedTicketEditor({
 
   if (selected) {
     const previewWidth = Math.max(1, Math.min(360, width - 48));
-    const title =
-      issued && !printing
-        ? "발권 완료"
-        : stage === "decorate"
-          ? "티켓 꾸미기"
-          : stage === "memo"
-            ? "뒷면 메모"
-            : "발권하기";
+    const dispenserDesignId =
+      issued?.design.designId ?? selected.design.designId;
+    const title = issued
+      ? printing
+        ? "발권 중"
+        : "발권 완료"
+      : stage === "decorate"
+        ? "티켓 꾸미기"
+        : stage === "memo"
+          ? "뒷면 메모"
+          : "발권하기";
     const openMemo = () => {
       setMemoBeforeEdit(memo);
       setStage("memo");
@@ -250,13 +256,16 @@ export default function SharedTicketEditor({
       else if (stage === "memo") {
         setMemo(memoBeforeEdit);
         setStage("decorate");
-      } else if (stage === "issue") setStage("memo");
+      } else if (stage === "issue") openMemo();
       else setSelected(null);
     };
     return (
       <SafeAreaView style={styles.screen}>
         <ScrollView
-          contentContainerStyle={styles.assembly}
+          contentContainerStyle={[
+            styles.assembly,
+            stage === "memo" && styles.memoAssembly,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.assemblyHeader}>
@@ -295,7 +304,7 @@ export default function SharedTicketEditor({
               </Pressable>
             )}
           </View>
-          {stage !== "issue" && (
+          {stage === "decorate" && (
             <View style={styles.faceTabs}>
               <Pressable
                 accessibilityRole="tab"
@@ -317,19 +326,12 @@ export default function SharedTicketEditor({
               </Pressable>
               <Pressable
                 accessibilityRole="tab"
-                accessibilityState={{ selected: stage === "memo" }}
-                disabled={busy || stage === "memo"}
+                accessibilityState={{ selected: false }}
+                disabled={busy}
                 onPress={openMemo}
-                style={[
-                  styles.faceTab,
-                  stage === "memo" && styles.faceTabActive,
-                ]}
+                style={styles.faceTab}
               >
-                <Text
-                  style={stage === "memo" ? styles.headerAction : styles.label}
-                >
-                  뒷면 메모
-                </Text>
+                <Text style={styles.label}>뒷면 메모</Text>
               </Pressable>
             </View>
           )}
@@ -366,7 +368,7 @@ export default function SharedTicketEditor({
           ) : stage === "memo" ? (
             <View style={styles.memoCard}>
               <View style={styles.fieldHeading}>
-                <Text style={[styles.label, styles.blueText]}>MEMORY NOTE</Text>
+                <Text style={[styles.label, styles.blueText]}>입력</Text>
                 <Text style={styles.label}>
                   {detail.ticketDate.replaceAll("-", ".")}
                 </Text>
@@ -387,86 +389,105 @@ export default function SharedTicketEditor({
               </Text>
             </View>
           ) : (
-            <View
-              style={[
-                styles.dispenser,
-                { minHeight: Math.max(320, height - 220) },
-              ]}
-            >
-              <View style={styles.dispenserBrand}>
-                <Text style={styles.dispenserLogo}>MEMO:RE</Text>
-                <Text style={styles.dispenserTagline}>MEMORY · TICKET</Text>
-              </View>
-              <View style={{ width: dispenserWidth }}>
-                <View style={styles.dispenserSlot} />
+            <View style={styles.dispenserScreen}>
+              <View style={[styles.dispenser, { width: dispenserWidth }]}>
+                <View
+                  style={[
+                    styles.dispenserSlot,
+                    { left: (dispenserWidth - 183) / 2 },
+                  ]}
+                />
                 <View
                   style={[
                     styles.dispenserOutput,
-                    { height: dispenserTicketHeight + dispenserOutputPadding },
+                    {
+                      left: (dispenserWidth - dispenserOutputWidth) / 2,
+                      width: dispenserOutputWidth,
+                      height: dispenserOutputHeight,
+                    },
                   ]}
                 >
-                  {issued && (
-                    <Animated.View
-                      style={{
+                  <Animated.View
+                    style={[
+                      styles.dispenserTicketViewport,
+                      {
+                        opacity: issued ? 1 : 0,
                         transform: [
                           {
-                            translateY: printProgress.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [
-                                -dispenserTicketHeight - dispenserOutputPadding,
-                                0,
-                              ],
-                            }),
+                            translateY: issued
+                              ? printProgress.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [
+                                    -dispenserWidth +
+                                      dispenserOutputPadding +
+                                      4,
+                                    0,
+                                  ],
+                                })
+                              : -dispenserWidth + dispenserOutputPadding + 4,
                           },
                         ],
-                      }}
-                    >
-                      <TicketRenderer
-                        designId={issued.design.designId}
-
-                        photoUris={photos}
-                        values={values}
-                        width={dispenserWidth}
-                        lieDown
-                        showPhotoLoading
-                      />
-                    </Animated.View>
-                  )}
-                </View>
-              </View>
-              <View style={styles.dispenserStatusRow}>
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={[
-                    styles.dispenserStatus,
-                    issued && !printing && styles.dispenserComplete,
-                  ]}
-                >
-                  {printing
-                    ? "티켓을 인쇄하고 있어요…"
-                    : busy
-                      ? "티켓을 저장하고 있어요…"
-                      : issued
-                        ? "티켓 발권 완료!"
-                        : ""}
-                </Text>
-              </View>
-              <View style={styles.dispenserAction}>
-                {!busy && !printing && (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={!issued && editingUnavailable}
-                    onPress={issued ? onOpenTodaysTickets : () => void save()}
-                    style={[
-                      styles.issueButton,
-                      !issued && editingUnavailable && styles.actionDisabled,
+                      },
                     ]}
                   >
-                    <Text style={styles.actionText}>
-                      {issued ? "오늘의 티켓 보러가기  →" : "발권하기"}
-                    </Text>
-                  </Pressable>
-                )}
+                    {findDesign(dispenserDesignId)?.orientation ===
+                    "vertical" ? (
+                      <TicketRenderer
+                        designId={dispenserDesignId}
+                        photoUris={photos}
+                        values={values}
+                        width={dispenserTicketHeight}
+                        showPhotoLoading
+                      />
+                    ) : (
+                      <View
+                        style={{
+                          width: dispenserWidth,
+                          height: dispenserTicketHeight,
+                          transform: [{ rotate: "-90deg" }],
+                        }}
+                      >
+                        <TicketRenderer
+                          designId={dispenserDesignId}
+                          photoUris={photos}
+                          values={values}
+                          width={dispenserWidth}
+                          showPhotoLoading
+                        />
+                      </View>
+                    )}
+                  </Animated.View>
+                </View>
+                <Image
+                  source={dispenserMori}
+                  accessibilityLabel="메모리 마스코트"
+                  resizeMode="contain"
+                  style={styles.dispenserMascot}
+                />
+              </View>
+              <View style={[styles.dispenserAction, { width: dispenserWidth }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy || printing }}
+                  disabled={busy || printing || (!issued && editingUnavailable)}
+                  onPress={issued ? onOpenTodaysTickets : () => void save()}
+                  style={[
+                    styles.issueButton,
+                    issued && styles.issueCompleteButton,
+                    (busy || printing) && styles.issueButtonPending,
+                    !issued && editingUnavailable && styles.actionDisabled,
+                  ]}
+                >
+                  <Text style={styles.actionText}>
+                    {issued
+                      ? printing
+                        ? "발권 중"
+                        : "오늘의 티켓 보러가기"
+                      : busy
+                        ? "발권 중"
+                        : "발권하기"}
+                  </Text>
+                </Pressable>
               </View>
             </View>
           )}
@@ -649,9 +670,7 @@ function OrientationThumbnail({ vertical }: { vertical: boolean }) {
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={styles.orientationStub}>
-        <Text style={styles.orientationBrand}>MEMO:RE</Text>
-      </View>
+      <View style={styles.orientationStub} />
       <View style={styles.orientationPreview}>
         <View
           style={[
@@ -693,6 +712,7 @@ const ink = "#303649";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
   assembly: { paddingHorizontal: 24, paddingBottom: 28, gap: 16 },
+  memoAssembly: { flexGrow: 1, paddingBottom: 0, gap: 0 },
   assemblyHeader: {
     height: 54,
     justifyContent: "center",
@@ -759,59 +779,56 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   memoCount: { alignSelf: "flex-end", color: "#767A85", fontSize: 11 },
+  dispenserScreen: { width: "100%", alignItems: "center", gap: 16 },
   dispenser: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingBottom: 48,
-  },
-  dispenserBrand: { alignItems: "center", marginBottom: 30 },
-  dispenserLogo: {
-    color: "#7C8292",
-    fontFamily: "serif",
-    fontSize: 27,
-    fontStyle: "italic",
-    letterSpacing: 1.2,
-  },
-  dispenserTagline: {
-    color: "#252A3A",
-    fontSize: 6,
-    letterSpacing: 1.5,
-    marginTop: -2,
-  },
-  dispenserSlot: {
-    width: "100%",
-    height: 8,
-    borderRadius: 5,
-    backgroundColor: "#49382F",
-    zIndex: 2,
-    elevation: 4,
-    shadowColor: "#372921",
-    shadowOpacity: 0.28,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  dispenserOutput: {
+    height: 410,
+    position: "relative",
     alignItems: "center",
     overflow: "hidden",
-    paddingTop: dispenserOutputPadding,
+    borderRadius: 28,
+    backgroundColor: "#F4F5F7",
   },
-  dispenserStatusRow: { minHeight: 22, marginTop: 22 },
-  dispenserStatus: {
-    color: "#252A3A",
-    fontSize: 13,
-    lineHeight: 22,
-    textAlign: "center",
+  dispenserSlot: {
+    position: "absolute",
+    top: 16,
+    width: 183,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: "#282B33",
+    zIndex: 1,
   },
-  dispenserComplete: { fontSize: 16, fontWeight: "700" },
-  dispenserAction: { width: "100%", minHeight: 48, marginTop: 22 },
+  dispenserOutput: {
+    position: "absolute",
+    top: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  dispenserTicketViewport: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
+    height: "100%",
+  },
+  dispenserMascot: {
+    position: "absolute",
+    right: 18,
+    bottom: 30,
+    width: 50,
+    height: 34,
+  },
+  dispenserAction: { minHeight: 48, alignItems: "flex-end" },
   issueButton: {
     height: 48,
     borderRadius: 24,
     paddingHorizontal: 22,
+    minWidth: 128,
     backgroundColor: "#0750ED",
     justifyContent: "center",
     alignItems: "center",
   },
+  issueCompleteButton: { minWidth: 167 },
+  issueButtonPending: { opacity: 0.5 },
   content: { paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
   header: {
     height: 48,
@@ -862,7 +879,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   orientationStub: { width: "20%", padding: 2, backgroundColor: "#E1EBF2" },
-  orientationBrand: { fontSize: 5, color: "#667082" },
   orientationPreview: {
     flex: 1,
     alignItems: "center",
