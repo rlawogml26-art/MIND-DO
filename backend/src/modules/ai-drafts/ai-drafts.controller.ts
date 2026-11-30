@@ -8,6 +8,8 @@ import {
 import {
   AccessTokenExpiredError,
   AiDraftAlreadyGeneratedError,
+  AiRegenerationLimitError,
+  AiRegenerationVipError,
   authenticateAiDraftRequester,
   createAiDrafts,
   InvalidPhotoKeyError,
@@ -16,6 +18,8 @@ import {
   TicketAlreadyCompletedError,
   UnauthorizedError,
 } from "./ai-drafts.service.js";
+
+import { NoAlternativeDraftsError } from "./ai-drafts.selection.js";
 
 export async function postAiDrafts(req: Request, res: Response) {
   let userId: number;
@@ -91,6 +95,30 @@ export async function postAiDrafts(req: Request, res: Response) {
         error: {
           code: ErrorCode.TICKET_ALREADY_COMPLETED,
           message: "이미 개인 티켓을 저장했습니다.",
+        },
+      });
+    }
+    if (error instanceof AiRegenerationVipError) {
+      return res.status(403).json({
+        error: {
+          code: ErrorCode.AI_REGENERATION_VIP_REQUIRED,
+          message: "VIP만 초안을 다시 만들 수 있습니다.",
+        },
+      });
+    }
+    if (error instanceof AiRegenerationLimitError) {
+      return res.status(409).json({
+        error: {
+          code: ErrorCode.AI_REGENERATION_LIMIT_REACHED,
+          message: "오늘의 AI 초안 재생성 횟수를 모두 사용했습니다.",
+        },
+      });
+    }
+    if (error instanceof NoAlternativeDraftsError) {
+      return res.status(409).json({
+        error: {
+          code: ErrorCode.AI_REGENERATION_NO_ALTERNATIVE,
+          message: "다른 초안을 만들 수 없습니다.",
         },
       });
     }

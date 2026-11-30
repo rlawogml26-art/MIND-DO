@@ -126,7 +126,6 @@ function AppContent() {
   if (screen === "my") {
     return (
       <MyPageScreen
-        currentUserId={user.userId}
         onOpenStore={openStore}
         onOpenHome={() => setScreen("home")}
         onOpenGroup={openGroups}

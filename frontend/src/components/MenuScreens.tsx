@@ -1421,15 +1421,12 @@ export default function MenuExperience({
 
 const menuStyles = StyleSheet.create({
   modalRoot: { flex: 1, overflow: "hidden" },
-  slidePanel: { flex: 1, width: "100%", backgroundColor: C.soft },
-  safeArea: { flex: 1, backgroundColor: C.soft },
+  slidePanel: { flex: 1, width: "100%", backgroundColor: C.background },
+  safeArea: { flex: 1, backgroundColor: C.background },
   page: {
     flex: 1,
     width: "100%",
-    maxWidth: 420,
-    alignSelf: "center",
     backgroundColor: C.background,
-    borderRadius: 28,
     overflow: "hidden",
   },
   fill: { flex: 1, backgroundColor: C.background },
@@ -1452,7 +1449,7 @@ const menuStyles = StyleSheet.create({
     paddingRight: 12,
   },
   menuEntryText: { color: C.primary, fontSize: 14, fontWeight: "400" },
-  menuFooter: { marginLeft: 74, marginTop: "auto", marginBottom: 140 },
+  menuFooter: { marginLeft: 74, marginTop: "auto", marginBottom: 24 },
   placeholder: {
     color: C.secondary,
     fontSize: 13,
