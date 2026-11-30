@@ -34,11 +34,11 @@ const colors = {
   overlay: "rgba(28, 30, 44, 0.48)",
 };
 
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+const homeTicketSlotWidth = 68;
 const ticketDetailHeaderHeight = 54;
 const ticketDetailMetaHeight = 36;
 const ticketDetailInset = 18;
-const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
-const homeTicketSlotWidth = 68;
 
 type BottomTab = "home" | "group" | "store" | "my";
 function BottomNavigation({
