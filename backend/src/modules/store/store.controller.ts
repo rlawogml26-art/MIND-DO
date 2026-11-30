@@ -3,6 +3,9 @@ import {
   acquireAssetParamsSchema,
   acquireAssetResponseSchema,
   ErrorCode,
+  googlePlayCheckoutResponseSchema,
+  googlePlayPurchaseRequestSchema,
+  googlePlayPurchaseResponseSchema,
   storeProductsQuerySchema,
   storeProductsResponseSchema,
 } from "@mind-do/shared";
@@ -13,6 +16,14 @@ import {
   UnauthorizedError,
 } from "../auth/auth.service.js";
 import * as service from "./store.service.js";
+import {
+  PlayUnavailableError,
+  PlayVerificationError,
+} from "./google-play.client.js";
+import {
+  purchaseSticker,
+  startStickerCheckout,
+} from "./google-play.service.js";
 
 const sendError = (
   res: Response,
@@ -50,6 +61,74 @@ function respondToAuthError(error: unknown, res: Response) {
     return sendError(res, 401, ErrorCode.UNAUTHORIZED, "인증이 필요합니다.");
   }
   throw error;
+}
+
+const purchaseErrors = {
+  [ErrorCode.INVALID_PURCHASE_REQUEST]: [
+    400,
+    "결제 검증에 필요한 요청 값이 올바르지 않습니다.",
+  ],
+  [ErrorCode.STICKER_NOT_FOUND]: [404, "해당 스티커 상품을 찾을 수 없습니다."],
+  [ErrorCode.ALREADY_OWNED_STICKER]: [409, "이미 있는 스티커입니다."],
+  [ErrorCode.STORE_RECEIPT_VERIFICATION_FAILED]: [
+    422,
+    "스토어 결제 검증에 실패하여 권한을 부여할 수 없습니다.",
+  ],
+  [ErrorCode.STORE_SERVER_UNAVAILABLE]: [
+    502,
+    "스토어 서버 응답을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  ],
+} as const;
+
+function sendPurchaseError(res: Response, code: keyof typeof purchaseErrors) {
+  const [status, message] = purchaseErrors[code];
+  return sendError(res, status, code, message);
+}
+
+export async function postStickerCheckout(req: Request, res: Response) {
+  try {
+    const userId = requester(req);
+    const params = acquireAssetParamsSchema.safeParse(req.params);
+    if (!params.success)
+      return sendPurchaseError(res, ErrorCode.INVALID_PURCHASE_REQUEST);
+    const result = await startStickerCheckout(userId, params.data.assetId);
+    if (typeof result === "string") return sendPurchaseError(res, result);
+    return res
+      .status(200)
+      .json({ data: googlePlayCheckoutResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (error instanceof PlayUnavailableError)
+      return sendPurchaseError(res, ErrorCode.STORE_SERVER_UNAVAILABLE);
+    return respondToAuthError(error, res);
+  }
+}
+
+export async function postStickerPurchase(req: Request, res: Response) {
+  try {
+    const userId = requester(req);
+    const params = acquireAssetParamsSchema.safeParse(req.params);
+    const body = googlePlayPurchaseRequestSchema.safeParse(req.body);
+    if (!params.success || !body.success)
+      return sendPurchaseError(res, ErrorCode.INVALID_PURCHASE_REQUEST);
+    const result = await purchaseSticker(
+      userId,
+      params.data.assetId,
+      body.data,
+    );
+    if (typeof result === "string") return sendPurchaseError(res, result);
+    return res
+      .status(201)
+      .json({ data: googlePlayPurchaseResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (error instanceof PlayUnavailableError)
+      return sendPurchaseError(res, ErrorCode.STORE_SERVER_UNAVAILABLE);
+    if (error instanceof PlayVerificationError)
+      return sendPurchaseError(
+        res,
+        ErrorCode.STORE_RECEIPT_VERIFICATION_FAILED,
+      );
+    return respondToAuthError(error, res);
+  }
 }
 
 export async function getProducts(req: Request, res: Response) {

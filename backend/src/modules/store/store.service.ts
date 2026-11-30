@@ -12,6 +12,8 @@ const ownsProduct = (
   vipIncluded: boolean,
 ) => {
   if (purchase?.refundedAt) return false;
+  if (purchase?.googlePlayOrderId && !purchase.googlePlayAcknowledgedAt)
+    return false;
   return (
     purchase?.acquisitionType === "FREE" ||
     (purchase !== undefined && purchase.paidPrice > 0) ||

@@ -12,6 +12,8 @@ const purchaseSelect = {
   acquisitionType: true,
   paidPrice: true,
   refundedAt: true,
+  googlePlayOrderId: true,
+  googlePlayAcknowledgedAt: true,
 } satisfies Prisma.PurchaseSelect;
 
 export const findProducts = (userId: number) =>

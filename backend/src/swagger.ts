@@ -10,6 +10,9 @@ import {
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
+  googlePlayCheckoutResponseSchema,
+  googlePlayPurchaseRequestSchema,
+  googlePlayPurchaseResponseSchema,
   myTicketListResponseSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
@@ -51,6 +54,18 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        GooglePlayCheckoutResponse: z.toJSONSchema(
+          googlePlayCheckoutResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        GooglePlayPurchaseRequest: z.toJSONSchema(
+          googlePlayPurchaseRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        GooglePlayPurchaseResponse: z.toJSONSchema(
+          googlePlayPurchaseResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
           target: "openapi-3.0",
         }),

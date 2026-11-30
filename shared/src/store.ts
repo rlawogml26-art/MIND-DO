@@ -33,3 +33,24 @@ export const acquireAssetResponseSchema = z.object({
   paidPrice: z.number().int().nonnegative(),
   purchasedAt: z.iso.datetime(),
 });
+
+export const googlePlayCheckoutResponseSchema = z.object({
+  productId: z.string(),
+  obfuscatedAccountId: z.string(),
+});
+
+export const googlePlayPurchaseRequestSchema = z.object({
+  platform: z.literal("GOOGLE_PLAY"),
+  productId: z.string().min(1).max(255),
+  orderId: z.string().min(1).max(255),
+  purchaseToken: z.string().min(1).max(4096),
+});
+
+export const googlePlayPurchaseResponseSchema =
+  acquireAssetResponseSchema.extend({
+    platform: z.literal("GOOGLE_PLAY"),
+    assetType: stickerType,
+    assetName: z.string(),
+    orderId: z.string(),
+    isOwned: z.literal(true),
+  });
