@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  deleteFormerMemberTicketLink,
   deleteFormerMemberTicketLinks,
   getGroup,
   getGroups,
@@ -320,6 +321,37 @@ router.post("/:groupId/leave", postLeaveGroup);
 router.delete(
   "/:groupId/members/:userId/ticket-links",
   deleteFormerMemberTicketLinks,
+);
+
+/**
+ * @swagger
+ * /api/groups/{groupId}/shared-tickets/{sharedTicketId}/members/{targetUserId}/tickets:
+ *   delete:
+ *     tags: [그룹]
+ *     summary: 공동 티켓에서 탈퇴자 개인 티켓 연결 제거
+ *     security: [{ AccessTokenCookie: [] }]
+ *     parameters:
+ *       - { in: path, name: groupId, required: true, schema: { type: integer, minimum: 1 } }
+ *       - { in: path, name: sharedTicketId, required: true, schema: { type: integer, minimum: 1 } }
+ *       - { in: path, name: targetUserId, required: true, schema: { type: integer, minimum: 1 } }
+ *     responses:
+ *       '200':
+ *         description: 연결 제거 성공 또는 이미 연결 없음
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/UnlinkFormerMemberTicketResponse' }
+ *       '400': { description: 경로 검증 실패 (INVALID_PATH_PARAMETER) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
+ *       '403': { description: 조회 가능한 현재 멤버에게 그룹장 권한 없음 (FORBIDDEN_NOT_GROUP_LEADER) }
+ *       '404': { description: 공동 티켓 없음·열람 권한 없음 또는 대상 이력 없음 (SHARED_TICKET_NOT_FOUND, TARGET_USER_NOT_FOUND) }
+ *       '409': { description: 대상이 현재 멤버임 (MEMBER_STILL_ACTIVE) }
+ */
+router.delete(
+  "/:groupId/shared-tickets/:sharedTicketId/members/:targetUserId/tickets",
+  deleteFormerMemberTicketLink,
 );
 
 export default router;

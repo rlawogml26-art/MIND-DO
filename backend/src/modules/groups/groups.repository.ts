@@ -287,6 +287,7 @@ export const unlinkFormerMemberTickets = (
   groupId: number,
   requesterId: number,
   formerUserId: number,
+  sharedTicketId?: number,
 ) =>
   getPrismaClient().$transaction(async (transaction) => {
     const group = await lockActiveGroup(transaction, groupId);
@@ -303,6 +304,13 @@ export const unlinkFormerMemberTickets = (
     if (!requester || requester.leftAt !== null) {
       return { status: "group_not_found" as const };
     }
+    if (sharedTicketId !== undefined) {
+      const sharedTicket = await transaction.sharedTicket.findFirst({
+        where: { id: sharedTicketId, groupId },
+        select: { id: true },
+      });
+      if (!sharedTicket) return { status: "shared_ticket_not_found" as const };
+    }
     if (Number(group.leaderId) !== requesterId) {
       return { status: "not_group_leader" as const };
     }
@@ -313,14 +321,34 @@ export const unlinkFormerMemberTickets = (
     if (formerMember.leftAt === null)
       return { status: "current_member" as const };
 
-    await transaction.sharedTicketInvitee.deleteMany({
-      where: { userId: formerUserId, sharedTicket: { groupId } },
-    });
+    const where =
+      sharedTicketId === undefined
+        ? { userId: formerUserId, sharedTicket: { groupId } }
+        : { userId: formerUserId, sharedTicketId };
+    const slots = await transaction.sharedTicketInvitee.deleteMany({ where });
+    // 원본 삭제와 겹쳐도 실제 연결을 끊은 티켓만 결과에 담는다.
+    const linked =
+      sharedTicketId === undefined
+        ? []
+        : await transaction.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM tickets
+      WHERE shared_ticket_id = ${sharedTicketId} AND user_id = ${formerUserId} AND deleted_at IS NULL
+      ORDER BY id FOR UPDATE
+    `;
+    const unlinkedTicketIds = linked.map(({ id }) => Number(id));
     const { count } = await transaction.ticket.updateMany({
-      where: { userId: formerUserId, sharedTicket: { groupId } },
+      where:
+        sharedTicketId === undefined
+          ? where
+          : { ...where, id: { in: unlinkedTicketIds } },
       data: { sharedTicketId: null },
     });
-    return { status: "unlinked" as const, unlinkedCount: count };
+    return {
+      status: "unlinked" as const,
+      unlinkedCount: count,
+      unlinkedTicketIds,
+      slotRemoved: slots.count > 0,
+    };
   });
 
 export const leaveGroup = ({ groupId, userId, keepTickets }: LeaveGroupInput) =>

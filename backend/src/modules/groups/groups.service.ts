@@ -29,6 +29,7 @@ export class InviteInvalidError extends Error {}
 export class AlreadyGroupMemberError extends Error {}
 type UnlinkFormerMemberFailure =
   | "group_not_found"
+  | "shared_ticket_not_found"
   | "not_group_leader"
   | "member_not_found"
   | "current_member";
@@ -56,6 +57,35 @@ export async function unlinkFormerMemberTickets(
     throw new UnlinkFormerMemberTicketsError(result.status);
   }
   return { groupId, userId, unlinkedCount: result.unlinkedCount };
+}
+
+export async function unlinkFormerMemberTicket(
+  cookieHeader: string | undefined,
+  groupId: number,
+  sharedTicketId: number,
+  targetUserId: number,
+) {
+  const requesterId = getAuthenticatedUserId(
+    getAccessTokenFromCookieHeader(cookieHeader),
+  );
+  const result = await repository.unlinkFormerMemberTickets(
+    groupId,
+    requesterId,
+    targetUserId,
+    sharedTicketId,
+  );
+  if (result.status !== "unlinked")
+    throw new UnlinkFormerMemberTicketsError(result.status);
+  const { unlinkedTicketIds, unlinkedCount, slotRemoved } = result;
+  return {
+    groupId,
+    sharedTicketId,
+    targetUserId,
+    unlinkedTicketIds,
+    unlinkedCount,
+    slotRemoved,
+    preservedInPersonalArchive: true,
+  };
 }
 
 function getInviteConfiguration() {

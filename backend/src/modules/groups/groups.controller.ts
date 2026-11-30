@@ -14,6 +14,8 @@ import {
   leaveGroupResponseSchema,
   unlinkFormerMemberTicketsParamsSchema,
   unlinkFormerMemberTicketsResponseSchema,
+  unlinkFormerMemberTicketParamsSchema,
+  unlinkFormerMemberTicketResponseSchema,
   USER_GROUP_MAX,
 } from "@mind-do/shared";
 import {
@@ -35,6 +37,7 @@ import {
   joinGroupByInvite,
   leaveGroup,
   unlinkFormerMemberTickets,
+  unlinkFormerMemberTicket,
   UnlinkFormerMemberTicketsError,
 } from "./groups.service.js";
 
@@ -43,6 +46,11 @@ const unlinkFormerMemberErrors = {
     status: 404,
     code: ErrorCode.GROUP_NOT_FOUND,
     message: "그룹을 찾을 수 없습니다.",
+  },
+  shared_ticket_not_found: {
+    status: 404,
+    code: ErrorCode.SHARED_TICKET_NOT_FOUND,
+    message: "공동 티켓을 찾을 수 없습니다.",
   },
   not_group_leader: {
     status: 403,
@@ -60,6 +68,60 @@ const unlinkFormerMemberErrors = {
     message: "현재 멤버의 티켓 연결은 제거할 수 없습니다.",
   },
 };
+
+const unlinkSingleTicketErrors = {
+  group_not_found: unlinkFormerMemberErrors.shared_ticket_not_found,
+  shared_ticket_not_found: unlinkFormerMemberErrors.shared_ticket_not_found,
+  not_group_leader: {
+    status: 403,
+    code: ErrorCode.FORBIDDEN_NOT_GROUP_LEADER,
+    message: "탈퇴자 티켓 연결 제거는 그룹장만 가능합니다.",
+  },
+  member_not_found: {
+    status: 404,
+    code: ErrorCode.TARGET_USER_NOT_FOUND,
+    message: "대상 사용자를 찾을 수 없습니다.",
+  },
+  current_member: {
+    status: 409,
+    code: ErrorCode.MEMBER_STILL_ACTIVE,
+    message: "현재 활동 중인 그룹 멤버의 티켓은 연결을 해제할 수 없습니다.",
+  },
+};
+
+export async function deleteFormerMemberTicketLink(
+  req: Request,
+  res: Response,
+) {
+  const params = unlinkFormerMemberTicketParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    return res.status(400).json({
+      error: {
+        code: ErrorCode.INVALID_PATH_PARAMETER,
+        message: "요청 경로 파라미터가 올바르지 않습니다.",
+      },
+    });
+  }
+  try {
+    const { groupId, sharedTicketId, targetUserId } = params.data;
+    const result = await unlinkFormerMemberTicket(
+      req.headers.cookie,
+      groupId,
+      sharedTicketId,
+      targetUserId,
+    );
+    return res
+      .status(200)
+      .json({ data: unlinkFormerMemberTicketResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (sendAuthError(res, error)) return;
+    if (error instanceof UnlinkFormerMemberTicketsError) {
+      const { status, code, message } = unlinkSingleTicketErrors[error.reason];
+      return res.status(status).json({ error: { code, message } });
+    }
+    throw error;
+  }
+}
 
 export const deleteFormerMemberTicketLinks = async (
   req: Request,
