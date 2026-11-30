@@ -540,6 +540,16 @@ export default function MyPageScreen({
     );
   }
   if (screen === "tickets") {
+    const sharedTicketColumns = 4;
+    const sharedTicketGap = 10;
+    const sharedTicketGaps = (sharedTicketColumns - 1) * sharedTicketGap;
+    const sharedTicketWidth = Math.min(
+      80,
+      Math.floor(
+        (Math.min(windowWidth, 420) - 16 - sharedTicketGaps) /
+          sharedTicketColumns,
+      ),
+    );
     const personalEntries: TicketListEntry[] = tickets.map((ticket) => ({
       key: String(ticket.ticketId),
       visitDate: ticket.visitDate,
@@ -622,7 +632,7 @@ export default function MyPageScreen({
               }
               width={
                 part === "stub"
-                  ? 80
+                  ? sharedTicketWidth
                   : part === "body"
                     ? fullWidth * 0.8
                     : fullWidth
@@ -647,7 +657,10 @@ export default function MyPageScreen({
           key={ticket.key}
           style={[
             styles.ticketCard,
-            ticket.segment === "shared" && styles.sharedTicketCard,
+            ticket.segment === "shared" && [
+              styles.sharedTicketCard,
+              { width: sharedTicketWidth },
+            ],
             ticket.segment === "personal" && styles.personalTicketCard,
           ]}
         >
@@ -849,7 +862,18 @@ export default function MyPageScreen({
                     : "아직 발권한 티켓이 없어요."}
                 </Text>
               ) : ticketTypeFilter === "shared" ? (
-                <View style={styles.sharedTicketGrid}>
+                <View
+                  style={[
+                    styles.sharedTicketGrid,
+                    {
+                      width:
+                        sharedTicketWidth * sharedTicketColumns +
+                        sharedTicketGaps,
+                      gap: sharedTicketGap,
+                      rowGap: 14,
+                    },
+                  ]}
+                >
                   {visibleTickets.map(renderTicketCard)}
                 </View>
               ) : null
@@ -1654,7 +1678,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#EEE5DD",
   },
-  sharedTicketCard: { width: 80, aspectRatio: 0.5 },
+  sharedTicketCard: { aspectRatio: 0.5 },
   personalTicketCard: { width: "80%", aspectRatio: 2, alignSelf: "center" },
   savedPersonalCard: { alignSelf: "center" },
   sharedTicketRowViewport: { width: "100%", height: 154, flexGrow: 0 },
@@ -1665,13 +1689,11 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   sharedTicketGrid: {
-    width: "100%",
+    alignSelf: "center",
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "flex-start",
     alignItems: "flex-start",
-    gap: 10,
-    rowGap: 14,
   },
   ticketStub: {
     width: "20%",
