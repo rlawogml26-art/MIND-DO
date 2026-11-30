@@ -116,6 +116,15 @@ export const designBackSchema = z.object({
   memo: designMemoSchema,
 });
 
+// 이미 올라간 디자인에 뒷면만 따로 붙일 때 쓰는 파일 (11/30): shared/src/designs/backs/<id>.json.
+// 플러그인 [뒷면만 내보내기]가 만들고, 등록부를 만들 때 같은 id 디자인의 back으로 합쳐진다.
+// 앞면을 다시 내보내지 않아도 돼서, 이미 확인한 앞면이 바뀔 위험이 없다
+export const DESIGN_BACKS_FOLDER = "backs";
+export const designBackFileSchema = designBackSchema.extend({
+  id: z.string().regex(/^[a-z0-9_]+$/),
+  orientation: z.enum(DESIGN_ORIENTATIONS),
+});
+
 export const designBodyVariantSchema = z.object({
   under: imageFile,
   over: imageFile.optional(),
@@ -238,5 +247,6 @@ export type DesignText = z.infer<typeof designTextSchema>;
 export type DesignBodyVariant = z.infer<typeof designBodyVariantSchema>;
 export type DesignMemo = z.infer<typeof designMemoSchema>;
 export type DesignBack = z.infer<typeof designBackSchema>;
+export type DesignBackFile = z.infer<typeof designBackFileSchema>;
 export type DesignFile = z.infer<typeof designFileSchema>;
 export type DesignCategory = (typeof DESIGN_CATEGORIES)[number];
