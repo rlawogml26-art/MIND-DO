@@ -313,6 +313,9 @@ export const unlinkFormerMemberTickets = (
     if (formerMember.leftAt === null)
       return { status: "current_member" as const };
 
+    await transaction.sharedTicketInvitee.deleteMany({
+      where: { userId: formerUserId, sharedTicket: { groupId } },
+    });
     const { count } = await transaction.ticket.updateMany({
       where: { userId: formerUserId, sharedTicket: { groupId } },
       data: { sharedTicketId: null },
