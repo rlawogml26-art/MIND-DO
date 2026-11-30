@@ -20,7 +20,7 @@ export const PHOTO_UPLOAD_FAILED = "PHOTO_UPLOAD_FAILED";
 
 type PreparedPhoto = { uri: string; size: number };
 
-const imageSize = (uri: string) =>
+export const imageSize = (uri: string) =>
   new Promise<{ width: number; height: number }>((resolve, reject) =>
     Image.getSize(uri, (width, height) => resolve({ width, height }), reject),
   );

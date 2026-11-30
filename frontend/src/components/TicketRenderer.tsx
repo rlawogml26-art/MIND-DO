@@ -27,6 +27,7 @@ import {
 import { useMemo } from "react";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
+import { useDisplayPhotos } from "../lib/display-photos";
 
 // 개인 티켓 한 장(공동 쪽 + 개인 쪽)을 디자인 파일대로 그린다 (AGENTS.md "티켓 디자인").
 // 무엇을 어디에 그릴지는 shared의 buildDrawList가 정하고, 여기서는 그 목록대로 칠하기만 한다.
@@ -230,10 +231,14 @@ export default function TicketRenderer({
   const overImg = useImage(
     showBody ? assetSource(designId, images[2]?.file) : null,
   );
-  const p0 = useImage(showBody ? (photoUris[0] ?? null) : null);
-  const p1 = useImage(showBody ? (photoUris[1] ?? null) : null);
-  const p2 = useImage(showBody ? (photoUris[2] ?? null) : null);
-  const p3 = useImage(showBody ? (photoUris[3] ?? null) : null);
+  // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)
+  const shownPhotos = useDisplayPhotos(
+    showBody ? photoUris.slice(0, PHOTO_UPLOAD_MAX_COUNT) : [],
+  );
+  const p0 = useImage(shownPhotos[0] ?? null);
+  const p1 = useImage(shownPhotos[1] ?? null);
+  const p2 = useImage(shownPhotos[2] ?? null);
+  const p3 = useImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
 
