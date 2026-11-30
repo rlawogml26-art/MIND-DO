@@ -6,6 +6,7 @@ import {
   googlePlayCheckoutResponseSchema,
   googlePlayPurchaseRequestSchema,
   googlePlayPurchaseResponseSchema,
+  googlePlayRtdnResponseSchema,
   storeProductsQuerySchema,
   storeProductsResponseSchema,
 } from "@mind-do/shared";
@@ -50,7 +51,9 @@ export async function postGooglePlayNotification(req: Request, res: Response) {
       "알림 형식이 올바르지 않습니다.",
     );
   }
-  return res.status(204).end();
+  return res
+    .status(200)
+    .json({ data: googlePlayRtdnResponseSchema.parse({ received: true }) });
 }
 
 const acquisitionErrors = {

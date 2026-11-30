@@ -39,6 +39,10 @@ export const googlePlayCheckoutResponseSchema = z.object({
   obfuscatedAccountId: z.string(),
 });
 
+export const googlePlayRtdnResponseSchema = z.object({
+  received: z.literal(true),
+});
+
 export const googlePlayPurchaseRequestSchema = z.object({
   platform: z.literal("GOOGLE_PLAY"),
   productId: z.string().min(1).max(255),
