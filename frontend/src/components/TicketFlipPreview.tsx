@@ -163,6 +163,7 @@ export default function TicketFlipPreview({
           values={values}
           width={width}
           lieDown
+          showPhotoLoading
           snapshotRef={snapshotRef}
         />
       ) : (
