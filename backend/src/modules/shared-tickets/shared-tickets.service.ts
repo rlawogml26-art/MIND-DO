@@ -192,6 +192,23 @@ export const getSharedTicketDetail = async (
   return buildSharedTicketDetail(sharedTicketId, userId);
 };
 
+export async function canViewPersonalTicketInSharedTicket(
+  sharedTicketId: number,
+  ticketId: number,
+  requesterId: number,
+) {
+  const detail = await repository.findSharedTicketDetail({
+    sharedTicketId,
+    userId: requesterId,
+  });
+  if (!detail) return false;
+
+  const ticket = detail.tickets.find((entry) => entry.ticketId === ticketId);
+  return (
+    !!ticket && detail.invitees.some(({ userId }) => userId === ticket.userId)
+  );
+}
+
 async function buildSharedTicketDetail(sharedTicketId: number, userId: number) {
   const detail = await repository.findSharedTicketDetail({
     sharedTicketId,
@@ -394,4 +411,30 @@ export const removeSharedTicketInvitee = async (
   if (result.status === "invitee_not_found") throw new InviteeNotFoundError();
 
   return buildSharedTicketDetail(sharedTicketId, userId);
+};
+
+export const deletePersonalTicket = async (
+  cookieHeader: string | undefined,
+  ticketId: number,
+) => {
+  const requesterId = getRequesterId(cookieHeader);
+  const ticket = await repository.findActivePersonalTicket(ticketId);
+  if (!ticket) return "not_found";
+
+  if (ticket.userId !== requesterId) {
+    const canView =
+      ticket.sharedTicketId !== null &&
+      (await canViewPersonalTicketInSharedTicket(
+        ticket.sharedTicketId,
+        ticketId,
+        requesterId,
+      ));
+    return canView ? "not_owner" : "not_found";
+  }
+
+  const count = await repository.softDeleteOwnedPersonalTicket(
+    ticketId,
+    requesterId,
+  );
+  return count === 1 ? "deleted" : "not_found";
 };
