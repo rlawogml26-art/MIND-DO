@@ -6,6 +6,7 @@ import {
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
   removeInviteeParamsSchema,
+  replaceSharedTicketInviteesRequestSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketIdParamsSchema,
   sharedTicketListQuerySchema,
@@ -21,7 +22,9 @@ import {
 import {
   createSharedTicket,
   createSharedTicketPhotoUploadUrls,
+  CreatorInviteeRequiredError,
   getGroupSharedTicketList,
+  getRequesterId,
   getSharedTicketDetail,
   GroupNotFoundError,
   InvalidDesignError,
@@ -33,6 +36,7 @@ import {
   NotInvitedError,
   NotSharedTicketEditorError,
   removeSharedTicketInvitee,
+  replaceSharedTicketInvitees,
   SharedTicketDateTakenError,
   SharedTicketNotFoundError,
   TicketAlreadyCompletedError,
@@ -119,7 +123,7 @@ const sendError = (
 const sendInvalidInput = (res: Response) =>
   sendError(res, 400, ErrorCode.INVALID_INPUT, "입력값을 확인해주세요.");
 
-// 세 API가 같은 뜻의 에러를 같은 응답으로 바꾼다. 처리하지 않은 에러는 false를 돌려 공통 500 처리로 넘긴다.
+// 처리하지 않은 에러는 false를 돌려 공통 500 처리로 넘긴다.
 const sendKnownError = (res: Response, error: unknown): boolean => {
   if (error instanceof AccessTokenExpiredError) {
     sendError(
@@ -152,6 +156,13 @@ const sendKnownError = (res: Response, error: unknown): boolean => {
       400,
       ErrorCode.INVALID_INVITEE,
       "그룹 멤버만 초대할 수 있습니다.",
+    );
+  } else if (error instanceof CreatorInviteeRequiredError) {
+    sendError(
+      res,
+      400,
+      ErrorCode.INVALID_INPUT,
+      "공동 티켓 생성자를 포함해주세요.",
     );
   } else if (error instanceof SharedTicketDateTakenError) {
     sendError(
@@ -294,6 +305,27 @@ export const deleteSharedTicketInvitee = async (
       req.headers.cookie,
       parsedParams.data.sharedTicketId,
       parsedParams.data.userId,
+    );
+    return res
+      .status(200)
+      .json({ data: sharedTicketDetailResponseSchema.parse(detail) });
+  } catch (error: unknown) {
+    if (sendKnownError(res, error)) return;
+    throw error;
+  }
+};
+
+export const putSharedTicketInvitees = async (req: Request, res: Response) => {
+  try {
+    const userId = getRequesterId(req.headers.cookie);
+    const params = sharedTicketIdParamsSchema.safeParse(req.params);
+    const body = replaceSharedTicketInviteesRequestSchema.safeParse(req.body);
+    if (!params.success || !body.success) return sendInvalidInput(res);
+
+    const detail = await replaceSharedTicketInvitees(
+      userId,
+      params.data.sharedTicketId,
+      body.data.inviteeIds,
     );
     return res
       .status(200)
