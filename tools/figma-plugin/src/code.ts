@@ -774,7 +774,15 @@ async function imageUpscale(node: SceneNode): Promise<number | null> {
       continue;
     const image = figma.getImageByHash(paint.imageHash);
     if (!image) continue;
-    const { width, height } = await image.getSizeAsync();
+    // 복사·붙여넣기한 그림 중에는 피그마가 크기를 못 알려 주는 경우가 있다 (Image dimensions not available).
+    // 저화질 경고만 못 할 뿐 내보내기에는 지장이 없으므로 건너뛴다
+    let size: { width: number; height: number };
+    try {
+      size = await image.getSizeAsync();
+    } catch {
+      continue;
+    }
+    const { width, height } = size;
     let scale: number | null = null;
     if (paint.scaleMode === "FILL")
       scale = Math.max(node.width / width, node.height / height);
@@ -1757,17 +1765,32 @@ async function exportImages(
 // 프레임 이름이 디자인 id다. 앞면은 다시 내보내지 않는다 (shared/src/designs/backs/<id>.json)
 async function exportBacks() {
   const selection = figma.currentPage.selection;
-  const frames = selection.filter(
-    (n): n is FrameNode => n.type === "FRAME" && findDesignFrame(n) === null,
-  );
-  if (frames.length === 0 || frames.length !== selection.length) {
+  // 디자인 틀을 복제해 만든 뒷면 프레임은 디자인 표시가 남아 있을 수 있다.
+  // 그래서 표시만 보지 않고, 안에 ticket-1 판이 있는 진짜 디자인이거나 디자인 안에 있을 때만 뺀다
+  const isDesignOrInside = (n: FrameNode) => {
+    const design = findDesignFrame(n);
+    if (!design) return false;
+    if (design !== n) return true;
+    return n.children.some((c) => c.type === "FRAME" && c.name === "ticket-1");
+  };
+  const issues: Issue[] = [];
+  const frames: FrameNode[] = [];
+  for (const n of selection) {
+    if (n.type === "FRAME" && !isDesignOrInside(n)) frames.push(n);
+    else
+      issues.push({
+        level: "warn",
+        message: `"${n.name}": 뒷면 프레임이 아니라서 빼고 내보내요.`,
+        nodeId: n.id,
+      });
+  }
+  if (frames.length === 0) {
     return post({
       type: "notice",
       message:
-        "디자인 밖에 있는 뒷면 프레임만 골라 주세요 (여러 개 가능). 디자인 안의 뒷면은 [내보내기]로 앞면과 같이 나가요.",
+        "디자인 밖에 있는 뒷면 프레임을 골라 주세요 (여러 개 가능). 디자인 안의 뒷면은 [내보내기]로 앞면과 같이 나가요.",
     });
   }
-  const issues: Issue[] = [];
   const ready: { frame: FrameNode; hide: SceneNode[]; back: DesignBackFile }[] =
     [];
   const ids = new Set<string>();
