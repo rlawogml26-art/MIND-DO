@@ -1668,7 +1668,7 @@ const styles = StyleSheet.create({
     width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "center",
+    justifyContent: "flex-start",
     alignItems: "flex-start",
     gap: 10,
     rowGap: 14,
