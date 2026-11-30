@@ -1,4 +1,8 @@
-import type { AiDraftsRequest, AiDraftsResponse } from "@mind-do/shared";
+import {
+  DESIGNS,
+  type AiDraftsRequest,
+  type AiDraftsResponse,
+} from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
   getAccessTokenFromCookieHeader,
@@ -10,6 +14,8 @@ import { generateAiDraftSelection } from "./ai-drafts.bedrock.js";
 import { preparePhoto } from "./ai-drafts.image.js";
 import {
   checkAiDraftAccess,
+  completeAiRegeneration,
+  readAiRegenerationState,
   readPhotoObject,
   releaseAiDraft,
   reserveAiDraft,
@@ -30,6 +36,16 @@ export class NotInvitedError extends Error {}
 export class TicketAlreadyCompletedError extends Error {}
 export class InvalidPhotoKeyError extends Error {}
 export class AiDraftAlreadyGeneratedError extends Error {}
+export class AiRegenerationVipError extends Error {}
+export class AiRegenerationLimitError extends Error {}
+
+function assertRegenerationAvailable(
+  state: Awaited<ReturnType<typeof readAiRegenerationState>>,
+) {
+  if (state.status === "not_vip") throw new AiRegenerationVipError();
+  if (state.status !== "vip" || !state.hasDraft) throw new NotInvitedError();
+  if (state.remaining === 0) throw new AiRegenerationLimitError();
+}
 
 export function authenticateAiDraftRequester(
   cookieHeader: string | undefined,
@@ -45,6 +61,12 @@ export async function createAiDrafts(
   const startedAt = Date.now();
   const access = await checkAiDraftAccess(sharedTicketId, userId);
   assertAccess(access);
+  const previous = input.regenerateFrom;
+  if (previous) {
+    assertRegenerationAvailable(
+      await readAiRegenerationState(sharedTicketId, userId),
+    );
+  }
 
   // 디자인 목록은 배포된 코드에 들어 있어 요청마다 달라지지 않는다. 생성 횟수를 쓰기 전에 막는다
   const categories = eligibleCategories();
@@ -59,7 +81,7 @@ export async function createAiDrafts(
     if (!(await verifyPhotoObject(photoKey))) throw new InvalidPhotoKeyError();
   }
 
-  if (!(await reserveAiDraft(sharedTicketId, userId))) {
+  if (!previous && !(await reserveAiDraft(sharedTicketId, userId))) {
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
     throw new AiDraftAlreadyGeneratedError();
   }
@@ -81,9 +103,21 @@ export async function createAiDrafts(
     );
     const photoColors = preparedPhotos.flatMap((photo) => photo.accentColors);
     const response = selection
-      ? selectionToDrafts(selection, photoColors)
-      : createFallbackDrafts(photoColors);
+      ? selectionToDrafts(selection, photoColors, DESIGNS, previous)
+      : createFallbackDrafts(photoColors, DESIGNS, previous);
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
+    let regeneration: AiDraftsResponse["regeneration"] = null;
+    if (previous) {
+      const usage = await completeAiRegeneration(sharedTicketId, userId);
+      if (usage.status !== "completed") {
+        assertRegenerationAvailable(usage);
+        throw new NotInvitedError();
+      }
+      regeneration = { remaining: usage.remaining };
+    } else {
+      const state = await readAiRegenerationState(sharedTicketId, userId);
+      if (state.status === "vip") regeneration = { remaining: state.remaining };
+    }
     const source = response.drafts[0]?.source ?? "fallback";
     process.stdout.write(
       `${JSON.stringify({
@@ -94,8 +128,9 @@ export async function createAiDrafts(
         moodTags: selection?.moodTags ?? [],
       })}\n`,
     );
-    return response;
+    return { ...response, regeneration };
   } catch (error: unknown) {
+    if (previous) throw error;
     try {
       await releaseAiDraft(sharedTicketId, userId);
     } catch (releaseError: unknown) {

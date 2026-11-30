@@ -34,6 +34,10 @@ export function useMyTickets() {
     tickets,
     loading,
     failed,
-    reload: () => setAttempt((value) => value + 1),
+    reload: () => {
+      setLoading(true);
+      setFailed(false);
+      setAttempt((value) => value + 1);
+    },
   };
 }

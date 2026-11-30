@@ -3,9 +3,13 @@ import {
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -484,6 +488,24 @@ export default function HomeScreen({
     reload,
   } = useMyTickets();
   const groupTicketPage = previewTicket?.ticket;
+  const [ticketActionPending, setTicketActionPending] = useState(false);
+  const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!ticketMenuOpen) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setTicketMenuOpen(false);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [ticketMenuOpen]);
+  const ticketSnapshot = useRef<(() => Promise<Uint8Array | null>) | null>(
+    null,
+  );
+  const ticketCaptureView = useRef<View>(null);
+  const ticketPhotosLoaded = useRef(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const previewWidth = Math.min(screenWidth - 48, 390);
   const year = monthDate.getFullYear();
@@ -526,6 +548,68 @@ export default function HomeScreen({
     );
   }
 
+  async function saveTicketImage(ticket: MyTicket) {
+    if (Platform.OS !== "android" && Platform.OS !== "ios") {
+      Alert.alert("모바일 앱에서 티켓 이미지를 저장할 수 있어요.");
+      return;
+    }
+    setTicketActionPending(true);
+    let cleanup: (() => void) | undefined;
+    try {
+      const { requestPermissionsAsync, saveToLibraryAsync } =
+        await import("expo-media-library/legacy");
+      // Android 11부터 앱이 만든 이미지를 갤러리에 추가할 때 읽기 권한이 필요 없다.
+      if (Platform.OS === "ios" || Number(Platform.Version) < 30) {
+        const { granted } = await requestPermissionsAsync(true, ["photo"]);
+        if (!granted) {
+          Alert.alert("사진 저장 권한을 허용해 주세요.");
+          return;
+        }
+      }
+      let imageUri: string;
+      if (ticketSnapshot.current) {
+        const bytes = await ticketSnapshot.current();
+        if (!bytes) {
+          Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
+          return;
+        }
+        const { File, Paths } = await import("expo-file-system");
+        const file = new File(
+          Paths.cache,
+          `memore-ticket-${ticket.ticketId}-${Date.now()}.png`,
+        );
+        cleanup = () => {
+          if (file.exists) file.delete();
+        };
+        file.create();
+        file.write(bytes);
+        imageUri = file.uri;
+      } else {
+        if (
+          !ticketCaptureView.current ||
+          (!showingBack &&
+            ticket.photos.length > 0 &&
+            !ticketPhotosLoaded.current)
+        ) {
+          Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
+          return;
+        }
+        const { captureRef, releaseCapture } =
+          await import("react-native-view-shot");
+        const uri = await captureRef(ticketCaptureView, { format: "png" });
+        cleanup = () => releaseCapture(uri);
+        imageUri = uri;
+      }
+      await saveToLibraryAsync(imageUri);
+      Alert.alert("티켓 이미지를 갤러리에 저장했어요.");
+    } catch {
+      Alert.alert("티켓 이미지를 저장하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setTicketActionPending(false);
+      cleanup?.();
+    }
+  }
+
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.page}>
@@ -535,6 +619,7 @@ export default function HomeScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="전체 보기로 돌아가기"
+                disabled={ticketActionPending}
                 onPress={() => setPreviewTicket(null)}
                 style={styles.groupTicketBackButton}
               >
@@ -547,7 +632,17 @@ export default function HomeScreen({
               <Text style={styles.groupTicketDate}>
                 {formattedDate(groupTicketPage.visitDate)}
               </Text>
-              <Text style={styles.groupTicketMenu}>•••</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="내 티켓 메뉴"
+                accessibilityState={{ expanded: ticketMenuOpen }}
+                disabled={ticketActionPending}
+                hitSlop={4}
+                onPress={() => setTicketMenuOpen(true)}
+                style={styles.ticketMenuTrigger}
+              >
+                <Text style={styles.groupTicketMenu}>•••</Text>
+              </Pressable>
             </View>
             <View style={styles.groupTicketPreviewArea}>
               <TicketFlipPreview
@@ -555,9 +650,45 @@ export default function HomeScreen({
                 values={previewTicket.values}
                 width={previewWidth}
                 showingBack={showingBack}
-                onFlip={() => setShowingBack((current) => !current)}
+                onFlip={() => {
+                  if (!ticketActionPending)
+                    setShowingBack((current) => !current);
+                }}
+                snapshotRef={ticketSnapshot}
+                captureViewRef={ticketCaptureView}
+                onCaptureReady={(ready) => {
+                  ticketPhotosLoaded.current = ready;
+                }}
               />
             </View>
+            {ticketMenuOpen && (
+              <View
+                accessibilityViewIsModal
+                style={[StyleSheet.absoluteFill, styles.ticketMenuLayer]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="내 티켓 메뉴 닫기"
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setTicketMenuOpen(false)}
+                />
+                <View style={styles.ticketActionMenu}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setTicketMenuOpen(false);
+                      void saveTicketImage(groupTicketPage);
+                    }}
+                    style={({ pressed }) => [
+                      styles.ticketActionRow,
+                      pressed && styles.ticketActionPressed,
+                    ]}
+                  >
+                    <Text style={styles.ticketActionLabel}>이미지 저장</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
           </View>
         ) : showAllTickets ? (
           <View style={styles.fullListPage}>
@@ -598,6 +729,7 @@ export default function HomeScreen({
                         accessibilityLabel={`${group.name} 내 티켓 보기`}
                         onPress={() => {
                           setShowingBack(false);
+                          ticketPhotosLoaded.current = false;
                           setPreviewTicket(ownTicket);
                         }}
                       >
@@ -610,6 +742,7 @@ export default function HomeScreen({
                             values={ownTicket.values}
                             width={width}
                             lieDown
+                            showPhotoLoading
                           />
                         ) : (
                           <PersonalPhotoTicket
@@ -618,7 +751,18 @@ export default function HomeScreen({
                           />
                         )}
                       </Pressable>
-                    ) : !entries || waitingForDetail ? null : (
+                    ) : (!entries || waitingForDetail) &&
+                      (sharedTicketsLoading ||
+                        (waitingForDetail && !detailFailed)) ? (
+                      <ActivityIndicator
+                        accessibilityLabel="티켓을 불러오는 중이에요."
+                        color={colors.primary}
+                      />
+                    ) : !entries || waitingForDetail ? (
+                      <Text style={styles.emptyTickets}>
+                        티켓을 불러오지 못했어요.
+                      </Text>
+                    ) : (
                       <View style={styles.batchEmptyTicket}>
                         <Text style={styles.batchEmptyPlus}>+</Text>
                         <Text style={styles.batchEmptyText}>
@@ -1160,6 +1304,40 @@ const styles = StyleSheet.create({
   },
   groupTicketDate: { color: colors.secondary, fontSize: 10 },
   groupTicketMenu: { color: colors.primary, fontSize: 16, letterSpacing: 2 },
+  ticketMenuTrigger: {
+    width: 38,
+    height: ticketDetailMetaHeight,
+    borderRadius: 12,
+    backgroundColor: "#F2F4FC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ticketMenuLayer: { zIndex: 1 },
+  ticketActionMenu: {
+    position: "absolute",
+    top: ticketDetailHeaderHeight + ticketDetailMetaHeight + 8,
+    right: ticketDetailInset,
+    minWidth: 156,
+    padding: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E6EAF4",
+    backgroundColor: colors.surface,
+    shadowColor: "#252B45",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  ticketActionRow: {
+    minHeight: 46,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  ticketActionPressed: { backgroundColor: "#F2F4FC" },
+  ticketActionLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
   groupTicketPreviewArea: {
     flex: 1,
     alignItems: "center",
