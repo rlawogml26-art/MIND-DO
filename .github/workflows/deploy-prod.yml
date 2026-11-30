@@ -1,0 +1,128 @@
+name: Deploy (prod)
+
+# main 병합 시 API 서버를 ECS Fargate(운영)에 배포한다. develop → main PR 병합이 운영 릴리스다.
+# 이미지 빌드 → ECR push → 작업 정의 새 개정 등록 → 마이그레이션 일회성 작업 → ECS 서비스 갱신 → 안정화 대기
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  ROLE_ARN: arn:aws:iam::486760602320:role/mindo-github-deploy-prod-role
+  ECR_REGISTRY: 486760602320.dkr.ecr.ap-northeast-2.amazonaws.com
+  ECR_REPOSITORY: mindo-api
+  CLUSTER: mindo-cluster
+  SERVICE: mindo-api-prod
+  TASK_FAMILY: mindo-api-prod
+  CONTAINER: api
+
+jobs:
+  deploy:
+    # Fargate가 ARM64라 같은 CPU 러너에서 빌드한다 (bcrypt·sharp·Prisma schema-engine은 CPU별 바이너리)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check tools
+        run: |
+          aws --version
+          jq --version
+          docker version --format '{{.Server.Arch}}'
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR and ECR Public
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          # 베이스 이미지는 ECR Public에서 받는다. 익명으로 받으면 공용 러너 IP 때문에 429(받기 제한)에 걸릴 수 있다
+          aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
+
+      # 태그는 커밋 SHA이고 ECR 저장소는 태그 덮어쓰기를 막아 두었다.
+      # 같은 커밋을 다시 배포(Re-run, workflow_dispatch)하면 이미 있는 이미지를 그대로 쓴다.
+      - name: Build and push image
+        id: image
+        run: |
+          image="$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "image already exists: $GITHUB_SHA"
+          else
+            docker build -t "$image" .
+            test "$(docker image inspect "$image" --format '{{.Architecture}}')" = arm64
+            docker push "$image"
+          fi
+          echo "uri=$image" >> "$GITHUB_OUTPUT"
+
+      # 작업 정의는 AWS에 있는 최신 개정을 기준으로 이미지만 바꿔 새 개정을 등록한다.
+      # 비밀값 목록·역할·로그 설정은 그대로 이어받는다 (값이 아니라 Parameter Store 이름만 들어 있음).
+      - name: Register task definition
+        id: taskdef
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
+        run: |
+          aws ecs describe-task-definition --task-definition "$TASK_FAMILY" --query taskDefinition --output json \
+            | jq --arg img "$IMAGE" --arg name "$CONTAINER" '
+                (.containerDefinitions[] | select(.name == $name) | .image) = $img
+                | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                      .registeredAt, .registeredBy, .deregisteredAt)' > taskdef.json
+          arn=$(aws ecs register-task-definition --cli-input-json file://taskdef.json \
+            --query taskDefinition.taskDefinitionArn --output text)
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+          echo "registered: ${arn##*/}"
+
+      # RDS는 프라이빗이라 VPC 안에서 실행해야 한다. 서비스와 같은 서브넷·보안 그룹으로 일회성 작업을 띄운다.
+      # 마이그레이션 로그는 CloudWatch(/ecs/mindo-api-prod)에만 남긴다. 공개 레포라 Actions 로그에 DB 주소가 찍히지 않게 하려는 것
+      - name: Run migrations
+        env:
+          TASK_DEF: ${{ steps.taskdef.outputs.arn }}
+        run: |
+          net=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].networkConfiguration' --output json)
+          overrides=$(jq -cn --arg name "$CONTAINER" '{containerOverrides:[{name:$name,command:["/app/migrate.sh"]}]}')
+          task=$(aws ecs run-task --cluster "$CLUSTER" --launch-type FARGATE \
+            --task-definition "$TASK_DEF" --network-configuration "$net" --overrides "$overrides" \
+            --started-by "gha-migrate-${GITHUB_SHA::7}" \
+            --query 'tasks[0].taskArn' --output text)
+          if [ -z "$task" ] || [ "$task" = "None" ]; then
+            echo "run-task failed to start a task" >&2
+            exit 1
+          fi
+          echo "migration task: ${task##*/}"
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$task"
+          result=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$task" \
+            --query "tasks[0].{exit:containers[?name=='$CONTAINER']|[0].exitCode,reason:stoppedReason}" --output json)
+          echo "$result"
+          if [ "$(echo "$result" | jq -r '.exit')" != "0" ]; then
+            echo "migration failed. CloudWatch Logs /ecs/mindo-api-prod, stream api/$CONTAINER/${task##*/}" >&2
+            exit 1
+          fi
+
+      # 회로 차단기가 켜져 있어 새 작업이 정상 상태가 되지 못하면 ECS가 이전 개정으로 되돌린다
+      - name: Update service
+        env:
+          TASK_DEF: ${{ steps.taskdef.outputs.arn }}
+        run: |
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$TASK_DEF" \
+            --query 'service.deployments[0].{status:status,desired:desiredCount}' --output json
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+          # 되돌리기가 일어나도 서비스는 이전 개정으로 '안정' 상태가 되므로, 실제로 새 개정이 돌고 있는지 따로 확인한다
+          state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].{taskDefinition:taskDefinition,running:runningCount,desired:desiredCount,rollout:deployments[0].rolloutState}' --output json)
+          echo "$state"
+          if [ "$(echo "$state" | jq -r '.taskDefinition')" != "$TASK_DEF" ]; then
+            echo "service is not running the new task definition (rolled back?)" >&2
+            exit 1
+          fi
