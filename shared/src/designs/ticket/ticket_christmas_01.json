@@ -3,12 +3,7 @@
   "name": "새 디자인",
   "category": "ticket",
   "orientation": "horizontal",
-  "tags": [
-    "따뜻함",
-    "활기참",
-    "데이트",
-    "축하"
-  ],
+  "tags": ["따뜻함", "활기참", "데이트", "축하"],
   "mainColor": "#5F0207",
   "shape": {
     "cornerRadius": 24,

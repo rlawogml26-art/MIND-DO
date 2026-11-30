@@ -3,13 +3,7 @@
   "name": "ticket_christmas_2",
   "category": "ticket",
   "orientation": "vertical",
-  "tags": [
-    "따뜻함",
-    "밤",
-    "공연",
-    "데이트",
-    "모임"
-  ],
+  "tags": ["따뜻함", "밤", "공연", "데이트", "모임"],
   "mainColor": "#360000",
   "shape": {
     "cornerRadius": 24,

@@ -3,13 +3,7 @@
   "name": "polaroid_christmas_1",
   "category": "polaroid",
   "orientation": "vertical",
-  "tags": [
-    "활기참",
-    "데이트",
-    "설렘",
-    "축하",
-    "감성"
-  ],
+  "tags": ["활기참", "데이트", "설렘", "축하", "감성"],
   "mainColor": "#001F04",
   "shape": {
     "cornerRadius": 24,

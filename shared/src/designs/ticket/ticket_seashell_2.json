@@ -3,12 +3,7 @@
   "name": "ticket_seashell_2",
   "category": "ticket",
   "orientation": "vertical",
-  "tags": [
-    "낮",
-    "여행",
-    "활기참",
-    "모임"
-  ],
+  "tags": ["낮", "여행", "활기참", "모임"],
   "mainColor": "#FBEDDD",
   "shape": {
     "cornerRadius": 24,

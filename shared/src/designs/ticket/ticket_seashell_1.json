@@ -3,13 +3,7 @@
   "name": "ticket_seashell_1",
   "category": "ticket",
   "orientation": "horizontal",
-  "tags": [
-    "맑음",
-    "여행",
-    "활기참",
-    "자연",
-    "데이트"
-  ],
+  "tags": ["맑음", "여행", "활기참", "자연", "데이트"],
   "mainColor": "#F7EAD9",
   "shape": {
     "cornerRadius": 24,
