@@ -26,6 +26,18 @@ import { colorCloseness } from "./ai-drafts.color.js";
 // AI가 목록에 없는 디자인 id를 지어낼 수 없고, 디자인이 늘어도 프롬프트가 길어지지 않는다.
 
 export class NoEligibleCategoryError extends Error {}
+export class NoAlternativeDraftsError extends Error {}
+
+function differentCandidates(
+  ranked: DesignFile[],
+  previous: readonly string[],
+) {
+  const top = ranked.slice(0, AI_DRAFT_COUNT);
+  if (!previous.length || top.some(({ id }) => !previous.includes(id)))
+    return top;
+  const next = ranked[AI_DRAFT_COUNT];
+  return next ? [...top.slice(0, -1), next] : [];
+}
 
 // 초안 3개는 같은 카테고리 안의 서로 다른 디자인이라(AGENTS.md "AI 초안"), 디자인이 3개 이상인 카테고리만 후보다
 export function eligibleCategories(
@@ -62,19 +74,25 @@ export function selectionToDrafts(
   selection: AiDraftSelection,
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
+  previous: readonly string[] = [],
 ): AiDraftsResponse {
   const ranked = rankDesigns(
     designs.filter((design) => design.category === selection.category),
     selection.moodTags,
     photoColors,
   );
-  return toResponse(ranked, AI_DRAFT_SOURCES[0]);
+  const candidates = differentCandidates(ranked, previous);
+  if (candidates.length === 0 && previous.length) {
+    return createFallbackDrafts(photoColors, designs, previous);
+  }
+  return toResponse(candidates, AI_DRAFT_SOURCES[0]);
 }
 
 // AI가 실패하면 색만으로 고른다: 카테고리마다 상위 3개의 색 점수 합이 가장 높은 카테고리
 export function createFallbackDrafts(
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
+  previous: readonly string[] = [],
 ): AiDraftsResponse {
   let best: { ranked: DesignFile[]; score: number } | undefined;
   for (const category of eligibleCategories(designs)) {
@@ -82,13 +100,16 @@ export function createFallbackDrafts(
       designs.filter((design) => design.category === category),
       [],
       photoColors,
-    ).slice(0, AI_DRAFT_COUNT);
-    const score = ranked.reduce(
+    );
+    const candidates = differentCandidates(ranked, previous);
+    if (candidates.length < AI_DRAFT_COUNT) continue;
+    const score = candidates.reduce(
       (sum, design) => sum + colorCloseness(design.mainColor, photoColors),
       0,
     );
-    if (!best || score > best.score) best = { ranked, score };
+    if (!best || score > best.score) best = { ranked: candidates, score };
   }
+  if (!best && previous.length) throw new NoAlternativeDraftsError();
   return toResponse(best?.ranked ?? [], AI_DRAFT_SOURCES[1]);
 }
 

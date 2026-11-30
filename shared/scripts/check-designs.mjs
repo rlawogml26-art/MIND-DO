@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import {
   DESIGN_CATEGORIES,
   DESIGN_LAYOUTS,
+  DESIGN_BACKS_FOLDER,
   DESIGN_PHOTO_COUNTS,
+  designBackFileSchema,
   designFileSchema,
 } from "../dist/index.js";
 
@@ -61,9 +63,36 @@ function checkImage(id, name, size, owner) {
 const seen = new Set();
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 
+// 뒷면만 따로 내보낸 파일 (backs/<id>.json). 같은 id 디자인에 합쳐서 함께 검사한다
+const backs = new Map();
+const backsDir = join(designsDir, DESIGN_BACKS_FOLDER);
+if (isDir(backsDir)) {
+  for (const f of readdirSync(backsDir).filter((x) => x.endsWith(".json"))) {
+    const file = join(backsDir, f);
+    const owner = rel(file);
+    let raw;
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      fail(owner, "JSON으로 읽을 수 없습니다");
+      continue;
+    }
+    const parsed = designBackFileSchema.safeParse(raw);
+    if (!parsed.success) {
+      for (const i of parsed.error.issues)
+        fail(owner, `${i.path.join(".") || "(전체)"}: ${i.message}`);
+      continue;
+    }
+    const stem = basename(f, ".json");
+    if (parsed.data.id !== stem)
+      fail(owner, `파일 이름(${stem})과 id(${parsed.data.id})가 다릅니다`);
+    backs.set(parsed.data.id, { file: owner, data: parsed.data });
+  }
+}
+
 for (const entry of readdirSync(designsDir)) {
   const dir = join(designsDir, entry);
-  if (!isDir(dir)) continue;
+  if (!isDir(dir) || entry === DESIGN_BACKS_FOLDER) continue;
   const jsons = readdirSync(dir).filter((f) => f.endsWith(".json"));
   if (!DESIGN_CATEGORIES.includes(entry)) {
     for (const f of jsons)
@@ -83,10 +112,33 @@ for (const entry of readdirSync(designsDir)) {
       fail(owner, "JSON으로 읽을 수 없습니다");
       continue;
     }
+    const extra =
+      raw && typeof raw === "object" ? backs.get(raw.id) : undefined;
+    if (extra) {
+      extra.matched = true;
+      if (raw.back) {
+        fail(
+          extra.file,
+          `${raw.id}의 뒷면이 디자인 파일과 ${DESIGN_BACKS_FOLDER} 폴더 두 군데에 있습니다. 한 곳만 남겨 주세요`,
+        );
+      } else {
+        const { image, memo, orientation } = extra.data;
+        const back = { image, memo };
+        if (orientation !== (raw.orientation ?? "horizontal"))
+          fail(
+            extra.file,
+            `뒷면 방향(${orientation})이 디자인 방향(${raw.orientation ?? "horizontal"})과 다릅니다`,
+          );
+        raw = { ...raw, back };
+      }
+    }
     const parsed = designFileSchema.safeParse(raw);
     if (!parsed.success) {
       for (const i of parsed.error.issues)
-        fail(owner, `${i.path.join(".") || "(전체)"}: ${i.message}`);
+        fail(
+          extra && i.path[0] === "back" ? extra.file : owner,
+          `${i.path.join(".") || "(전체)"}: ${i.message}`,
+        );
       // 형식이 틀려도 그림 폴더 짝은 맞는 것으로 봐서, "디자인 파일이 없다"는 엉뚱한 오류를 덧붙이지 않는다
       if (raw && typeof raw === "object" && typeof raw.id === "string")
         seen.add(raw.id);
@@ -107,12 +159,14 @@ for (const entry of readdirSync(designsDir)) {
       checkImage(d.id, d.body[n].under, layout.body, owner);
       if (d.body[n].over) checkImage(d.id, d.body[n].over, layout.body, owner);
     }
+    if (d.back) checkImage(d.id, d.back.image, layout.ticket, owner);
     // 디자인 파일이 쓰지 않는 그림 (다시 내보낼 때 예전 그림이 남은 경우). 앱 용량만 늘린다
     const used = new Set([
       d.stub.image,
       ...DESIGN_PHOTO_COUNTS.flatMap((n) =>
         [d.body[n].under, d.body[n].over].filter(Boolean),
       ),
+      ...(d.back ? [d.back.image] : []),
     ]);
     const assetDir = join(assetsDir, d.id);
     if (isDir(assetDir)) {
@@ -125,6 +179,15 @@ for (const entry of readdirSync(designsDir)) {
       }
     }
   }
+}
+
+// 뒷면만 있고 그 id의 디자인(앞면)이 없는 경우
+for (const [id, extra] of backs) {
+  if (!extra.matched)
+    fail(
+      extra.file,
+      `이 뒷면에 맞는 디자인(${id})이 없습니다. 앞면이 먼저 올라와야 해요`,
+    );
 }
 
 // 디자인 파일 없이 그림 폴더만 남은 경우 (디자인을 지우고 그림을 안 지움)

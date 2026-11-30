@@ -5,9 +5,13 @@ import {
   DESIGN_LAYOUTS,
   DESIGN_ORIENTATIONS,
   DESIGN_PHOTO_COUNTS,
+  PERSONAL_TICKET_MEMO_MAX,
+  designBackFileSchema,
   designFileSchema,
+  type DesignBackFile,
   type DesignCategory,
   type DesignFile,
+  type DesignMemo,
   type DesignOrientation,
   type DesignPhotoSlot,
   type DesignText,
@@ -34,6 +38,8 @@ import type {
   ToUi,
 } from "./lib/messages";
 import {
+  BACK_FRAME_NAME,
+  MEMO_LAYER_NAME,
   parseLayerName,
   photoLayerName,
   textLayerName,
@@ -382,7 +388,8 @@ async function createBlank(orientation: DesignOrientation) {
   // 가로형은 위아래로, 세로형은 옆으로 4장을 늘어놓는다
   const sideBySide = orientation === "vertical";
   const gap = 120;
-  const span = (len: number) => len * 4 + gap * 3;
+  // 사진 1~4장 판 4장 + 뒷면 판 1장
+  const span = (len: number) => len * 5 + gap * 4;
   const design = figma.createFrame();
   design.name = "design:새 디자인";
   design.fills = [];
@@ -463,12 +470,102 @@ async function createBlank(orientation: DesignOrientation) {
     spec.bodyTexts.forEach((o) => addText(t, family, o, bodyArea));
   });
 
+  // 뒷면 판: 배경 + 메모 자리 (예시 글자는 내보낼 때 빠지고 앱에서 사용자 메모로 바뀜)
+  const back = figma.createFrame();
+  back.name = BACK_FRAME_NAME;
+  back.resize(size.w, size.h);
+  if (sideBySide) back.x = 4 * (size.w + gap);
+  else back.y = 4 * (size.h + gap);
+  back.cornerRadius = 24;
+  back.clipsContent = true;
+  back.fills = [solid("#F7F3EE")];
+  design.appendChild(back);
+  const memo = figma.createText();
+  memo.fontName = { family, style: "Regular" };
+  memo.characters = "오늘의 메모가 여기에 들어가요. ".repeat(20).trim();
+  memo.fontSize = 28;
+  memo.lineHeight = { unit: "PERCENT", value: 140 };
+  memo.fills = [solid("#2B2B2B")];
+  memo.textAutoResize = "NONE";
+  const pad = 80;
+  memo.resize(size.w - pad * 2, size.h - pad * 2);
+  memo.x = pad;
+  memo.y = pad;
+  memo.name = MEMO_LAYER_NAME;
+  back.appendChild(memo);
+
   figma.currentPage.selection = [design];
   figma.viewport.scrollAndZoomIntoView([design]);
   sendSelection();
   post({
     type: "notice",
     message: `${orientation === "vertical" ? "세로" : "가로"} 빈 틀을 만들었어요. 맨 바깥 프레임 이름을 바꾸고 꾸며 주세요.`,
+  });
+}
+
+// ─── 뒷면 연결 ───────────────────────────────────────────
+
+// 따로 만들어 둔 뒷면 프레임을 디자인 안으로 옮기고 이름을 back으로 바꾼다 (다시 그리지 않아도 되게)
+function attachBack() {
+  const selection = figma.currentPage.selection;
+  const design =
+    selection.map((n) => findDesignFrame(n)).find((f) => f !== null) ?? null;
+  const backs = selection.filter(
+    (n): n is FrameNode => n.type === "FRAME" && findDesignFrame(n) === null,
+  );
+  if (!design || backs.length !== 1) {
+    return post({
+      type: "notice",
+      message:
+        "디자인 하나와, 디자인 밖에 있는 뒷면 프레임 하나를 같이 골라 주세요 (Shift+클릭).",
+    });
+  }
+  const [backFrame] = backs;
+  if (
+    design.children.some(
+      (c) => c.type === "FRAME" && c.name === BACK_FRAME_NAME,
+    )
+  ) {
+    return post({
+      type: "notice",
+      message: `이 디자인에는 이미 뒷면 판("${BACK_FRAME_NAME}")이 있어요. 바꾸려면 먼저 지워 주세요.`,
+    });
+  }
+  const first = design.children.find(
+    (c): c is FrameNode => c.type === "FRAME" && c.name === "ticket-1",
+  );
+  const orientation = first ? orientationOf(first) : null;
+  if (!first || !orientation || orientationOf(backFrame) !== orientation) {
+    return post({
+      type: "notice",
+      message: `뒷면 프레임 크기가 앞면 판(ticket-1)과 같아야 해요 (${SIZE_TEXT}).`,
+    });
+  }
+  // 마지막 판 옆(세로형) 또는 아래(가로형)에 놓고 디자인 크기를 늘린다
+  const gap = 120;
+  const sideBySide = orientation === "vertical";
+  const last = design.children
+    .filter((c): c is FrameNode => c.type === "FRAME")
+    .reduce((a, b) => (sideBySide ? (b.x > a.x ? b : a) : b.y > a.y ? b : a));
+  design.appendChild(backFrame);
+  backFrame.name = BACK_FRAME_NAME;
+  backFrame.rotation = 0;
+  backFrame.x = sideBySide ? last.x + last.width + gap : last.x;
+  backFrame.y = sideBySide ? last.y : last.y + last.height + gap;
+  design.resize(
+    Math.max(design.width, backFrame.x + backFrame.width),
+    Math.max(design.height, backFrame.y + backFrame.height),
+  );
+  const memos = backFrame
+    .findAll(() => true)
+    .filter((n) => parseLayerName(n.name).kind === "memo");
+  figma.currentPage.selection = [backFrame];
+  post({
+    type: "notice",
+    message:
+      memos.length === 1
+        ? "뒷면을 연결했어요. [검사]로 확인해 주세요."
+        : `뒷면을 연결했어요. 메모 글자 레이어 이름을 "${MEMO_LAYER_NAME}"로 바꿔 주세요 (지금 ${memos.length}개).`,
   });
 }
 
@@ -677,7 +774,15 @@ async function imageUpscale(node: SceneNode): Promise<number | null> {
       continue;
     const image = figma.getImageByHash(paint.imageHash);
     if (!image) continue;
-    const { width, height } = await image.getSizeAsync();
+    // 복사·붙여넣기한 그림 중에는 피그마가 크기를 못 알려 주는 경우가 있다 (Image dimensions not available).
+    // 저화질 경고만 못 할 뿐 내보내기에는 지장이 없으므로 건너뛴다
+    let size: { width: number; height: number };
+    try {
+      size = await image.getSizeAsync();
+    } catch {
+      continue;
+    }
+    const { width, height } = size;
     let scale: number | null = null;
     if (paint.scaleMode === "FILL")
       scale = Math.max(node.width / width, node.height / height);
@@ -725,6 +830,24 @@ function assign(role: AssignRole) {
   const node = figma.currentPage.selection[0];
   if (!node)
     return post({ type: "notice", message: "먼저 레이어를 하나 골라 주세요." });
+  if (role === "memo") {
+    const parent = node.parent;
+    if (
+      !parent ||
+      parent.type !== "FRAME" ||
+      parent.name !== BACK_FRAME_NAME ||
+      node.type !== "TEXT"
+    )
+      return post({
+        type: "notice",
+        message: `뒷면 판("${BACK_FRAME_NAME}") 바로 안의 글자 레이어를 골라 주세요.`,
+      });
+    node.name = MEMO_LAYER_NAME;
+    return post({
+      type: "notice",
+      message: `"${node.name}"(으)로 이름을 붙였어요.`,
+    });
+  }
   const ticket = node.parent;
   if (
     !ticket ||
@@ -762,6 +885,11 @@ type Plan = {
   hide: SceneNode[]; // 사진·글자·안내 (항상 숨김)
   under: SceneNode[];
   over: SceneNode[];
+};
+
+type BackPlan = {
+  frame: FrameNode;
+  hide: SceneNode[]; // 메모 자리·안내 (그림에서 뺌)
 };
 
 const originOf = (n: SceneNode) => ({
@@ -1013,10 +1141,163 @@ function readText(
   return { text, center: { x: box.x + box.w / 2, y: box.y + box.h / 2 } };
 }
 
+// 뒷면 메모 칸. 좌표는 뒷면 판(티켓 한 장)의 왼쪽 위 기준
+function readMemo(
+  node: SceneNode,
+  origin: { x: number; y: number },
+  issues: Issue[],
+): DesignMemo | null {
+  if (node.type !== "TEXT") {
+    issues.push({
+      level: "error",
+      message: `"${node.name}"은 글자 레이어여야 해요.`,
+      nodeId: node.id,
+    });
+    return null;
+  }
+  const report = (level: Issue["level"], m: string) =>
+    issues.push({ level, message: `"${node.name}": ${m}`, nodeId: node.id });
+  const box = boxFromTransform(
+    node.absoluteTransform as Transform,
+    node.width,
+    node.height,
+    origin,
+  );
+  const rotated = snapTextRotation(box.rotate) !== 0;
+  if (rotated) report("error", "메모 칸은 돌릴 수 없어요.");
+  if (node.fontName === figma.mixed || node.fontSize === figma.mixed) {
+    report("error", "메모 칸 안에서는 글꼴·크기가 같아야 해요.");
+    return null;
+  }
+  const font = FONT_FAMILY_TO_ID.get(node.fontName.family);
+  if (!font)
+    report(
+      "error",
+      `글꼴 "${node.fontName.family}"은 앱에서 쓸 수 없어요 (${Object.values(DESIGN_FONTS).join(", ")}).`,
+    );
+  const fill = firstSolid(node.fills);
+  if (!fill) report("error", "글자 색은 단색이어야 해요.");
+  if (!font || !fill || rotated) return null;
+
+  const size = Math.round(node.fontSize);
+  const style = node.fontName.style.toLowerCase();
+  const weight = /bold|black|heavy/.test(style) ? "bold" : "regular";
+  const ls = node.letterSpacing === figma.mixed ? null : node.letterSpacing;
+  const letterSpacing = ls
+    ? Math.round(
+        (ls.unit === "PIXELS" ? ls.value : (ls.value * size) / 100) * 10,
+      ) / 10
+    : 0;
+  const lh = node.lineHeight === figma.mixed ? null : node.lineHeight;
+  let lineHeight = 1.4;
+  if (!lh || lh.unit === "AUTO") {
+    report(
+      "warn",
+      "줄 간격이 '자동'이에요. 140%처럼 숫자로 정하면 앱에서도 같은 간격으로 나와요 (지금은 140%로 봐요).",
+    );
+  } else {
+    lineHeight = lh.unit === "PIXELS" ? lh.value / size : lh.value / 100;
+  }
+  lineHeight = Math.min(3, Math.max(1, Math.round(lineHeight * 100) / 100));
+
+  // 긴 메모는 앱에서 잘라 보여 주므로 막지 않는다. 디자이너가 칸 크기를 정할 때 참고하도록 대략 몇 자가 들어가는지만 알린다.
+  // 한글은 한 글자가 글자 크기만큼 넓다고 보고 센다 (띄어쓰기·영문은 더 좁아서 실제로는 더 들어감)
+  const lines = Math.floor(box.h / (size * lineHeight));
+  const perLine = Math.floor(box.w / Math.max(1, size + letterSpacing));
+  const fits = lines * perLine;
+  if (fits < PERSONAL_TICKET_MEMO_MAX) {
+    report(
+      "warn",
+      `메모 칸에 대략 ${fits}자까지 들어가요. 이보다 긴 메모는 앱에서 말줄임표로 잘리고, 눌러서 전체를 보게 돼요.`,
+    );
+  }
+  const align =
+    node.textAlignHorizontal === "CENTER"
+      ? "center"
+      : node.textAlignHorizontal === "RIGHT"
+        ? "right"
+        : "left";
+  return {
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+    font,
+    size,
+    weight,
+    color: rgbToHex(fill.color),
+    align,
+    lineHeight,
+    letterSpacing,
+  };
+}
+
+// 뒷면 판 안을 읽는다: 메모 자리 1개(예시 글자는 그림에서 뺌), 안내 레이어, 저화질 경고.
+// 디자인 안의 back 판([내보내기])과 따로 둔 뒷면 프레임([뒷면만 내보내기])이 같이 쓴다
+async function readBackFrame(backFrame: FrameNode, issues: Issue[]) {
+  const hide: SceneNode[] = [];
+  const memos: SceneNode[] = [];
+  for (const node of backFrame.findAll(() => true)) {
+    const parsed = parseLayerName(node.name);
+    if (parsed.kind === "guide") hide.push(node);
+    else if (parsed.kind === "memo") {
+      hide.push(node);
+      memos.push(node);
+    } else if (parsed.kind === "photo" || parsed.kind === "text") {
+      issues.push({
+        level: "warn",
+        message: `"${node.name}": 뒷면에는 사진·글자 칸을 둘 수 없어요. 그림으로 구워져요.`,
+        nodeId: node.id,
+      });
+    } else if (parsed.kind === "suspicious") {
+      issues.push({
+        level: "warn",
+        message: `"${node.name}": ${parsed.reason}. 지금은 그림으로 구워져요.`,
+        nodeId: node.id,
+      });
+    }
+  }
+  if (memos.length !== 1)
+    issues.push({
+      level: "error",
+      message: `"${backFrame.name}": 뒷면에는 메모 자리("${MEMO_LAYER_NAME}")가 하나 있어야 해요 (지금 ${memos.length}개).`,
+      nodeId: backFrame.id,
+    });
+  if (!backFrame.clipsContent) {
+    issues.push({
+      level: "warn",
+      message: `"${backFrame.name}"의 "내용 자르기"가 꺼져 있어요. 티켓 밖으로 나간 부분은 잘려요.`,
+      nodeId: backFrame.id,
+    });
+  }
+  const memoNode = memos.length === 1 ? memos[0] : undefined;
+  const memo = memoNode
+    ? readMemo(memoNode, originOf(backFrame), issues)
+    : null;
+
+  const hiddenIds = new Set(hide.map((h) => h.id));
+  for (const node of backFrame.children.filter((c) => !hiddenIds.has(c.id))) {
+    const targets: SceneNode[] =
+      "findAll" in node ? [node, ...node.findAll(() => true)] : [node];
+    for (const t of targets) {
+      const scale = await imageUpscale(t);
+      if (scale !== null && scale > MAX_IMAGE_UPSCALE) {
+        issues.push({
+          level: "warn",
+          message: `"${backFrame.name}"의 "${t.name}": ${lowResMessage(scale)}`,
+          nodeId: t.id,
+        });
+      }
+    }
+  }
+  return { hide, memo, memoNode };
+}
+
 async function convert(frame: FrameNode): Promise<{
   issues: Issue[];
   design: DesignFile | null;
   plans: Plan[];
+  backPlan: BackPlan | null;
   layout: Layout;
 }> {
   const issues: Issue[] = [];
@@ -1112,6 +1393,13 @@ async function convert(frame: FrameNode): Promise<{
         issues.push({
           level: "warn",
           message: `"${node.name}": ${parsed.reason}. 지금은 그림으로 구워져요.`,
+          nodeId: node.id,
+        });
+      } else if (parsed.kind === "memo") {
+        hide.push(node);
+        issues.push({
+          level: "error",
+          message: `"${node.name}"은 뒷면 판("${BACK_FRAME_NAME}")에만 둘 수 있어요.`,
           nodeId: node.id,
         });
       } else if (parsed.kind === "photo") {
@@ -1257,6 +1545,33 @@ async function convert(frame: FrameNode): Promise<{
     }
   }
 
+  // 뒷면 (11/29). 새로 내보내는 디자인은 뒷면이 꼭 있어야 한다
+  let back: { image: string; memo: DesignMemo } | undefined;
+  let backPlan: BackPlan | null = null;
+  const backFrame = frame.children.find(
+    (c): c is FrameNode => c.type === "FRAME" && c.name === BACK_FRAME_NAME,
+  );
+  if (!backFrame) {
+    issues.push({
+      level: "error",
+      message: `뒷면 판("${BACK_FRAME_NAME}")이 없어요. 뒷면 프레임과 이 디자인을 같이 고르고 [뒷면 연결]을 눌러 주세요.`,
+      nodeId: frame.id,
+    });
+  } else {
+    const bad = (m: string) =>
+      issues.push({ level: "error", message: m, nodeId: backFrame.id });
+    if (orientationOf(backFrame) !== orientation)
+      bad(
+        `뒷면 판 크기가 앞면 판과 같아야 해요 (${layout.ticket.w}×${layout.ticket.h}).`,
+      );
+    if (backFrame.rotation !== 0) bad("뒷면 판이 돌아가 있어요.");
+    const { hide, memo, memoNode } = await readBackFrame(backFrame, issues);
+    pathNodes.set("back", backFrame);
+    if (memoNode) pathNodes.set("back.memo", memoNode);
+    backPlan = { frame: backFrame, hide };
+    if (memo) back = { image: "back.webp", memo };
+  }
+
   if (!meta.id)
     issues.push({
       level: "error",
@@ -1278,6 +1593,7 @@ async function convert(frame: FrameNode): Promise<{
     shape: { cornerRadius, notchRadius },
     stub: { image: "stub.webp", texts: stubTexts },
     body,
+    ...(back ? { back } : {}),
   };
   const parsed = designFileSchema.safeParse(candidate);
   if (!parsed.success) {
@@ -1313,6 +1629,7 @@ async function convert(frame: FrameNode): Promise<{
     issues,
     design: parsed.success ? parsed.data : null,
     plans,
+    backPlan,
     layout,
   };
 }
@@ -1330,7 +1647,11 @@ async function exportPng(node: FrameNode) {
 function ticketOf(node: SceneNode): FrameNode | null {
   let cur: BaseNode | null = node;
   while (cur && cur.type !== "PAGE") {
-    if (cur.type === "FRAME" && /^ticket-\d$/.test(cur.name)) return cur;
+    if (
+      cur.type === "FRAME" &&
+      (/^ticket-\d$/.test(cur.name) || cur.name === BACK_FRAME_NAME)
+    )
+      return cur;
     cur = cur.parent;
   }
   return null;
@@ -1385,7 +1706,11 @@ async function exportWithout(
   }
 }
 
-async function exportImages(plans: Plan[], layout: Layout) {
+async function exportImages(
+  plans: Plan[],
+  backPlan: BackPlan | null,
+  layout: Layout,
+) {
   const crop = (r: Rect): ImageJob["crop"] => [r.x, r.y, r.w, r.h];
   const sources: Record<string, Uint8Array> = {};
   const jobs: ImageJob[] = [];
@@ -1423,7 +1748,124 @@ async function exportImages(plans: Plan[], layout: Layout) {
       });
     }
   }
+  if (backPlan) {
+    sources.back = await exportWithout(backPlan.frame, backPlan.hide, false);
+    jobs.push({
+      file: "back.webp",
+      source: "back",
+      crop: [0, 0, layout.ticket.w, layout.ticket.h],
+    });
+  }
   return { sources, jobs, stubSources };
+}
+
+// ─── 뒷면만 내보내기 ─────────────────────────────────────
+
+// 이미 올라간 디자인에 뒷면만 붙일 때: 디자인 밖에 따로 둔 뒷면 프레임 여러 개를 골라 한 번에 내보낸다.
+// 프레임 이름이 디자인 id다. 앞면은 다시 내보내지 않는다 (shared/src/designs/backs/<id>.json)
+async function exportBacks() {
+  const selection = figma.currentPage.selection;
+  // 디자인 틀을 복제해 만든 뒷면 프레임은 디자인 표시가 남아 있을 수 있다.
+  // 그래서 표시만 보지 않고, 안에 ticket-1 판이 있는 진짜 디자인이거나 디자인 안에 있을 때만 뺀다
+  const isDesignOrInside = (n: FrameNode) => {
+    const design = findDesignFrame(n);
+    if (!design) return false;
+    if (design !== n) return true;
+    return n.children.some((c) => c.type === "FRAME" && c.name === "ticket-1");
+  };
+  const issues: Issue[] = [];
+  const frames: FrameNode[] = [];
+  for (const n of selection) {
+    if (n.type === "FRAME" && !isDesignOrInside(n)) frames.push(n);
+    else
+      issues.push({
+        level: "warn",
+        message: `"${n.name}": 뒷면 프레임이 아니라서 빼고 내보내요.`,
+        nodeId: n.id,
+      });
+  }
+  if (frames.length === 0) {
+    return post({
+      type: "notice",
+      message:
+        "디자인 밖에 있는 뒷면 프레임을 골라 주세요 (여러 개 가능). 디자인 안의 뒷면은 [내보내기]로 앞면과 같이 나가요.",
+    });
+  }
+  const ready: { frame: FrameNode; hide: SceneNode[]; back: DesignBackFile }[] =
+    [];
+  const ids = new Set<string>();
+  for (const frame of frames) {
+    const bad = (m: string) =>
+      issues.push({
+        level: "error",
+        message: `"${frame.name}": ${m}`,
+        nodeId: frame.id,
+      });
+    const id = frame.name.trim();
+    if (!/^[a-z0-9_]+$/.test(id)) {
+      bad(
+        "프레임 이름을 앞면 디자인 id로 바꿔 주세요 (예: ticket_palette_01).",
+      );
+      continue;
+    }
+    if (ids.has(id)) {
+      bad("같은 id의 프레임이 두 개 골라졌어요.");
+      continue;
+    }
+    ids.add(id);
+    const orientation = orientationOf(frame);
+    if (!orientation) {
+      bad(`크기가 ${SIZE_TEXT}이어야 해요.`);
+      continue;
+    }
+    if (frame.rotation !== 0) bad("프레임이 돌아가 있어요.");
+    const { hide, memo } = await readBackFrame(frame, issues);
+    if (!memo) continue;
+    const t = DESIGN_LAYOUTS[orientation].ticket;
+    if (
+      memo.x < 0 ||
+      memo.y < 0 ||
+      memo.x + memo.w > t.w ||
+      memo.y + memo.h > t.h
+    )
+      bad(`메모 자리가 뒷면(${t.w}×${t.h}) 밖으로 나갔어요.`);
+    const parsed = designBackFileSchema.safeParse({
+      id,
+      orientation,
+      image: "back.webp",
+      memo,
+    });
+    if (!parsed.success) {
+      for (const e of parsed.error.issues)
+        bad(`${e.path.join(".")}: ${e.message}`);
+      continue;
+    }
+    ready.push({ frame, hide, back: parsed.data });
+  }
+  issues.sort(
+    (x, y) => Number(x.level !== "error") - Number(y.level !== "error"),
+  );
+  if (issues.some((i) => i.level === "error"))
+    return post({ type: "checked", issues, design: null });
+
+  const sources: Record<string, Uint8Array> = {};
+  const jobs: ImageJob[] = [];
+  for (const { frame, hide, back } of ready) {
+    sources[back.id] = await exportWithout(frame, hide, false);
+    const t = DESIGN_LAYOUTS[back.orientation].ticket;
+    jobs.push({
+      file: `${back.id}/${back.image}`,
+      source: back.id,
+      crop: [0, 0, t.w, t.h],
+    });
+  }
+  post({
+    type: "backs-exported",
+    issues,
+    backs: ready.map((r) => r.back),
+    sources,
+    jobs,
+  });
 }
 
 // ─── 메시지 처리 ─────────────────────────────────────────
@@ -1457,6 +1899,13 @@ figma.ui.onmessage = async (msg: ToCode) => {
       await applyBackground();
       return figma.commitUndo();
     }
+    if (msg.type === "export-backs") {
+      return await exportBacks();
+    }
+    if (msg.type === "attach-back") {
+      attachBack();
+      return figma.commitUndo();
+    }
     if (msg.type === "assign") {
       assign(msg.role);
       return figma.commitUndo();
@@ -1480,7 +1929,7 @@ figma.ui.onmessage = async (msg: ToCode) => {
       if (msg.meta.name) frame.name = `design:${msg.meta.name}`;
       return;
     }
-    const { issues, design, plans, layout } = await convert(frame);
+    const { issues, design, plans, backPlan, layout } = await convert(frame);
     if (
       msg.type === "check" ||
       !design ||
@@ -1488,7 +1937,7 @@ figma.ui.onmessage = async (msg: ToCode) => {
     ) {
       return post({ type: "checked", issues, design });
     }
-    const images = await exportImages(plans, layout);
+    const images = await exportImages(plans, backPlan, layout);
     post({ type: "exported", issues, design, ...images });
   } catch (e) {
     post({

@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import mascot from "../../assets/memo-re-mascot.png";
-import wordmark from "../../assets/memo-re-wordmark.png";
+import wordmark from "../../assets/memo-re-wordmark-transparent.png";
 
 const authEmailSchema = signupRequestSchema.shape.email;
 const authPasswordSchema = signupRequestSchema.shape.password;
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   brandLockup: { alignItems: "center", marginTop: 66 },
-  wordmarkImage: { width: 270, height: 60 },
+  wordmarkImage: { width: 270, height: 92 },
   mascotWrap: {
     flex: 1,
     alignItems: "center",
