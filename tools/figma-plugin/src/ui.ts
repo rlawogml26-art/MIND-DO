@@ -3,6 +3,7 @@ import {
   DESIGN_PHOTO_COUNTS,
   DESIGN_TEXT_BINDS,
   MOOD_TAGS,
+  type DesignBackFile,
   type DesignFile,
   type MoodTag,
 } from "@mind-do/shared";
@@ -105,6 +106,10 @@ $("background").addEventListener("click", () =>
   send({ type: "apply-background" }),
 );
 $("attach-back").addEventListener("click", () => send({ type: "attach-back" }));
+$("export-backs").addEventListener("click", () => {
+  notice("뒷면을 만드는 중…");
+  send({ type: "export-backs" });
+});
 $("check").addEventListener("click", () => {
   notice("검사하는 중…");
   send({ type: "check" });
@@ -250,6 +255,26 @@ async function buildZip(
   return { blob: await zip.generateAsync({ type: "blob" }), warnings };
 }
 
+// 뒷면만 내보내기: 디자인마다 그림 폴더의 back.webp + shared/src/designs/backs/<id>.json
+async function buildBacksZip(
+  backs: DesignBackFile[],
+  sources: Record<string, Uint8Array>,
+  jobs: ImageJob[],
+) {
+  const zip = new JSZip();
+  for (const job of jobs) {
+    const { canvas } = cropCanvas(await decode(sources[job.source]), job.crop);
+    zip.file(`frontend/assets/designs/${job.file}`, await toWebp(canvas));
+  }
+  for (const back of backs) {
+    zip.file(
+      `shared/src/designs/backs/${back.id}.json`,
+      JSON.stringify(back, null, 2) + "\n",
+    );
+  }
+  return zip.generateAsync({ type: "blob" });
+}
+
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -311,6 +336,21 @@ window.onmessage = async (event: MessageEvent<{ pluginMessage?: ToUi }>) => {
         ? `오류 ${errors}개를 고쳐야 내보낼 수 있어요.`
         : "검사를 통과했어요.",
     );
+    return;
+  }
+  if (msg.type === "backs-exported") {
+    try {
+      const blob = await buildBacksZip(msg.backs, msg.sources, msg.jobs);
+      showIssues(msg.issues);
+      download(blob, `backs-${msg.backs.length}.zip`);
+      notice(
+        `뒷면 ${msg.backs.length}개를 내려받았어요. 레포 맨 위에서 압축을 풀고 npm run format 후 PR을 올려 주세요.`,
+      );
+    } catch (e) {
+      notice(
+        `뒷면 내보내기에 실패했어요: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
     return;
   }
   if (msg.type === "exported") {

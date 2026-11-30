@@ -1,4 +1,9 @@
-import type { DesignFile, DesignOrientation, MoodTag } from "@mind-do/shared";
+import type {
+  DesignBackFile,
+  DesignFile,
+  DesignOrientation,
+  MoodTag,
+} from "@mind-do/shared";
 import type { TextBind } from "./names";
 
 // 피그마 쪽 코드(code.ts)와 플러그인 창(ui.ts)이 주고받는 메시지
@@ -38,6 +43,13 @@ export type ToUi =
       jobs: ImageJob[];
       stubSources: string[];
     }
+  | {
+      type: "backs-exported";
+      issues: Issue[];
+      backs: DesignBackFile[];
+      sources: Record<string, Uint8Array>;
+      jobs: ImageJob[];
+    }
   | { type: "notice"; message: string }
   | { type: "prepare-image"; id: number; bytes: Uint8Array };
 
@@ -64,6 +76,7 @@ export type ToCode =
   | { type: "create-blank"; orientation: DesignOrientation }
   | { type: "apply-background" }
   | { type: "attach-back" }
+  | { type: "export-backs" }
   | { type: "image-prepared"; id: number; result: PreparedImage }
   | { type: "save-meta"; meta: Meta }
   | { type: "check" }
