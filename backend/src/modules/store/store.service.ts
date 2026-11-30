@@ -49,6 +49,22 @@ export async function getProducts(userId: number) {
   return { isVip, items };
 }
 
+export async function getVipSubscriptionStatus(
+  userId: number,
+  now = new Date(),
+) {
+  const subscription = await repository.findLatestStartedSubscription(
+    userId,
+    now,
+  );
+  if (!subscription) return { isVipActive: false, expiredAt: null };
+  const isVipActive = subscription.expiresAt > now;
+  return {
+    isVipActive,
+    expiredAt: isVipActive ? null : subscription.expiresAt.toISOString(),
+  };
+}
+
 export async function acquireAsset(userId: number, assetId: number) {
   const asset = await repository.findAsset(assetId);
   if (!asset) return ErrorCode.ASSET_NOT_FOUND;
@@ -78,11 +94,15 @@ export async function acquireAsset(userId: number, assetId: number) {
   };
 }
 
-async function getStickerAccess(userId: number, stickerIds: readonly number[]) {
+async function getStickerAccess(
+  userId: number,
+  stickerIds: readonly number[],
+  now = new Date(),
+) {
   const ids = [...new Set(stickerIds)];
   const [assets, isVipActive] = await Promise.all([
     repository.findProducts(userId, ids),
-    repository.hasActiveSubscription(userId, new Date()),
+    repository.hasActiveSubscription(userId, now),
   ]);
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const items = ids.flatMap((stickerId) => {
@@ -140,8 +160,9 @@ export async function requireStickerPermissions(
 export async function getUsableStickerIds(
   userId: number,
   stickerIds: readonly number[],
+  now?: Date,
 ) {
-  const { items } = await getStickerAccess(userId, stickerIds);
+  const { items } = await getStickerAccess(userId, stickerIds, now);
   return new Set(
     items.filter((item) => item.canUse).map((item) => item.stickerId),
   );

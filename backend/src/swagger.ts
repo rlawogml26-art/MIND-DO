@@ -11,6 +11,7 @@ import {
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
   myTicketListResponseSchema,
+  personalTicketDetailResponseSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
@@ -52,6 +53,10 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        PersonalTicketDetailResponse: z.toJSONSchema(
+          personalTicketDetailResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         StickerPermissionRequest: z.toJSONSchema(
           stickerPermissionRequestSchema,
           { target: "openapi-3.0", io: "input" },

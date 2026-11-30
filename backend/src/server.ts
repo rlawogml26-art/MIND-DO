@@ -8,7 +8,7 @@ import groupSharedTicketsRouter from "./modules/shared-tickets/group-shared-tick
 import sharedTicketsRouter from "./modules/shared-tickets/shared-tickets.routes.js";
 import aiDraftsRouter from "./modules/ai-drafts/ai-drafts.routes.js";
 import storeRouter from "./modules/store/store.routes.js";
-import personalTicketDeleteRouter from "./modules/shared-tickets/personal-ticket-delete.routes.js";
+import personalTicketsRouter from "./modules/shared-tickets/personal-tickets.routes.js";
 import usersRouter from "./modules/users/users.routes.js";
 import { setupSwagger } from "./swagger.js";
 import { ErrorCode } from "@mind-do/shared";
@@ -27,7 +27,7 @@ app.get("/health", (_req, res) => {
   res.status(200).json({ data: { status: "ok" } });
 });
 
-app.use("/api/tickets", personalTicketDeleteRouter);
+app.use("/api/tickets", personalTicketsRouter);
 app.use("/api/shared-tickets", aiDraftsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/groups", groupsRouter);

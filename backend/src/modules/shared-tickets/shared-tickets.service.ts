@@ -25,6 +25,7 @@ import {
 import * as repository from "./shared-tickets.repository.js";
 import {
   getUsableStickerIds,
+  getVipSubscriptionStatus,
   requireStickerPermissions,
 } from "../store/store.service.js";
 
@@ -140,13 +141,17 @@ const toStoredDesign = (design: unknown) => {
   return parsed.success ? parsed.data : null;
 };
 
-async function filterStoredDesigns(userId: number, values: unknown[]) {
+async function filterStoredDesigns(
+  userId: number,
+  values: unknown[],
+  now?: Date,
+) {
   const designs = values.map(toStoredDesign);
   const stickerIds = designs.flatMap(
     (design) => design?.stickers?.map(({ stickerId }) => stickerId) ?? [],
   );
   if (stickerIds.length === 0) return designs;
-  const usable = await getUsableStickerIds(userId, stickerIds);
+  const usable = await getUsableStickerIds(userId, stickerIds, now);
   return designs.map((design) =>
     design?.stickers
       ? {
@@ -181,6 +186,29 @@ export async function getMyTickets(cookieHeader: string | undefined) {
         photos: await toPhotoResponses(ticket.photos),
       })),
     ),
+  };
+}
+
+export async function getPersonalTicketDetail(
+  cookieHeader: string | undefined,
+  ticketId: number,
+) {
+  const userId = getRequesterId(cookieHeader);
+  const ticket = await repository.findOwnedCompletedTicket(userId, ticketId);
+  if (!ticket) return null;
+  const now = new Date();
+  const [designs, photos, subscriptionStatus] = await Promise.all([
+    filterStoredDesigns(userId, [ticket.design], now),
+    toPhotoResponses(ticket.photos),
+    getVipSubscriptionStatus(userId, now),
+  ]);
+  return {
+    ...ticket,
+    status: SLOT_STATUS_COMPLETED,
+    completedAt: ticket.completedAt?.toISOString() ?? null,
+    design: designs[0] ?? null,
+    photos,
+    subscriptionStatus,
   };
 }
 

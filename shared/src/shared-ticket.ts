@@ -110,6 +110,16 @@ export type MyTicket = z.infer<
   typeof myTicketListResponseSchema
 >["tickets"][number];
 
+export const personalTicketDetailResponseSchema =
+  myTicketListResponseSchema.shape.tickets.element.extend({
+    status: z.literal(SLOT_STATUS_COMPLETED),
+    completedAt: z.iso.datetime().nullable(),
+    subscriptionStatus: z.object({
+      isVipActive: z.boolean(),
+      expiredAt: z.iso.datetime().nullable(),
+    }),
+  });
+
 export const issuedTicketResponseSchema = z.object({
   ticketId: z.number().int().positive(),
   sharedTicketId: z.number().int().positive(),

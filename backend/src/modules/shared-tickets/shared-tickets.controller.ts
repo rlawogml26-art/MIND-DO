@@ -7,6 +7,7 @@ import {
   groupIdParamsSchema,
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
+  personalTicketDetailResponseSchema,
   removeInviteeParamsSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketIdParamsSchema,
@@ -26,6 +27,7 @@ import {
   createSharedTicketPhotoUploadUrls,
   deletePersonalTicket,
   getGroupSharedTicketList,
+  getPersonalTicketDetail,
   getSharedTicketDetail,
   GroupNotFoundError,
   InvalidDesignError,
@@ -371,6 +373,36 @@ export const deletePersonalTicketById = async (req: Request, res: Response) => {
         },
       });
     }
+    throw error;
+  }
+};
+
+export const getPersonalTicketById = async (req: Request, res: Response) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success)
+    return sendError(
+      res,
+      400,
+      ErrorCode.INVALID_TICKET_ID,
+      "유효하지 않은 티켓 ID입니다.",
+    );
+  try {
+    const ticket = await getPersonalTicketDetail(
+      req.headers.cookie,
+      params.data.ticketId,
+    );
+    if (!ticket)
+      return sendError(
+        res,
+        404,
+        ErrorCode.TICKET_NOT_FOUND,
+        "해당 티켓을 찾을 수 없습니다.",
+      );
+    return res
+      .status(200)
+      .json({ data: personalTicketDetailResponseSchema.parse(ticket) });
+  } catch (error: unknown) {
+    if (sendKnownError(res, error)) return;
     throw error;
   }
 };
