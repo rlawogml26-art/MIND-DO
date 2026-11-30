@@ -1,3 +1,11 @@
-// 프론트·백엔드가 함께 쓰는 zod 스키마, 상수, 응답 타입을 여기서 내보낸다.
-// 실제 내용은 기능 개발하면서 채운다.
-export {};
+export * from "./ticket.js";
+export * from "./errors.js";
+export * from "./profile.js";
+export * from "./auth.js";
+export * from "./groups.js";
+export * from "./photo-upload.js";
+export * from "./ticket-design.js";
+export * from "./ai-draft.js";
+export * from "./mood-tags.js";
+export * from "./shared-ticket.js";
+export * from "./designs/index.js";

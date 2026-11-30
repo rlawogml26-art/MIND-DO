@@ -1,0 +1,18 @@
+{
+  "image": "back.webp",
+  "memo": {
+    "x": 474,
+    "y": 137,
+    "w": 1400,
+    "h": 500,
+    "font": "sans",
+    "size": 32,
+    "weight": "regular",
+    "color": "#000000",
+    "align": "center",
+    "lineHeight": 1.4,
+    "letterSpacing": 0
+  },
+  "id": "film_orbit_2",
+  "orientation": "horizontal"
+}

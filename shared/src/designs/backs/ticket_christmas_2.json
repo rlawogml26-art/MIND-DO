@@ -1,0 +1,18 @@
+{
+  "image": "back.webp",
+  "memo": {
+    "x": 73,
+    "y": 365,
+    "w": 654,
+    "h": 1093,
+    "font": "sans",
+    "size": 32,
+    "weight": "regular",
+    "color": "#000000",
+    "align": "center",
+    "lineHeight": 1.4,
+    "letterSpacing": 0
+  },
+  "id": "ticket_christmas_2",
+  "orientation": "vertical"
+}
