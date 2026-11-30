@@ -268,12 +268,7 @@ export default function SharedTicketEditor({
           ]}
           keyboardShouldPersistTaps="handled"
         >
-          <View
-            style={[
-              styles.assemblyHeader,
-              stage === "memo" && styles.memoHeader,
-            ]}
-          >
+          <View style={styles.assemblyHeader}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -717,8 +712,7 @@ const ink = "#303649";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
   assembly: { paddingHorizontal: 24, paddingBottom: 28, gap: 16 },
-  memoAssembly: { flexGrow: 1, paddingHorizontal: 0, paddingBottom: 0, gap: 0 },
-  memoHeader: { marginHorizontal: 24 },
+  memoAssembly: { flexGrow: 1, paddingBottom: 0, gap: 0 },
   assemblyHeader: {
     height: 54,
     justifyContent: "center",
