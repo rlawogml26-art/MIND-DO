@@ -49,7 +49,7 @@ type TicketRendererProps = {
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
   showPhotoLoading?: boolean;
-  resizeRemotePhotos?: boolean;
+  preparedPhotoUris?: (string | null)[];
 };
 
 function useTicketImage(source: string | number | null, trackLoading: boolean) {
@@ -234,7 +234,7 @@ export default function TicketRenderer({
   side = "front",
   memo,
   showPhotoLoading = false,
-  resizeRemotePhotos = false,
+  preparedPhotoUris,
 }: TicketRendererProps) {
   const design = findDesign(designId);
   const photoCount = Math.min(
@@ -262,10 +262,12 @@ export default function TicketRenderer({
   const underImg = useTicketImage(underSource, showPhotoLoading);
   const overImg = useTicketImage(overSource, showPhotoLoading);
   // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)
-  const shownPhotos = useDisplayPhotos(
-    showBody ? photoUris.slice(0, PHOTO_UPLOAD_MAX_COUNT) : [],
-    resizeRemotePhotos,
+  const displayPhotos = useDisplayPhotos(
+    showBody && !preparedPhotoUris
+      ? photoUris.slice(0, PHOTO_UPLOAD_MAX_COUNT)
+      : [],
   );
+  const shownPhotos = showBody ? (preparedPhotoUris ?? displayPhotos) : [];
   const p0 = useTicketImage(shownPhotos[0] ?? null, showPhotoLoading);
   const p1 = useTicketImage(shownPhotos[1] ?? null, showPhotoLoading);
   const p2 = useTicketImage(shownPhotos[2] ?? null, showPhotoLoading);

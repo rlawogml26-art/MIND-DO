@@ -6,6 +6,7 @@ import {
   type TicketTextValues,
 } from "@mind-do/shared";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Keyboard,
@@ -27,6 +28,7 @@ import {
   getMyGroups,
   getSharedTicketDetail,
 } from "../lib/api";
+import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import TicketRenderer from "./TicketRenderer";
 
@@ -329,6 +331,10 @@ export default function MyPageScreen({
     failed: ticketLoadError,
     reload,
   } = useMyTickets();
+  const archivePhotos = useArchivePhotoPreviews(
+    tickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
+    screen === "tickets" && !ticketLoading && !ticketLoadError,
+  );
   const [draftProfile, setDraftProfile] = useState(savedProfile);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuRoute, setMenuRoute] = useState<MenuRoute>("settings");
@@ -559,8 +565,23 @@ export default function MyPageScreen({
       ...(ticketViewMode === "all" && index > 0 ? [{ key: month, month }] : []),
       ...monthTickets.map((ticket) => ({ key: ticket.key, ticket })),
     ]);
+    const loadingTicketList =
+      ticketTypeFilter === "shared"
+        ? sharedTicketStatus === "loading"
+        : ticketLoading || archivePhotos.loading;
     const showTicketRows =
       ticketTypeFilter !== "shared" && !ticketLoadError && !ticketLoading;
+    const ticketLoadingIndicator = (
+      <View style={styles.ticketListLoading}>
+        <ActivityIndicator size="small" color={colors["brand/primary"]} />
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.ticketListLoadingText}
+        >
+          티켓을 불러오는 중이에요.
+        </Text>
+      </View>
+    );
     const ownedBySharedId = new Map(
       tickets.flatMap((ticket) => {
         const context = groupContext[ticket.ticketId];
@@ -613,7 +634,9 @@ export default function MyPageScreen({
               }
               part={part}
               lieDown
-              resizeRemotePhotos
+              preparedPhotoUris={savedTicket.photos.map(
+                (photo) => archivePhotos.previews?.get(photo.url) ?? null,
+              )}
             />
           </View>
         );
@@ -621,7 +644,9 @@ export default function MyPageScreen({
       const title = ticket.title;
       const subtitle = ticket.subtitle;
       const date = ticket.visitDate.replace(/-/g, ".");
-      const thumbnail = ticket.thumbnail;
+      const thumbnail = ticket.thumbnail
+        ? archivePhotos.previews?.get(ticket.thumbnail)
+        : null;
       return (
         <View
           key={ticket.key}
@@ -773,26 +798,38 @@ export default function MyPageScreen({
               )
             }
             ListHeaderComponent={
-              <View style={styles.ticketPeriodRow}>
-                {ticketViewMode === "all" ? (
-                  <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${selectedYear}년 ${Number(selectedMonth)}월 선택`}
-                    onPress={() => {
-                      setPickerYear(Number(selectedYear));
-                      setMonthPickerOpen(true);
-                    }}
-                    style={styles.monthPeriodButton}
-                  >
-                    <Text style={styles.ticketPeriodTitle}>
-                      {selectedYear}년 {Number(selectedMonth)}월
-                    </Text>
-                    <Text style={styles.monthPeriodChevron}>⌄</Text>
-                  </Pressable>
-                )}
-              </View>
+              <>
+                <View style={styles.ticketPeriodRow}>
+                  {ticketViewMode === "all" ? (
+                    <Text style={styles.ticketPeriodTitle}>전체 기간</Text>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${selectedYear}년 ${Number(selectedMonth)}월 선택`}
+                      onPress={() => {
+                        setPickerYear(Number(selectedYear));
+                        setMonthPickerOpen(true);
+                      }}
+                      style={styles.monthPeriodButton}
+                    >
+                      <Text style={styles.ticketPeriodTitle}>
+                        {selectedYear}년 {Number(selectedMonth)}월
+                      </Text>
+                      <Text style={styles.monthPeriodChevron}>⌄</Text>
+                    </Pressable>
+                  )}
+                </View>
+                {loadingTicketList && ticketLoadingIndicator}
+                {ticketTypeFilter !== "shared" &&
+                  !loadingTicketList &&
+                  archivePhotos.failed && (
+                    <Pressable accessibilityRole="button" onPress={reload}>
+                      <Text style={styles.ticketListEmpty}>
+                        일부 사진을 불러오지 못했어요. 다시 시도
+                      </Text>
+                    </Pressable>
+                  )}
+              </>
             }
             ListEmptyComponent={
               ticketTypeFilter === "shared" &&
@@ -807,16 +844,13 @@ export default function MyPageScreen({
                     공동 티켓을 불러오지 못했어요. 다시 시도
                   </Text>
                 </Pressable>
-              ) : ticketTypeFilter === "shared" &&
-                sharedTicketStatus === "loading" ? null : ticketTypeFilter !==
-                  "shared" && ticketLoadError ? (
+              ) : ticketTypeFilter !== "shared" && ticketLoadError ? (
                 <Pressable accessibilityRole="button" onPress={reload}>
                   <Text style={styles.ticketListEmpty}>
                     내 티켓을 불러오지 못했어요. 다시 시도
                   </Text>
                 </Pressable>
-              ) : ticketTypeFilter !== "shared" &&
-                ticketLoading ? null : visibleTickets.length === 0 ? (
+              ) : loadingTicketList ? null : visibleTickets.length === 0 ? (
                 <Text style={styles.ticketListEmpty}>
                   {ticketTypeFilter === "shared"
                     ? "공동 티켓이 없어요."
@@ -1089,7 +1123,11 @@ export default function MyPageScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="내 티켓 모아보기"
-                onPress={() => setScreen("tickets")}
+                onPress={() => {
+                  if (!ticketLoading) reload();
+                  setSharedTicketStatus("loading");
+                  setScreen("tickets");
+                }}
                 style={({ pressed }) => [
                   styles.archiveCard,
                   pressed && styles.pressed,
@@ -1811,6 +1849,17 @@ const styles = StyleSheet.create({
     textShadowColor: "rgba(0,0,0,0.65)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
+  },
+  ticketListLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 4,
+  },
+  ticketListLoadingText: {
+    color: colors["text/secondary"],
+    fontSize: 12,
   },
   ticketListEmpty: {
     color: colors["text/secondary"],
