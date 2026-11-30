@@ -774,7 +774,15 @@ async function imageUpscale(node: SceneNode): Promise<number | null> {
       continue;
     const image = figma.getImageByHash(paint.imageHash);
     if (!image) continue;
-    const { width, height } = await image.getSizeAsync();
+    // 복사·붙여넣기한 그림 중에는 피그마가 크기를 못 알려 주는 경우가 있다 (Image dimensions not available).
+    // 저화질 경고만 못 할 뿐 내보내기에는 지장이 없으므로 건너뛴다
+    let size: { width: number; height: number };
+    try {
+      size = await image.getSizeAsync();
+    } catch {
+      continue;
+    }
+    const { width, height } = size;
     let scale: number | null = null;
     if (paint.scaleMode === "FILL")
       scale = Math.max(node.width / width, node.height / height);
