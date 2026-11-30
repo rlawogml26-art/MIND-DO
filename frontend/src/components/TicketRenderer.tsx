@@ -20,11 +20,12 @@ import {
   PathOp,
   Skia,
   TextAlign,
+  useCanvasRef,
   useImage,
   type SkImage,
   type SkPath,
 } from "@shopify/react-native-skia";
-import { useMemo } from "react";
+import { useImperativeHandle, useMemo, type Ref } from "react";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
@@ -46,6 +47,7 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
 };
 
 // 글꼴 id → 기기 글꼴 이름.
@@ -204,6 +206,7 @@ export default function TicketRenderer({
   part,
   side = "front",
   memo,
+  snapshotRef,
 }: TicketRendererProps) {
   const design = findDesign(designId);
   const photoCount = Math.min(
@@ -241,6 +244,24 @@ export default function TicketRenderer({
   const p3 = useImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
+  const canvasRef = useCanvasRef();
+  const photoImages = [p0, p1, p2, p3];
+  const imageByFile = new Map<string, SkImage | null>([
+    [images[0]?.file ?? "", stubImg],
+    [images[1]?.file ?? "", underImg],
+    [images[2]?.file ?? "", overImg],
+  ]);
+  useImperativeHandle(snapshotRef, () => async () => {
+    if (!list || !canvasRef.current) return null;
+    const ready = list.ops.every((op) => {
+      if (op.kind === "image") return imageByFile.get(op.file) != null;
+      if (op.kind === "photo") return photoImages[op.photoIndex] != null;
+      return true;
+    });
+    if (!ready) return null;
+    const image = await canvasRef.current.makeImageSnapshotAsync();
+    return image.encodeToBytes();
+  });
 
   if (!list || !clip) return null;
 
@@ -259,13 +280,6 @@ export default function TicketRenderer({
   const transform = rotated
     ? [{ scale }, { translateX: list.height }, { rotate: Math.PI / 2 }]
     : [{ scale }];
-  const photoImages = [p0, p1, p2, p3];
-  const imageByFile = new Map<string, SkImage | null>([
-    [images[0]?.file ?? "", stubImg],
-    [images[1]?.file ?? "", underImg],
-    [images[2]?.file ?? "", overImg],
-  ]);
-
   const render = (op: DrawOp, i: number) => {
     switch (op.kind) {
       case "image": {
@@ -296,7 +310,10 @@ export default function TicketRenderer({
   };
 
   return (
-    <Canvas style={{ width, height: shownH * scale }}>
+    <Canvas
+      ref={snapshotRef ? canvasRef : undefined}
+      style={{ width, height: shownH * scale }}
+    >
       <Group
         transform={[
           { translateX: -offsetX * scale },
