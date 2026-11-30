@@ -7,6 +7,7 @@ import {
   createTicketSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
+  createVipSubscriptionRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
   myTicketListResponseSchema,
@@ -28,6 +29,7 @@ import {
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
   updateTicketSchema,
+  vipSubscriptionResponseSchema,
 } from "@mind-do/shared";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
@@ -49,6 +51,13 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        CreateVipSubscriptionRequest: z.toJSONSchema(
+          createVipSubscriptionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        VipSubscriptionResponse: z.toJSONSchema(vipSubscriptionResponseSchema, {
+          target: "openapi-3.0",
+        }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
           target: "openapi-3.0",
           io: "input",
