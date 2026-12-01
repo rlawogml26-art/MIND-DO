@@ -36,16 +36,36 @@ const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 const HEADER =
   "// 자동 생성 파일: shared/scripts/gen-designs.mjs. 직접 고치지 않는다.\n";
 
+// 뒷면만 따로 내보낸 파일 (shared/src/designs/backs/<id>.json). 아래에서 같은 id 디자인에 합친다
+const BACKS_FOLDER = "backs";
 const designs = [];
 for (const entry of readdirSync(designsDir).sort()) {
   const dir = join(designsDir, entry);
-  if (!isDir(dir)) continue;
+  if (!isDir(dir) || entry === BACKS_FOLDER) continue;
   for (const f of readdirSync(dir)
     .filter((x) => x.endsWith(".json"))
     .sort()) {
     // 읽을 수 없는 JSON은 건너뛴다. 어느 파일이 왜 틀렸는지는 check-designs가 알려 준다
     try {
       designs.push(JSON.parse(readFileSync(join(dir, f), "utf8")));
+    } catch {
+      continue;
+    }
+  }
+}
+
+// 디자인 파일에 뒷면이 이미 있으면 그쪽을 쓴다 (두 군데 있는 건 check-designs가 막는다)
+const backsDir = join(designsDir, BACKS_FOLDER);
+if (isDir(backsDir)) {
+  for (const f of readdirSync(backsDir)
+    .filter((x) => x.endsWith(".json"))
+    .sort()) {
+    try {
+      const { id, image, memo } = JSON.parse(
+        readFileSync(join(backsDir, f), "utf8"),
+      );
+      const design = designs.find((d) => d && d.id === id);
+      if (design && !design.back) design.back = { image, memo };
     } catch {
       continue;
     }

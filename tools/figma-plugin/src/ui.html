@@ -133,9 +133,23 @@
         <p class="muted" style="margin: 0">
           캔버스에 놓은 이미지를 고르고 누르면 4장 판 모두의 맨 아래에 깔려요.
         </p>
+        <button id="attach-back">뒷면 연결</button>
+        <p class="muted" style="margin: 0">
+          따로 만든 뒷면 프레임과 디자인을 같이 고르고(Shift+클릭) 누르면 뒷면
+          판(back)으로 들어가요. 뒷면 판에는 메모 자리(text:memo)가 하나 있어야
+          해요.
+        </p>
+        <button id="export-backs">뒷면만 내보내기</button>
+        <p class="muted" style="margin: 0">
+          이미 올라간 디자인에 뒷면만 붙일 때: 디자인 밖의 뒷면 프레임을 여러 개
+          골라 누르면 한 번에 내보내요. 프레임 이름을 앞면 디자인 id(예:
+          ticket_palette_01)로 바꿔 두세요. 앞면은 다시 내보내지 않아요.
+        </p>
       </section>
 
       <p id="notice" class="notice muted"></p>
+      <!-- 뒷면만 내보내기는 디자인을 고르지 않은 상태에서 쓰므로, 검사 결과를 디자인 정보(#form) 밖에 둔다 -->
+      <ul id="issues" class="issues"></ul>
 
       <p id="none" class="muted" style="margin: 0">
         디자인(맨 바깥 프레임)이나 그 안의 레이어를 고르면 정보가 나와요.
@@ -174,6 +188,7 @@
             <button data-role="groupName">그룹명</button>
             <button data-role="participants">참여자</button>
             <button data-role="static">고정 글자</button>
+            <button data-role="memo">메모(뒷면)</button>
           </div>
         </section>
 
@@ -183,7 +198,6 @@
             <button id="check">검사</button>
             <button id="export" class="primary">내보내기</button>
           </div>
-          <ul id="issues" class="issues"></ul>
         </section>
       </div>
     </main>

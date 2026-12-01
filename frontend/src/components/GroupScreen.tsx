@@ -11,7 +11,7 @@ import {
   groupNameSchema,
   jointTitleSchema,
 } from "@mind-do/shared";
-import logo from "../../assets/memo-re-wordmark.png";
+import logo from "../../assets/memo-re-wordmark-transparent.png";
 import groupDefaultMascot from "../../assets/memo-re-mascot.png";
 import {
   useEffect,
@@ -23,6 +23,7 @@ import {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -249,7 +250,7 @@ const bottomNavStyles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 18,
     backgroundColor: "#FFFFFF",
-    shadowColor: "#303CB5",
+    shadowColor: "#282B33",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 6,
@@ -264,15 +265,15 @@ const bottomNavStyles = StyleSheet.create({
     borderRadius: 18,
   },
   pressed: { opacity: 0.65 },
-  label: { color: "#7C8292", fontSize: 11, lineHeight: 14, fontWeight: "500" },
-  activeLabel: { color: "#2E3DB5", fontWeight: "700" },
+  label: { color: "#767A85", fontSize: 11, lineHeight: 14, fontWeight: "500" },
+  activeLabel: { color: "#0750ED", fontWeight: "700" },
   activeMark: {
     position: "absolute",
     bottom: 4,
     width: 18,
     height: 2,
     borderRadius: 2,
-    backgroundColor: "#EC806F",
+    backgroundColor: "#FF7868",
   },
   icon: {
     width: 30,
@@ -287,7 +288,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderTopWidth: 1.8,
     borderLeftWidth: 1.8,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     transform: [{ rotate: "45deg" }],
   },
   homeBody: {
@@ -297,7 +298,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderWidth: 1.8,
     borderTopWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderBottomLeftRadius: 2,
     borderBottomRightRadius: 2,
     alignItems: "center",
@@ -308,13 +309,13 @@ const bottomNavStyles = StyleSheet.create({
     height: 6,
     borderWidth: 1.3,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   ticketIcon: {
     width: 28,
     height: 18,
     borderWidth: 2,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
@@ -324,7 +325,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderLeftWidth: 1.4,
     borderStyle: "dashed",
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   ticketHoleLeft: {
     position: "absolute",
@@ -350,13 +351,13 @@ const bottomNavStyles = StyleSheet.create({
     width: 17,
     height: 6,
     borderWidth: 1.7,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
     flexDirection: "row",
     justifyContent: "space-evenly",
   },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#29211E" },
+  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
   storeBody: {
     position: "absolute",
     bottom: 3,
@@ -364,7 +365,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 10,
     borderWidth: 1.7,
     borderTopWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     alignItems: "center",
     justifyContent: "flex-end",
   },
@@ -373,7 +374,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 6,
     borderWidth: 1.3,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   personHead: {
     position: "absolute",
@@ -381,7 +382,7 @@ const bottomNavStyles = StyleSheet.create({
     width: 7,
     height: 7,
     borderWidth: 1.7,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderRadius: 4,
   },
   personBody: {
@@ -391,7 +392,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 9,
     borderWidth: 1.7,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
   },
@@ -439,6 +440,36 @@ function validDate(text: string): string | null {
   if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d)
     return null;
   return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function JointTicketPreview({
+  date,
+  large = false,
+}: {
+  date: string;
+  large?: boolean;
+}) {
+  const previewDate = validDate(date) || dateToday();
+  const dateStyle = [
+    styles.jointTicketStubDate,
+    large && styles.jointTicketStubDateLarge,
+  ];
+  return (
+    <View
+      style={[styles.jointTicketStub, large && styles.jointTicketStubLarge]}
+    >
+      <Text style={dateStyle}>{previewDate.slice(5, 7)}</Text>
+      <Text style={dateStyle}>{previewDate.slice(8, 10)}</Text>
+      <Text
+        style={[
+          styles.jointTicketStubCaption,
+          large && styles.jointTicketStubCaptionLarge,
+        ]}
+      >
+        MEMO:RE
+      </Text>
+    </View>
+  );
 }
 
 function TextButton({
@@ -517,6 +548,42 @@ function FormInput({
 }
 
 type GroupTicketDesign = { designId: string; values: TicketTextValues };
+
+function IssuedTicketPhotos({
+  uris,
+  width,
+}: {
+  uris: string[];
+  width: number;
+}) {
+  const [finished, setFinished] = useState<Record<number, boolean>>({});
+  const pending = uris.some((_, index) => finished[index] === undefined);
+  return (
+    <View>
+      {uris.map((uri, index) => (
+        <View key={index}>
+          <Image
+            source={{ uri }}
+            style={{ width, aspectRatio: 2.5, opacity: pending ? 0 : 1 }}
+            resizeMode="contain"
+            onLoad={() => setFinished((old) => ({ ...old, [index]: true }))}
+            onError={() => setFinished((old) => ({ ...old, [index]: false }))}
+          />
+          {!pending && finished[index] === false && (
+            <Text>티켓 사진을 불러오지 못했어요.</Text>
+          )}
+        </View>
+      ))}
+      {pending && (
+        <ActivityIndicator
+          accessibilityLabel="티켓 사진을 불러오는 중이에요."
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+    </View>
+  );
+}
+
 const groupTicketMaxWidth = 68;
 const groupTicketCellPadding = 4;
 
@@ -655,14 +722,6 @@ export default function GroupScreen({
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [popup, setPopup] = useState<Popup>("none");
   const [shareLink, setShareLink] = useState("");
-  const [monthFilter, setMonthFilter] = useState<string | null>(null);
-  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
-  const [monthPickerYear, setMonthPickerYear] = useState(() =>
-    new Date().getFullYear(),
-  );
-  const [pendingMonthFilter, setPendingMonthFilter] = useState<string | null>(
-    null,
-  );
   const [datePickerTarget, setDatePickerTarget] = useState<
     "first" | "joint" | null
   >(null);
@@ -693,6 +752,7 @@ export default function GroupScreen({
   const [ticketDetail, setTicketDetail] =
     useState<SharedTicketDetailResponse | null>(null);
   const requestVersion = useRef(0);
+  const [loadingTicketVersion, setLoadingTicketVersion] = useState<number>();
   const submitting = useRef(false);
   useEffect(
     () => () => {
@@ -856,12 +916,13 @@ export default function GroupScreen({
     [selectedGroup],
   );
   const sortedTickets = useMemo(() => {
-    return sortJointTicketsByDate(
-      groupTicketsForDisplay.filter(
-        (ticket) => !monthFilter || ticket.date.startsWith(monthFilter),
-      ),
-    );
-  }, [groupTicketsForDisplay, monthFilter]);
+    return [...groupTicketsForDisplay].sort((a, b) => {
+      if (a.sharedTicketId !== undefined && b.sharedTicketId !== undefined) {
+        return b.sharedTicketId - a.sharedTicketId;
+      }
+      return b.date.localeCompare(a.date);
+    });
+  }, [groupTicketsForDisplay]);
   const [ticketGridWidth, setTicketGridWidth] = useState(0);
   const [ticketDesigns, setTicketDesigns] = useState<
     Record<number, GroupTicketDesign>
@@ -902,13 +963,6 @@ export default function GroupScreen({
       active = false;
     };
   }, [page, sortedTickets, currentUserId]);
-  const availableMonths = useMemo(
-    () =>
-      Array.from(
-        new Set(groupTicketsForDisplay.map((t) => t.date.slice(0, 7))),
-      ).sort((a, b) => b.localeCompare(a)),
-    [groupTicketsForDisplay],
-  );
   const calendarYear = calendarMonth.getFullYear();
   const calendarMonthIndex = calendarMonth.getMonth();
   const calendarDaysInMonth = new Date(
@@ -975,13 +1029,19 @@ export default function GroupScreen({
     id: string,
     entry?: NonNullable<GroupScreenProps["homeTicket"]>,
   ) {
+    if (entry?.sharedTicketId) {
+      requestVersion.current += 1;
+      setSelectedGroupId(id);
+      setPopup("none");
+      await openSharedTicketMembers(entry.sharedTicketId, onOpenHome);
+      return;
+    }
     const version = ++requestVersion.current;
     try {
       const group = await loadGroup(Number(id));
       if (version !== requestVersion.current) return;
       updateGroup(group);
       setSelectedGroupId(id);
-      setMonthFilter(null);
       setPopup("none");
       if (!entry) {
         setPage("group");
@@ -1218,7 +1278,6 @@ export default function GroupScreen({
       const group = await loadGroup(groupId);
       updateGroup(group);
       setTicketDetail(result);
-      setMonthFilter(null);
       setPage("jointDone");
     } catch (error: unknown) {
       if (
@@ -1253,15 +1312,6 @@ export default function GroupScreen({
         ? old.filter((item) => item !== letter)
         : [...old, letter],
     );
-  }
-  function pickMonth() {
-    if (availableMonths.length === 0) {
-      Alert.alert("월별 보기", "아직 표시할 티켓이 없어요.");
-      return;
-    }
-    setPendingMonthFilter(monthFilter);
-    setMonthPickerYear(Number((monthFilter ?? availableMonths[0]).slice(0, 4)));
-    setMonthPickerVisible(true);
   }
   function openDatePicker(target: "first" | "joint") {
     const currentValue = target === "first" ? firstDate : jointDate;
@@ -1346,6 +1396,7 @@ export default function GroupScreen({
     onFailure?: () => void,
   ) {
     const version = ++requestVersion.current;
+    setLoadingTicketVersion(version);
     try {
       const detail = await getSharedTicketDetail(sharedTicketId);
       if (version !== requestVersion.current) return;
@@ -1358,6 +1409,10 @@ export default function GroupScreen({
         Alert.alert("티켓 조회 오류", "티켓을 불러오지 못했어요.");
         onFailure?.();
       }
+    } finally {
+      setLoadingTicketVersion((loading) =>
+        loading === version ? undefined : loading,
+      );
     }
   }
   function startLeave() {
@@ -1463,6 +1518,7 @@ export default function GroupScreen({
           photoUris={photoUris}
           width={width}
           lieDown
+          showPhotoLoading
           values={{
             title: ticketDetail.title,
             date: ticketDetail.ticketDate,
@@ -1472,19 +1528,14 @@ export default function GroupScreen({
         />
       );
     }
-    return photoUris.map((uri, index) => (
-      <Image
-        key={index}
-        source={{ uri }}
-        style={{ width, aspectRatio: 2.5 }}
-        resizeMode="contain"
+    return (
+      <IssuedTicketPhotos
+        key={JSON.stringify(photoUris)}
+        uris={photoUris}
+        width={width}
       />
-    ));
+    );
   }
-
-  const selectedSlot = ticketDetail?.slots.find(
-    (slot) => slot.userId === selectedSlotUserId,
-  );
 
   if (page === "personalTicket" && ticketDetail) {
     return (
@@ -1508,21 +1559,34 @@ export default function GroupScreen({
     );
   }
 
-  if (homeTicket && page === "groups") {
+  if (
+    (homeTicket && page === "groups") ||
+    loadingTicketVersion === requestVersion.current
+  ) {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
         <View style={styles.detailHeader}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="홈으로 돌아가기"
-            onPress={back}
+            accessibilityLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
+            onPress={() => {
+              if (homeTicket) back();
+              else {
+                requestVersion.current += 1;
+                setLoadingTicketVersion(undefined);
+              }
+            }}
             style={styles.backBox}
           >
             <Text style={styles.backLabel}>‹</Text>
           </Pressable>
-          <Text style={styles.detailHeaderTitle}>공동 티켓 불러오는 중</Text>
+          <Text style={styles.detailHeaderTitle}>공동 티켓</Text>
           <View style={styles.ellipsisBox} />
         </View>
+        <ActivityIndicator
+          accessibilityLabel="공동 티켓을 불러오는 중이에요."
+          style={styles.flex}
+        />
       </SafeAreaView>
     );
   }
@@ -1553,7 +1617,7 @@ export default function GroupScreen({
           showsVerticalScrollIndicator={false}
         >
           <View>
-            <Text style={styles.detailSectionTitle}>멤버별 티켓</Text>
+            <Text style={styles.detailSectionTitle}>일괄 보기</Text>
             <Text style={styles.memberTicketSubtitle}>
               {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
             </Text>
@@ -1562,18 +1626,24 @@ export default function GroupScreen({
             <View key={slot.userId} style={styles.memberTicketRow}>
               <Text>{slot.userId === currentUserId ? "나" : slot.name}</Text>
               {slot.ticket ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${slot.name} 티켓 보기`}
-                  style={styles.memberTicketPreviewButton}
-                  onPress={() => {
-                    setSelectedSlotUserId(slot.userId);
-                    setTicketDetailShowingBack(false);
-                    setPage("ticketDetail");
-                  }}
-                >
-                  {renderTicket(slot, ticketWidth)}
-                </Pressable>
+                homeTicket ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${slot.name} 티켓 보기`}
+                    style={styles.memberTicketPreview}
+                    onPress={() => {
+                      setSelectedSlotUserId(slot.userId);
+                      setTicketDetailShowingBack(false);
+                      setPage("ticketDetail");
+                    }}
+                  >
+                    {renderTicket(slot, ticketWidth)}
+                  </Pressable>
+                ) : (
+                  <View style={styles.memberTicketPreview}>
+                    {renderTicket(slot, ticketWidth)}
+                  </View>
+                )
               ) : slot.userId === currentUserId && slot.isCurrentMember ? (
                 <Pressable
                   accessibilityRole="button"
@@ -1606,7 +1676,16 @@ export default function GroupScreen({
     );
   }
 
-  if (page === "ticketDetail" && selectedSlot?.ticket && ticketDetail) {
+  const selectedSlot = ticketDetail?.slots.find(
+    (slot) => slot.userId === selectedSlotUserId,
+  );
+
+  if (
+    homeTicket &&
+    page === "ticketDetail" &&
+    selectedSlot?.ticket &&
+    ticketDetail
+  ) {
     const ticketCardWidth = Math.min(390, windowWidth - 48);
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -1687,9 +1766,12 @@ export default function GroupScreen({
                   accessibilityLabel="알림"
                   style={styles.notificationButton}
                 >
-                  <View style={styles.bellBody} />
-                  <View style={styles.bellBase} />
-                  <View style={styles.bellClapper} />
+                  <View style={styles.bellIcon}>
+                    <View style={styles.bellHandle} />
+                    <View style={styles.bellBody} />
+                    <View style={styles.bellBase} />
+                    <View style={styles.bellClapper} />
+                  </View>
                 </View>
               </View>
               <Text style={styles.groupPageTitle}>그룹</Text>
@@ -1750,7 +1832,16 @@ export default function GroupScreen({
                 {regularGroups.map((group) => {
                   const imageUri = groupCoverImages[group.id];
                   return (
-                    <View key={group.id} style={styles.groupCard}>
+                    <Pressable
+                      key={group.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${group.name} 그룹 상세`}
+                      onPress={() => openGroup(group.id)}
+                      style={({ pressed }) => [
+                        styles.groupCard,
+                        pressed && styles.pressed,
+                      ]}
+                    >
                       <View style={styles.groupCoverButton}>
                         <Image
                           source={
@@ -1760,15 +1851,7 @@ export default function GroupScreen({
                           resizeMode={imageUri ? "cover" : "contain"}
                         />
                       </View>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${group.name} 그룹 상세`}
-                        onPress={() => openGroup(group.id)}
-                        style={({ pressed }) => [
-                          styles.groupCardInfo,
-                          pressed && styles.pressed,
-                        ]}
-                      >
+                      <View style={styles.groupCardInfo}>
                         <Text numberOfLines={1} style={styles.groupCardTitle}>
                           {group.name}
                         </Text>
@@ -1783,8 +1866,8 @@ export default function GroupScreen({
                               dateToday(),
                           )}
                         </Text>
-                      </Pressable>
-                    </View>
+                      </View>
+                    </Pressable>
                   );
                 })}
                 {regularGroupCount === 0 && (
@@ -1965,40 +2048,6 @@ export default function GroupScreen({
                         </Text>
                       </Pressable>
                     </View>
-                    <View style={styles.filterRow}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="전체 티켓"
-                        onPress={() => setMonthFilter(null)}
-                        style={[
-                          styles.filterButton,
-                          !monthFilter && styles.filterActive,
-                        ]}
-                      >
-                        <Text style={styles.filterText}>전체 티켓</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="월별 보기"
-                        onPress={pickMonth}
-                        style={[
-                          styles.filterButton,
-                          styles.monthButton,
-                          monthFilter && styles.filterActive,
-                        ]}
-                      >
-                        <Text style={styles.filterText}>
-                          {monthFilter ? fmtDate(monthFilter) : "월별 보기"} ▾
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                  <View style={styles.ticketListHeading}>
-                    <Text style={styles.ticketPeriodLabel}>
-                      {monthFilter
-                        ? `${fmtDate(monthFilter)} 기간`
-                        : "전체 기간"}
-                    </Text>
                   </View>
                   <View
                     style={styles.ticketGrid}
@@ -2436,16 +2485,7 @@ export default function GroupScreen({
                     <Text style={styles.jointDoneHeading}>
                       공동 티켓 발권 완료
                     </Text>
-                    <View style={styles.createdPreview}>
-                      <Text style={styles.createdTicketBrand}>MEMO:RE</Text>
-                      <Text style={styles.createdTicketDate}>
-                        {fmtDate(validDate(jointDate) || dateToday()).slice(5)}
-                      </Text>
-                      <Text numberOfLines={2} style={styles.createdTicketTitle}>
-                        {jointTitle.trim()}
-                      </Text>
-                      <View style={styles.createdTicketPerforation} />
-                    </View>
+                    <JointTicketPreview date={jointDate} large />
                     <Text style={styles.createdCaption}>
                       {selectedGroup.name}의 공동 티켓을 만들었어요!
                     </Text>
@@ -2669,23 +2709,7 @@ export default function GroupScreen({
                   )}
                   {page === "newJoint" && (
                     <View style={styles.jointCreateContent}>
-                      <View style={styles.jointTicketStub}>
-                        <Text style={styles.jointTicketStubDate}>
-                          {fmtDate(validDate(jointDate) || dateToday()).slice(
-                            5,
-                            7,
-                          )}
-                        </Text>
-                        <Text style={styles.jointTicketStubDate}>
-                          {fmtDate(validDate(jointDate) || dateToday()).slice(
-                            8,
-                            10,
-                          )}
-                        </Text>
-                        <Text style={styles.jointTicketStubCaption}>
-                          MEMO:RE
-                        </Text>
-                      </View>
+                      <JointTicketPreview date={jointDate} />
 
                       <View style={styles.jointCreateField}>
                         <Text style={styles.jointCreateLabel}>날짜</Text>
@@ -3133,10 +3157,12 @@ export default function GroupScreen({
               accessibilityLabel="멤버 삭제 확인 닫기"
             />
             <View style={styles.leaveDialog}>
-              <Text style={styles.leaveDialogHeading}>
+              <Text style={[styles.leaveDialogHeading, styles.kickConfirmText]}>
                 그룹에서 멤버를 삭제할까요?
               </Text>
-              <Text style={styles.leaveDialogDescription}>
+              <Text
+                style={[styles.leaveDialogDescription, styles.kickConfirmText]}
+              >
                 멤버 {selectedKickMember} 님을 그룹에서 삭제합니다.
               </Text>
               <View style={styles.decisionOptions}>
@@ -3150,15 +3176,25 @@ export default function GroupScreen({
                       onPress={() => setKickRecordChoice(choice)}
                       style={[
                         styles.decisionOption,
-                        selected && styles.decisionOptionSelected,
+                        selected && styles.kickConfirmOptionSelected,
                       ]}
                     >
-                      <Text style={styles.decisionOptionTitle}>
+                      <Text
+                        style={[
+                          styles.decisionOptionTitle,
+                          styles.kickConfirmText,
+                        ]}
+                      >
                         {choice === "keep"
                           ? "그룹 기록에 남기기"
                           : "그룹 기록에서 제거"}
                       </Text>
-                      <Text style={styles.decisionOptionSubtitle}>
+                      <Text
+                        style={[
+                          styles.decisionOptionSubtitle,
+                          styles.kickConfirmText,
+                        ]}
+                      >
                         {choice === "keep"
                           ? "멤버의 개인 티켓을 그룹에 유지"
                           : "그룹에서 멤버의 티켓 연결 제거"}
@@ -3172,114 +3208,14 @@ export default function GroupScreen({
                 onPress={() => setPopup("none")}
                 style={styles.closeDialog}
               >
-                <Text style={styles.closeDialogText}>취소</Text>
+                <Text style={[styles.closeDialogText, styles.kickConfirmText]}>
+                  취소
+                </Text>
               </Pressable>
             </View>
           </View>
         )}
       </KeyboardAvoidingView>
-      <Modal
-        visible={monthPickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMonthPickerVisible(false)}
-      >
-        <View style={styles.monthSelectBackdrop}>
-          <Pressable
-            accessibilityLabel="월별 보기 닫기"
-            onPress={() => setMonthPickerVisible(false)}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.monthSelectDialog}>
-            <View style={styles.monthSelectHeader}>
-              <Text style={styles.monthSelectTitle}>월별 보기</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="닫기"
-                onPress={() => setMonthPickerVisible(false)}
-                style={styles.monthSelectClose}
-              >
-                <Text style={styles.monthSelectCloseText}>×</Text>
-              </Pressable>
-            </View>
-            <View style={styles.monthSelectYearRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="이전 연도"
-                onPress={() => setMonthPickerYear((year) => year - 1)}
-                style={styles.monthSelectYearArrow}
-              >
-                <Text style={styles.monthSelectYearArrowText}>‹</Text>
-              </Pressable>
-              <Text style={styles.monthSelectYear}>{monthPickerYear}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="다음 연도"
-                onPress={() => setMonthPickerYear((year) => year + 1)}
-                style={styles.monthSelectYearArrow}
-              >
-                <Text style={styles.monthSelectYearArrowText}>›</Text>
-              </Pressable>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: pendingMonthFilter === null }}
-              onPress={() => setPendingMonthFilter(null)}
-              style={[
-                styles.monthSelectAllButton,
-                pendingMonthFilter === null &&
-                  styles.monthSelectAllButtonActive,
-              ]}
-            >
-              <Text style={styles.monthSelectAllText}>전체 기간</Text>
-            </Pressable>
-            <Text style={styles.monthSelectCurrentPeriod}>
-              {pendingMonthFilter
-                ? `${pendingMonthFilter.slice(0, 4)}년 ${Number(pendingMonthFilter.slice(5, 7))}월`
-                : "전체 기간"}
-            </Text>
-            <View style={styles.monthSelectGrid}>
-              {Array.from({ length: 12 }, (_, index) => index + 1).map(
-                (month) => {
-                  const monthKey = `${monthPickerYear}-${String(month).padStart(2, "0")}`;
-                  const selected = pendingMonthFilter === monthKey;
-                  return (
-                    <Pressable
-                      key={monthKey}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => setPendingMonthFilter(monthKey)}
-                      style={[
-                        styles.monthSelectMonthButton,
-                        selected && styles.monthSelectMonthButtonActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.monthSelectMonthText,
-                          selected && styles.monthSelectMonthTextActive,
-                        ]}
-                      >
-                        {month}월
-                      </Text>
-                    </Pressable>
-                  );
-                },
-              )}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMonthFilter(pendingMonthFilter);
-                setMonthPickerVisible(false);
-              }}
-              style={styles.monthSelectApplyButton}
-            >
-              <Text style={styles.monthSelectApplyText}>적용</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
       <Modal
         visible={datePickerTarget !== null}
         transparent
@@ -3410,12 +3346,15 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: "500",
   },
+  jointTicketStubLarge: { width: 116, height: 228, borderRadius: 16 },
+  jointTicketStubDateLarge: { fontSize: 30, lineHeight: 44 },
   jointTicketStubCaption: {
     marginTop: 10,
     color: "#252B45",
     fontSize: 9,
     lineHeight: 13,
   },
+  jointTicketStubCaptionLarge: { marginTop: 20, fontSize: 15, lineHeight: 21 },
   jointCreateField: { width: "100%", gap: 5 },
   jointCreateLabel: {
     color: "#252B45",
@@ -3489,105 +3428,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: "600",
   },
-  monthSelectBackdrop: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    backgroundColor: "rgba(22,25,33,0.30)",
-  },
-  monthSelectDialog: {
-    width: "100%",
-    maxWidth: 350,
-    borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 16,
-    elevation: 12,
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-  },
-  monthSelectHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  monthSelectTitle: { color: "#282B33", fontSize: 14, fontWeight: "700" },
-  monthSelectClose: {
-    width: 28,
-    height: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthSelectCloseText: { color: "#7C8292", fontSize: 22, lineHeight: 24 },
-  monthSelectYearRow: {
-    height: 38,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  monthSelectYearArrow: {
-    width: 30,
-    height: 34,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthSelectYearArrowText: { color: "#252B45", fontSize: 24, lineHeight: 28 },
-  monthSelectYear: { color: "#252B45", fontSize: 15, fontWeight: "600" },
-  monthSelectAllButton: {
-    height: 36,
-    width: 122,
-    borderWidth: 1,
-    borderColor: "#D6DFFF",
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
-  monthSelectAllButtonActive: {
-    backgroundColor: "#F2F3F6",
-    borderColor: "#D6DFFF",
-  },
-  monthSelectAllText: { color: "#4055EE", fontSize: 10, fontWeight: "600" },
-  monthSelectCurrentPeriod: {
-    color: "#4055EE",
-    fontSize: 9,
-    lineHeight: 14,
-    marginBottom: 6,
-  },
-  monthSelectGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 8,
-    marginBottom: 10,
-  },
-  monthSelectMonthButton: {
-    width: "31.5%",
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "#F2F3F6",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthSelectMonthButtonActive: { backgroundColor: "#4055EE" },
-  monthSelectMonthText: { color: "#282B33", fontSize: 10, fontWeight: "500" },
-  monthSelectMonthTextActive: { color: "#FFFFFF", fontWeight: "600" },
-  monthSelectApplyButton: {
-    width: 98,
-    height: 38,
-    borderRadius: 21,
-    backgroundColor: "#4055EE",
-    alignSelf: "flex-end",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  monthSelectApplyText: { color: "#FFFFFF", fontSize: 11, fontWeight: "600" },
   handoffDescription: {
     color: C.text,
     fontSize: 12,
@@ -3786,37 +3626,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: "100%",
   },
-  createdPreview: {
-    alignSelf: "center",
-    width: 164,
-    height: 270,
-    marginTop: 0,
-    marginBottom: 0,
-    padding: 20,
-    justifyContent: "flex-start",
-    gap: 34,
-    backgroundColor: "#F1E5E0",
-    borderRadius: 11,
-    overflow: "hidden",
-  },
-  createdTicketBrand: { fontSize: 10, lineHeight: 14, letterSpacing: 0.8 },
-  createdTicketDate: {
-    marginTop: 16,
-    color: C.text,
-    fontSize: 31,
-    lineHeight: 40,
-  },
   jointDoneGroupName: { color: C.text },
-  createdTicketTitle: { color: C.detailMuted, fontSize: 16, lineHeight: 22 },
-  createdTicketPerforation: {
-    position: "absolute",
-    right: 6,
-    top: 0,
-    bottom: 0,
-    borderRightWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#CBA9A0",
-  },
   createdCaption: {
     textAlign: "center",
     color: C.detailMuted,
@@ -3853,54 +3663,74 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.4 },
   homeTop: {
-    height: 59,
+    height: 64,
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingTop: 9,
+    alignItems: "center",
+    paddingTop: 0,
   },
   notificationButton: {
     width: 32,
-    height: 32,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
+  bellIcon: {
+    width: 20,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellHandle: {
+    position: "absolute",
+    top: 1,
+    width: 4,
+    height: 3,
+    borderTopWidth: 1.6,
+    borderLeftWidth: 1.6,
+    borderRightWidth: 1.6,
+    borderColor: "#282B33",
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+  },
   bellBody: {
+    position: "absolute",
+    top: 4,
     width: 14,
-    height: 15,
-    borderWidth: 1.8,
-    borderColor: "#252B45",
+    height: 13,
+    borderWidth: 1.6,
+    borderBottomWidth: 0,
+    borderColor: "#282B33",
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
   },
   bellBase: {
     position: "absolute",
-    bottom: 8,
+    bottom: 3,
     width: 18,
-    height: 2,
+    height: 1.6,
     borderRadius: 1,
-    backgroundColor: "#252B45",
+    backgroundColor: "#282B33",
   },
   bellClapper: {
     position: "absolute",
-    bottom: 5,
-    width: 4,
-    height: 3,
+    bottom: 0,
+    width: 3,
+    height: 2,
     borderRadius: 2,
-    backgroundColor: "#252B45",
+    backgroundColor: "#282B33",
   },
-  logo: { width: 132, height: 46 },
+  logo: { width: 132, height: 46, transform: [{ translateY: 6 }] },
   homeContent: {
     flexGrow: 1,
-    paddingHorizontal: 16,
-    paddingTop: 4,
+    paddingHorizontal: 24,
+    paddingTop: 0,
     paddingBottom: 26,
     backgroundColor: "#FFFFFF",
   },
   groupPageTitle: {
-    marginTop: 10,
+    marginLeft: 6,
+    marginTop: 16,
     marginBottom: 14,
     color: "#252B45",
     fontSize: 23,
@@ -4214,23 +4044,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   newTicketButtonText: { color: C.surface, fontSize: 12, fontWeight: "600" },
-  filterRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  filterButton: {
-    height: 34,
-    minWidth: 84,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 14,
-    backgroundColor: C.surface,
-  },
-  filterActive: { backgroundColor: "#F4E5DF", borderColor: "#F4E5DF" },
-  monthButton: { minWidth: 100 },
-  filterText: { color: C.text, fontSize: 12, fontWeight: "600" },
-  ticketListHeading: { marginTop: -2 },
-  ticketPeriodLabel: { color: C.detailMuted, fontSize: 11, lineHeight: 16 },
   ticketGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -4290,7 +4103,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   memberTicketRow: { width: "100%", alignItems: "center" },
-  memberTicketPreviewButton: { width: "100%", alignItems: "center" },
+  memberTicketPreview: { width: "100%", alignItems: "center" },
   emptyMemberTicketSlot: {
     borderRadius: 12,
     borderWidth: 1,
@@ -4694,7 +4507,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.button,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 1,
+    marginTop: "auto",
   },
   invitePrimaryLabel: {
     color: "#FFFFFF",
@@ -4789,6 +4602,11 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   decisionOptionSelected: { backgroundColor: "#F9E9E2", borderColor: C.button },
+  kickConfirmOptionSelected: {
+    backgroundColor: "#F5F5F6",
+    borderColor: C.button,
+  },
+  kickConfirmText: { color: "#000000" },
   decisionOptionTitle: {
     color: C.primary,
     fontSize: 14,

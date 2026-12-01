@@ -3,9 +3,13 @@ import {
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,12 +17,13 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import { getGroupSharedTickets, getSharedTicketDetail } from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
 import TicketFlipPreview, { PersonalPhotoTicket } from "./TicketFlipPreview";
 
-import logo from "../../assets/memo-re-wordmark.png";
+import logo from "../../assets/memo-re-wordmark-transparent.png";
 
 const colors = {
   canvas: "#FFFFFF",
@@ -33,6 +38,9 @@ const colors = {
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const homeTicketSlotWidth = 68;
+const ticketDetailHeaderHeight = 54;
+const ticketDetailMetaHeight = 36;
+const ticketDetailInset = 18;
 
 type BottomTab = "home" | "group" | "store" | "my";
 function BottomNavigation({
@@ -124,14 +132,19 @@ function BottomNavIcon({ tab }: { tab: BottomTab }) {
   );
 }
 const bottomNavStyles = StyleSheet.create({
-  outer: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 4 },
+  outer: {
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 4,
+    backgroundColor: "#FFFFFF",
+  },
   bar: {
     height: 68,
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 18,
     backgroundColor: "#FFFFFF",
-    shadowColor: "#303CB5",
+    shadowColor: "#282B33",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 6,
@@ -146,15 +159,15 @@ const bottomNavStyles = StyleSheet.create({
     borderRadius: 18,
   },
   pressed: { opacity: 0.65 },
-  label: { color: "#7C8292", fontSize: 11, lineHeight: 14, fontWeight: "500" },
-  activeLabel: { color: "#303CB5", fontWeight: "700" },
+  label: { color: "#767A85", fontSize: 11, lineHeight: 14, fontWeight: "500" },
+  activeLabel: { color: "#0750ED", fontWeight: "700" },
   activeIndicator: {
     position: "absolute",
     bottom: 4,
     width: 18,
     height: 2,
     borderRadius: 2,
-    backgroundColor: "#EC806F",
+    backgroundColor: "#FF7868",
   },
   indicatorHidden: { opacity: 0 },
   icon: {
@@ -170,7 +183,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderTopWidth: 1.8,
     borderLeftWidth: 1.8,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     transform: [{ rotate: "45deg" }],
   },
   homeBody: {
@@ -180,7 +193,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderWidth: 1.8,
     borderTopWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderBottomLeftRadius: 2,
     borderBottomRightRadius: 2,
     alignItems: "center",
@@ -191,13 +204,13 @@ const bottomNavStyles = StyleSheet.create({
     height: 6,
     borderWidth: 1.3,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   ticketIcon: {
     width: 28,
     height: 18,
     borderWidth: 2,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderRadius: 2,
     alignItems: "center",
     justifyContent: "center",
@@ -207,7 +220,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 11,
     borderLeftWidth: 1.4,
     borderStyle: "dashed",
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   ticketHoleLeft: {
     position: "absolute",
@@ -233,13 +246,13 @@ const bottomNavStyles = StyleSheet.create({
     width: 17,
     height: 6,
     borderWidth: 1.7,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderTopLeftRadius: 3,
     borderTopRightRadius: 3,
     flexDirection: "row",
     justifyContent: "space-evenly",
   },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#29211E" },
+  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
   storeBody: {
     position: "absolute",
     bottom: 3,
@@ -247,7 +260,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 10,
     borderWidth: 1.7,
     borderTopWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     alignItems: "center",
     justifyContent: "flex-end",
   },
@@ -256,7 +269,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 6,
     borderWidth: 1.3,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
   },
   personHead: {
     position: "absolute",
@@ -264,7 +277,7 @@ const bottomNavStyles = StyleSheet.create({
     width: 7,
     height: 7,
     borderWidth: 1.7,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderRadius: 4,
   },
   personBody: {
@@ -274,7 +287,7 @@ const bottomNavStyles = StyleSheet.create({
     height: 9,
     borderWidth: 1.7,
     borderBottomWidth: 0,
-    borderColor: "#29211E",
+    borderColor: "#767A85",
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
   },
@@ -367,7 +380,9 @@ export default function HomeScreen({
     Record<string, SharedTicketSummary[]>
   >({});
   const [sharedTicketsFailed, setSharedTicketsFailed] = useState(false);
-  const [sharedTicketsLoading, setSharedTicketsLoading] = useState(false);
+  const [sharedTicketsLoading, setSharedTicketsLoading] = useState(
+    groups.length > 0,
+  );
   const [sharedTicketsRetry, setSharedTicketsRetry] = useState(0);
   const selectedMonth = selectedDate.slice(0, 7);
   const orderedGroups = useMemo(
@@ -473,6 +488,24 @@ export default function HomeScreen({
     reload,
   } = useMyTickets();
   const groupTicketPage = previewTicket?.ticket;
+  const [ticketActionPending, setTicketActionPending] = useState(false);
+  const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!ticketMenuOpen) return;
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        setTicketMenuOpen(false);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [ticketMenuOpen]);
+  const ticketSnapshot = useRef<(() => Promise<Uint8Array | null>) | null>(
+    null,
+  );
+  const ticketCaptureView = useRef<View>(null);
+  const ticketPhotosLoaded = useRef(false);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const previewWidth = Math.min(screenWidth - 48, 390);
   const year = monthDate.getFullYear();
@@ -515,8 +548,70 @@ export default function HomeScreen({
     );
   }
 
+  async function saveTicketImage(ticket: MyTicket) {
+    if (Platform.OS !== "android" && Platform.OS !== "ios") {
+      Alert.alert("모바일 앱에서 티켓 이미지를 저장할 수 있어요.");
+      return;
+    }
+    setTicketActionPending(true);
+    let cleanup: (() => void) | undefined;
+    try {
+      const { requestPermissionsAsync, saveToLibraryAsync } =
+        await import("expo-media-library/legacy");
+      // Android 11부터 앱이 만든 이미지를 갤러리에 추가할 때 읽기 권한이 필요 없다.
+      if (Platform.OS === "ios" || Number(Platform.Version) < 30) {
+        const { granted } = await requestPermissionsAsync(true, ["photo"]);
+        if (!granted) {
+          Alert.alert("사진 저장 권한을 허용해 주세요.");
+          return;
+        }
+      }
+      let imageUri: string;
+      if (ticketSnapshot.current) {
+        const bytes = await ticketSnapshot.current();
+        if (!bytes) {
+          Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
+          return;
+        }
+        const { File, Paths } = await import("expo-file-system");
+        const file = new File(
+          Paths.cache,
+          `memore-ticket-${ticket.ticketId}-${Date.now()}.png`,
+        );
+        cleanup = () => {
+          if (file.exists) file.delete();
+        };
+        file.create();
+        file.write(bytes);
+        imageUri = file.uri;
+      } else {
+        if (
+          !ticketCaptureView.current ||
+          (!showingBack &&
+            ticket.photos.length > 0 &&
+            !ticketPhotosLoaded.current)
+        ) {
+          Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
+          return;
+        }
+        const { captureRef, releaseCapture } =
+          await import("react-native-view-shot");
+        const uri = await captureRef(ticketCaptureView, { format: "png" });
+        cleanup = () => releaseCapture(uri);
+        imageUri = uri;
+      }
+      await saveToLibraryAsync(imageUri);
+      Alert.alert("티켓 이미지를 갤러리에 저장했어요.");
+    } catch {
+      Alert.alert("티켓 이미지를 저장하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      setTicketActionPending(false);
+      cleanup?.();
+    }
+  }
+
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.page}>
         {groupTicketPage && previewTicket ? (
           <View style={styles.groupTicketPage}>
@@ -524,6 +619,7 @@ export default function HomeScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="전체 보기로 돌아가기"
+                disabled={ticketActionPending}
                 onPress={() => setPreviewTicket(null)}
                 style={styles.groupTicketBackButton}
               >
@@ -536,7 +632,17 @@ export default function HomeScreen({
               <Text style={styles.groupTicketDate}>
                 {formattedDate(groupTicketPage.visitDate)}
               </Text>
-              <Text style={styles.groupTicketMenu}>•••</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="내 티켓 메뉴"
+                accessibilityState={{ expanded: ticketMenuOpen }}
+                disabled={ticketActionPending}
+                hitSlop={4}
+                onPress={() => setTicketMenuOpen(true)}
+                style={styles.ticketMenuTrigger}
+              >
+                <Text style={styles.groupTicketMenu}>•••</Text>
+              </Pressable>
             </View>
             <View style={styles.groupTicketPreviewArea}>
               <TicketFlipPreview
@@ -544,9 +650,45 @@ export default function HomeScreen({
                 values={previewTicket.values}
                 width={previewWidth}
                 showingBack={showingBack}
-                onFlip={() => setShowingBack((current) => !current)}
+                onFlip={() => {
+                  if (!ticketActionPending)
+                    setShowingBack((current) => !current);
+                }}
+                snapshotRef={ticketSnapshot}
+                captureViewRef={ticketCaptureView}
+                onCaptureReady={(ready) => {
+                  ticketPhotosLoaded.current = ready;
+                }}
               />
             </View>
+            {ticketMenuOpen && (
+              <View
+                accessibilityViewIsModal
+                style={[StyleSheet.absoluteFill, styles.ticketMenuLayer]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="내 티켓 메뉴 닫기"
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setTicketMenuOpen(false)}
+                />
+                <View style={styles.ticketActionMenu}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setTicketMenuOpen(false);
+                      void saveTicketImage(groupTicketPage);
+                    }}
+                    style={({ pressed }) => [
+                      styles.ticketActionRow,
+                      pressed && styles.ticketActionPressed,
+                    ]}
+                  >
+                    <Text style={styles.ticketActionLabel}>이미지 저장</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
           </View>
         ) : showAllTickets ? (
           <View style={styles.fullListPage}>
@@ -587,6 +729,7 @@ export default function HomeScreen({
                         accessibilityLabel={`${group.name} 내 티켓 보기`}
                         onPress={() => {
                           setShowingBack(false);
+                          ticketPhotosLoaded.current = false;
                           setPreviewTicket(ownTicket);
                         }}
                       >
@@ -599,6 +742,7 @@ export default function HomeScreen({
                             values={ownTicket.values}
                             width={width}
                             lieDown
+                            showPhotoLoading
                           />
                         ) : (
                           <PersonalPhotoTicket
@@ -607,12 +751,16 @@ export default function HomeScreen({
                           />
                         )}
                       </Pressable>
+                    ) : (!entries || waitingForDetail) &&
+                      (sharedTicketsLoading ||
+                        (waitingForDetail && !detailFailed)) ? (
+                      <ActivityIndicator
+                        accessibilityLabel="티켓을 불러오는 중이에요."
+                        color={colors.primary}
+                      />
                     ) : !entries || waitingForDetail ? (
                       <Text style={styles.emptyTickets}>
-                        {sharedTicketsLoading ||
-                        (waitingForDetail && !detailFailed)
-                          ? "티켓을 불러오는 중이에요."
-                          : "티켓을 불러오지 못했어요."}
+                        티켓을 불러오지 못했어요.
                       </Text>
                     ) : (
                       <View style={styles.batchEmptyTicket}>
@@ -771,108 +919,99 @@ export default function HomeScreen({
                     <Text style={styles.fullViewText}>전체 보기</Text>
                   </Pressable>
                 </View>
-                {listLoading ? (
-                  <Text style={styles.emptyTickets}>
-                    티켓을 불러오는 중이에요.
-                  </Text>
-                ) : (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.ticketSlots}
-                  >
-                    {orderedGroups.map((group) => {
-                      const label = group.name;
-                      const groupTickets = sharedTicketsByGroup[group.id];
-                      const ticket = groupTickets?.find(
-                        (entry) => entry.ticketDate === selectedDate,
-                      );
-                      const ownTicket = ownGroupTickets[group.id];
-                      const design =
-                        ticket?.myStatus === SLOT_STATUS_COMPLETED &&
-                        ownTicket?.values.date === selectedDate
-                          ? ownTicket.ticket.design
-                          : null;
-                      return (
-                        <Pressable
-                          key={group.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            ticket
-                              ? `${label} ${ticket.title ?? "공동 티켓"} 보기`
-                              : `${label} 공동 티켓 만들기`
-                          }
-                          disabled={!groupTickets}
-                          onPress={() =>
-                            onOpenGroupSlot(
-                              group.id,
-                              selectedDate,
-                              ticket?.sharedTicketId ?? null,
-                            )
-                          }
-                          style={({ pressed }) => [
-                            styles.ticketSlot,
-                            styles.groupSlot,
-                            group.isDefault && styles.personalGroupSlot,
-                            ticket && styles.filledGroupSlot,
-                            design && styles.designedGroupSlot,
-                            pressed && styles.slotPressed,
-                          ]}
-                        >
-                          {design && ownTicket ? (
-                            <TicketRenderer
-                              designId={design.designId}
-                              photoUris={ownTicket.ticket.photos.map(
-                                (photo) => photo.url,
-                              )}
-                              values={ownTicket.values}
-                              width={homeTicketSlotWidth}
-                              part="stub"
-                              lieDown
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.ticketSlots}
+                >
+                  {orderedGroups.map((group) => {
+                    const label = group.name;
+                    const groupTickets = sharedTicketsByGroup[group.id];
+                    const ticket = groupTickets?.find(
+                      (entry) => entry.ticketDate === selectedDate,
+                    );
+                    const ownTicket = ownGroupTickets[group.id];
+                    const design =
+                      ticket?.myStatus === SLOT_STATUS_COMPLETED &&
+                      ownTicket?.values.date === selectedDate
+                        ? ownTicket.ticket.design
+                        : null;
+                    return (
+                      <Pressable
+                        key={group.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          ticket
+                            ? `${label} ${ticket.title ?? "공동 티켓"} 보기`
+                            : `${label} 공동 티켓 만들기`
+                        }
+                        disabled={!groupTickets}
+                        onPress={() =>
+                          onOpenGroupSlot(
+                            group.id,
+                            selectedDate,
+                            ticket?.sharedTicketId ?? null,
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.ticketSlot,
+                          styles.groupSlot,
+                          group.isDefault && styles.personalGroupSlot,
+                          ticket && styles.filledGroupSlot,
+                          design && styles.designedGroupSlot,
+                          pressed && styles.slotPressed,
+                        ]}
+                      >
+                        {design && ownTicket ? (
+                          <TicketRenderer
+                            designId={design.designId}
+                            photoUris={ownTicket.ticket.photos.map(
+                              (photo) => photo.url,
+                            )}
+                            values={ownTicket.values}
+                            width={homeTicketSlotWidth}
+                            part="stub"
+                            lieDown
+                          />
+                        ) : ticket ? (
+                          <>
+                            <Text style={styles.slotDay}>
+                              {selectedDate.slice(5, 7)}
+                              {"\n"}
+                              {selectedDate.slice(8)}
+                            </Text>
+                            <Text numberOfLines={2} style={styles.slotLabel}>
+                              {ticket.title || label}
+                            </Text>
+                          </>
+                        ) : (
+                          <>
+                            <Text style={styles.emptySlotPlus}>
+                              {groupTickets
+                                ? "+"
+                                : sharedTicketsLoading
+                                  ? "…"
+                                  : "–"}
+                            </Text>
+                            <Text numberOfLines={1} style={styles.slotLabel}>
+                              {label}
+                            </Text>
+                          </>
+                        )}
+                        {!design && (
+                          <>
+                            <View
+                              style={[styles.slotNotch, styles.slotNotchTop]}
                             />
-                          ) : ticket ? (
-                            <>
-                              <Text style={styles.slotDay}>
-                                {selectedDate.slice(5, 7)}
-                                {"\n"}
-                                {selectedDate.slice(8)}
-                              </Text>
-                              <Text numberOfLines={2} style={styles.slotLabel}>
-                                {ticket.title || label}
-                              </Text>
-                            </>
-                          ) : (
-                            <>
-                              <Text style={styles.emptySlotPlus}>
-                                {groupTickets
-                                  ? "+"
-                                  : sharedTicketsLoading
-                                    ? "…"
-                                    : "–"}
-                              </Text>
-                              <Text numberOfLines={1} style={styles.slotLabel}>
-                                {label}
-                              </Text>
-                            </>
-                          )}
-                          {!design && (
-                            <>
-                              <View
-                                style={[styles.slotNotch, styles.slotNotchTop]}
-                              />
-                              <View
-                                style={[
-                                  styles.slotNotch,
-                                  styles.slotNotchBottom,
-                                ]}
-                              />
-                            </>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                )}
+                            <View
+                              style={[styles.slotNotch, styles.slotNotchBottom]}
+                            />
+                          </>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
                 {sharedTicketsFailed && (
                   <Pressable
                     accessibilityRole="button"
@@ -897,20 +1036,23 @@ export default function HomeScreen({
           </>
         )}
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, alignItems: "center", backgroundColor: colors.canvas },
   page: { flex: 1, width: "100%", maxWidth: 420 },
-  content: { flexGrow: 1, paddingBottom: 40 },
+  content: {
+    flexGrow: 1,
+    paddingBottom: 40,
+  },
   header: {
-    height: 78,
-    paddingTop: 18,
-    paddingBottom: 12,
+    height: 64,
+    paddingHorizontal: 24,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
   },
   menuButton: {
     position: "absolute",
@@ -922,12 +1064,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   menuText: { fontSize: 25, color: colors.primary },
-  logo: { width: 132, height: 46, alignSelf: "flex-start", marginLeft: 18 },
+  logo: {
+    width: 132,
+    height: 46,
+    transform: [{ translateY: 6 }],
+  },
   recordsHeading: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 24,
+    paddingHorizontal: 30,
     marginTop: 6,
     marginBottom: 12,
   },
@@ -1130,7 +1276,7 @@ const styles = StyleSheet.create({
 
   groupTicketPage: { flex: 1, backgroundColor: "#FFFFFF" },
   groupTicketHeader: {
-    height: 54,
+    height: ticketDetailHeaderHeight,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
@@ -1150,14 +1296,48 @@ const styles = StyleSheet.create({
   },
   groupTicketHeaderSpacer: { width: 38 },
   groupTicketMeta: {
-    height: 36,
+    height: ticketDetailMetaHeight,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 18,
+    paddingHorizontal: ticketDetailInset,
   },
   groupTicketDate: { color: colors.secondary, fontSize: 10 },
   groupTicketMenu: { color: colors.primary, fontSize: 16, letterSpacing: 2 },
+  ticketMenuTrigger: {
+    width: 38,
+    height: ticketDetailMetaHeight,
+    borderRadius: 12,
+    backgroundColor: "#F2F4FC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ticketMenuLayer: { zIndex: 1 },
+  ticketActionMenu: {
+    position: "absolute",
+    top: ticketDetailHeaderHeight + ticketDetailMetaHeight + 8,
+    right: ticketDetailInset,
+    minWidth: 156,
+    padding: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E6EAF4",
+    backgroundColor: colors.surface,
+    shadowColor: "#252B45",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  ticketActionRow: {
+    minHeight: 46,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  ticketActionPressed: { backgroundColor: "#F2F4FC" },
+  ticketActionLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
   groupTicketPreviewArea: {
     flex: 1,
     alignItems: "center",

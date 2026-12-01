@@ -1,0 +1,210 @@
+{
+  "id": "polaroid_christmas_1",
+  "name": "polaroid_christmas_1",
+  "category": "polaroid",
+  "orientation": "vertical",
+  "tags": ["활기참", "데이트", "설렘", "축하", "감성"],
+  "mainColor": "#001F04",
+  "shape": {
+    "cornerRadius": 24,
+    "notchRadius": 28
+  },
+  "stub": {
+    "image": "stub.webp",
+    "texts": [
+      {
+        "bind": "static",
+        "value": "memo:re",
+        "x": 440,
+        "y": 334,
+        "w": 320,
+        "h": 40,
+        "font": "sans",
+        "size": 28,
+        "weight": "bold",
+        "color": "#FFFFFF",
+        "align": "right",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "title",
+        "fallback": "우리의 하루",
+        "x": 14,
+        "y": 105,
+        "w": 732,
+        "h": 130,
+        "font": "sans",
+        "size": 48,
+        "weight": "bold",
+        "color": "#F5F5F5",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 2,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "participants",
+        "x": 14,
+        "y": 273,
+        "w": 720,
+        "h": 40,
+        "font": "sans",
+        "size": 22,
+        "weight": "regular",
+        "color": "#FFFFFF",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "groupName",
+        "x": 14,
+        "y": 235,
+        "w": 340,
+        "h": 50,
+        "font": "sans",
+        "size": 28,
+        "weight": "bold",
+        "color": "#FFFFFF",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "date",
+        "x": 20,
+        "y": 55,
+        "w": 320,
+        "h": 50,
+        "font": "sans",
+        "size": 30,
+        "weight": "regular",
+        "color": "#FFFFFF",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      }
+    ]
+  },
+  "body": {
+    "1": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 60,
+          "y": 210,
+          "w": 680,
+          "h": 1180,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "2": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 60,
+          "y": 210,
+          "w": 680,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 60,
+          "y": 814,
+          "w": 680,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "3": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 60,
+          "y": 210,
+          "w": 680,
+          "h": 700,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 60,
+          "y": 934,
+          "w": 330,
+          "h": 460,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 410,
+          "y": 1057,
+          "w": 330,
+          "h": 460,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "4": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 60,
+          "y": 210,
+          "w": 330,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 410,
+          "y": 210,
+          "w": 330,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 60,
+          "y": 806,
+          "w": 330,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        },
+        {
+          "x": 410,
+          "y": 806,
+          "w": 330,
+          "h": 580,
+          "shape": "rect",
+          "radius": 0,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    }
+  }
+}
