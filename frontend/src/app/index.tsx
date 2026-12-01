@@ -11,6 +11,7 @@ import GroupScreen, {
   type DemoGroup,
 } from "../components/GroupScreen";
 import { ApiError, getMyGroups, logout } from "../lib/api";
+import { clearDisplayPhotoCache } from "../lib/display-photos";
 
 type RootScreen = "home" | "group" | "my" | "store";
 export default function App() {
@@ -150,6 +151,7 @@ function AppContent() {
       onOpenGroup={openGroups}
       onLogout={() => {
         void logout().catch(() => {});
+        clearDisplayPhotoCache();
         setScreen("home");
         setGroups([]);
         setUser(null);
