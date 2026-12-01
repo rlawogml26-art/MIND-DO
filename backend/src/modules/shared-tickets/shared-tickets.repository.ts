@@ -147,11 +147,11 @@ type FindSharedTicketDetailInput = {
 };
 
 // 요청자가 그 그룹의 현재 멤버일 때만 찾는다. 초대자가 아니어도 볼 수 있다.
-export const findSharedTicketDetail = async ({
-  sharedTicketId,
-  userId,
-}: FindSharedTicketDetailInput) => {
-  const sharedTicket = await getPrismaClient().sharedTicket.findFirst({
+export const findSharedTicketDetail = async (
+  { sharedTicketId, userId }: FindSharedTicketDetailInput,
+  client: Prisma.TransactionClient = getPrismaClient(),
+) => {
+  const sharedTicket = await client.sharedTicket.findFirst({
     where: {
       id: sharedTicketId,
       group: {
@@ -353,6 +353,84 @@ type RemoveInviteeInput = {
   inviteeUserId: number;
 };
 
+const unlinkInvitees = async (
+  transaction: Prisma.TransactionClient,
+  sharedTicketId: number,
+  userIds: number[],
+) => {
+  const where = { sharedTicketId, userId: { in: userIds } };
+  // 소프트 삭제된 행도 연결을 끊어 재초대 후 발권할 때 고유 키 충돌을 피한다.
+  await transaction.ticket.updateMany({
+    where,
+    data: { sharedTicketId: null },
+  });
+  await transaction.sharedTicketInvitee.deleteMany({ where });
+};
+
+export const replaceInvitees = async (
+  { sharedTicketId, userId }: FindSharedTicketDetailInput,
+  inviteeIds: number[],
+  validate: (state: {
+    creatorId: number;
+    leaderId: number;
+    currentMemberIds: ReadonlySet<number>;
+  }) => void,
+) => {
+  const prisma = getPrismaClient();
+  const ticket = await prisma.sharedTicket.findUnique({
+    where: { id: sharedTicketId },
+    select: { groupId: true, creatorId: true },
+  });
+  if (!ticket) return null;
+
+  return prisma.$transaction(
+    async (transaction) => {
+      // 그룹 탈퇴·가입과 같은 그룹 행을 먼저 잠그고, 발권·제외와는 슬롯 행에서 순서를 맞춘다.
+      const [group] = await transaction.$queryRaw<Array<{ leaderId: number }>>`
+      SELECT leader_id AS leaderId FROM \`groups\`
+      WHERE id = ${ticket.groupId} AND deleted_at IS NULL
+      FOR UPDATE
+    `;
+      if (!group) return null;
+      const members = await transaction.groupMember.findMany({
+        where: { groupId: ticket.groupId, leftAt: null },
+        select: { userId: true, user: { select: { nickname: true } } },
+      });
+      const nicknames = new Map(
+        members.map(({ userId, user }) => [userId, user.nickname]),
+      );
+      validate({
+        creatorId: ticket.creatorId,
+        leaderId: Number(group.leaderId),
+        currentMemberIds: new Set(nicknames.keys()),
+      });
+
+      const slots = await transaction.$queryRaw<Array<{ userId: number }>>`
+      SELECT user_id AS userId FROM shared_ticket_invitees
+      WHERE shared_ticket_id = ${sharedTicketId}
+      FOR UPDATE
+    `;
+      const existing = new Set(slots.map((slot) => Number(slot.userId)));
+      const requested = new Set(inviteeIds);
+      const removed = [...existing].filter((id) => !requested.has(id));
+      if (removed.length)
+        await unlinkInvitees(transaction, sharedTicketId, removed);
+
+      const added = inviteeIds.filter((id) => !existing.has(id));
+      for (const id of added) {
+        const nickname = nicknames.get(id);
+        if (nickname === undefined)
+          throw new Error("초대자의 이름을 찾을 수 없습니다.");
+        await transaction.sharedTicketInvitee.create({
+          data: { sharedTicketId, userId: id, nickname },
+        });
+      }
+      return findSharedTicketDetail({ sharedTicketId, userId }, transaction);
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+  );
+};
+
 // 초대자 제외. 슬롯(초대자 행)은 지우고, 그 사람의 개인 티켓은 공동 티켓 연결만 끊는다.
 // 원본은 지우지 않으므로 본인 보관함에 그대로 남는다. 공동 티켓은 지우지 않는다.
 export const removeInvitee = ({
@@ -368,15 +446,7 @@ export const removeInvitee = ({
     const invitee = invitees[0];
     if (!invitee) return { status: "invitee_not_found" as const };
 
-    // 삭제(소프트)된 티켓도 연결을 끊는다. 남겨 두면 다시 초대받았을 때
-    // (shared_ticket_id, user_id) 고유 키에 걸려 새 개인 티켓을 저장할 수 없다
-    await transaction.ticket.updateMany({
-      where: { sharedTicketId, userId: inviteeUserId },
-      data: { sharedTicketId: null },
-    });
-    await transaction.sharedTicketInvitee.delete({
-      where: { id: Number(invitee.id) },
-    });
+    await unlinkInvitees(transaction, sharedTicketId, [inviteeUserId]);
     return { status: "removed" as const };
   });
 

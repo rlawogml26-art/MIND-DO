@@ -10,6 +10,7 @@ import {
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
   myTicketListResponseSchema,
+  replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
@@ -163,6 +164,10 @@ const options: swaggerJsdoc.Options = {
         ),
         CreateSharedTicketRequest: z.toJSONSchema(
           createSharedTicketRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        ReplaceSharedTicketInviteesRequest: z.toJSONSchema(
+          replaceSharedTicketInviteesRequestSchema,
           { target: "openapi-3.0", io: "input" },
         ),
         SharedTicketListResponse: z.toJSONSchema(
