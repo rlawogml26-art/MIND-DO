@@ -86,6 +86,9 @@ export const groupMemberSchema = z.object({
 export const groupDetailResponseSchema = groupSummarySchema.extend({
   leaderId: positiveIdSchema,
   members: z.array(groupMemberSchema).max(GROUP_MAX_MEMBERS),
+  formerMembers: z
+    .array(groupMemberSchema.pick({ userId: true, name: true }))
+    .default([]),
 });
 
 // 초대 링크 조회 (GET /api/invites/{token}). 가입 전이라 멤버 목록·이메일은 넣지 않는다

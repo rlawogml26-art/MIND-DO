@@ -201,7 +201,7 @@ export const findGroupDetailForMember = async (
   });
   if (!membership) return null;
 
-  return getPrismaClient().group.findUnique({
+  const group = await getPrismaClient().group.findUnique({
     where: { id: groupId },
     select: {
       id: true,
@@ -220,6 +220,20 @@ export const findGroupDetailForMember = async (
       },
     },
   });
+  if (!group) return null;
+  const formerMembers =
+    group.leaderId === userId
+      ? await getPrismaClient().groupMember.findMany({
+          where: {
+            groupId,
+            leftAt: { not: null },
+            group: { leaderId: userId, deletedAt: null },
+          },
+          orderBy: { leftAt: "desc" },
+          select: { userId: true, user: { select: { nickname: true } } },
+        })
+      : [];
+  return { ...group, formerMembers };
 };
 
 // 초대 링크 조회: 만료 전·무효 아님·그룹 삭제 안 됨인 링크만
@@ -461,7 +475,19 @@ export const unlinkFormerMemberTickets = (
       where: { userId: formerUserId, sharedTicket: { groupId } },
     });
     const { count } = await transaction.ticket.updateMany({
-      where: { userId: formerUserId, sharedTicket: { groupId } },
+      where: {
+        userId: formerUserId,
+        deletedAt: null,
+        sharedTicket: { groupId },
+      },
+      data: { sharedTicketId: null },
+    });
+    await transaction.ticket.updateMany({
+      where: {
+        userId: formerUserId,
+        deletedAt: { not: null },
+        sharedTicket: { groupId },
+      },
       data: { sharedTicketId: null },
     });
     return { status: "unlinked" as const, unlinkedCount: count };
