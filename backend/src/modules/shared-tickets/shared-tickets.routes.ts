@@ -4,6 +4,7 @@ import {
   getSharedTicket,
   postIssuedTicket,
   postSharedTicketPhotoUploadUrls,
+  putSharedTicketInvitees,
 } from "./shared-tickets.controller.js";
 
 const router = Router();
@@ -60,7 +61,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       403:
- *         description: 공동 티켓 초대자가 아님 (NOT_INVITED)
+ *         description: 발권 또는 스티커 권한 없음 (NOT_INVITED, FORBIDDEN_VIP_STICKER, FORBIDDEN_STICKER_ACCESS)
  *         content:
  *           application/json:
  *             schema:
@@ -169,7 +170,7 @@ router.get("/:sharedTicketId", getSharedTicket);
  *                 data:
  *                   $ref: '#/components/schemas/IssuedTicketResponse'
  *       400:
- *         description: 입력값 검증 실패 (INVALID_INPUT), 내 슬롯 사진이 아니거나 S3에 없음 (INVALID_PHOTO_KEY), 디자인이 카탈로그와 맞지 않음 (INVALID_DESIGN)
+ *         description: 입력값 검증 실패 (INVALID_INPUT), 사진 검증 실패 (INVALID_PHOTO_KEY), 디자인 검증 실패 (INVALID_DESIGN), 스티커 ID 오류 (INVALID_STICKER_ID)
  *         content:
  *           application/json:
  *             schema:
@@ -235,7 +236,7 @@ router.post("/:sharedTicketId/tickets", postIssuedTicket);
  *                 data:
  *                   $ref: '#/components/schemas/SharedTicketDetailResponse'
  *       400:
- *         description: 경로 값 검증 실패 (INVALID_INPUT)
+ *         description: 경로 값 검증 실패 또는 현재 그룹 멤버인 공동 티켓 생성자를 제외하려고 함 (INVALID_INPUT)
  *         content:
  *           application/json:
  *             schema:
@@ -260,5 +261,48 @@ router.post("/:sharedTicketId/tickets", postIssuedTicket);
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.delete("/:sharedTicketId/invitees/:userId", deleteSharedTicketInvitee);
+
+/**
+ * @swagger
+ * /api/shared-tickets/{sharedTicketId}/invitees:
+ *   put:
+ *     summary: 공동 티켓 초대자 목록 교체
+ *     tags: [공동 티켓]
+ *     description: 생성자가 현재 멤버이면 목록에 포함해야 합니다. 생성자가 그룹을 나갔으면 그룹장만 수정할 수 있습니다. 제외된 초대자의 개인 티켓은 연결만 끊고 원본은 보관함에 남깁니다.
+ *     security:
+ *       - AccessTokenCookie: []
+ *     parameters:
+ *       - in: path
+ *         name: sharedTicketId
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/ReplaceSharedTicketInviteesRequest'
+ *     responses:
+ *       200:
+ *         description: 변경된 공동 티켓 상세
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   $ref: '#/components/schemas/SharedTicketDetailResponse'
+ *       400:
+ *         description: 입력 검증 실패 또는 현재 멤버가 아닌 초대자 포함 (INVALID_INPUT, INVALID_INVITEE)
+ *       401:
+ *         description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED)
+ *       403:
+ *         description: 초대자 수정 권한 없음 (NOT_SHARED_TICKET_EDITOR)
+ *       404:
+ *         description: 공동 티켓이 없거나 열람 권한 없음 (SHARED_TICKET_NOT_FOUND)
+ *       500:
+ *         description: 서버 오류 (INTERNAL_SERVER_ERROR)
+ */
+router.put("/:sharedTicketId/invitees", putSharedTicketInvitees);
 
 export default router;

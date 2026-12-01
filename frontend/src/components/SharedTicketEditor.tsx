@@ -383,6 +383,7 @@ export default function SharedTicketEditor({
                   values={values}
                   width={previewWidth}
                   lieDown
+                  showPhotoLoading
                 />
               </View>
               <Text accessibilityRole="header" style={styles.headerAction}>
@@ -681,6 +682,7 @@ export default function SharedTicketEditor({
                 width={draftPreviewWidth}
                 values={values}
                 lieDown
+                showPhotoLoading
               />
             </View>
             <View style={styles.draftCandidates}>
