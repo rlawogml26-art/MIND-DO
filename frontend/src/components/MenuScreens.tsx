@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
+import type { PurchaseHistoryResponse } from "@mind-do/shared";
+import { getMyPurchaseHistory } from "../lib/api";
 import {
   Alert,
   Animated,
@@ -693,6 +695,53 @@ type PurchaseRecord = {
   detail: string;
   date: string;
 };
+const historyDate = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const historyPrice = new Intl.NumberFormat("ko-KR", {
+  style: "currency",
+  currency: "KRW",
+});
+
+function paymentHistoryRows(
+  history: PurchaseHistoryResponse | null,
+  category: HistoryCategory,
+) {
+  if (!history) return [];
+  const purchases =
+    category === "구독"
+      ? []
+      : history.purchases.map((purchase) => ({
+          key: `purchase-${purchase.id}`,
+          timestamp: purchase.purchasedAt,
+          title: purchase.title,
+          detail:
+            historyPrice.format(purchase.paidPrice) +
+            (purchase.status === "REFUNDED" ? " · 환불됨" : ""),
+          date: historyDate.format(new Date(purchase.purchasedAt)),
+        }));
+  const subscriptions =
+    category === "디자인"
+      ? []
+      : history.subscriptions.map((subscription) => ({
+          key: `subscription-${subscription.id}`,
+          timestamp: subscription.startedAt,
+          title: `MEMO:RE VIP ${subscription.plan === "MONTHLY" ? "월간" : "연간"}`,
+          detail:
+            `만료 ${historyDate.format(new Date(subscription.expiresAt))}` +
+            (subscription.canceledAt
+              ? ` · 해지 ${historyDate.format(new Date(subscription.canceledAt))}`
+              : ""),
+          date: historyDate.format(new Date(subscription.startedAt)),
+        }));
+  return [...purchases, ...subscriptions].sort((left, right) =>
+    right.timestamp.localeCompare(left.timestamp),
+  );
+}
+
 type NotificationSettingKey =
   "groupTicketInvites" | "inquiryReplies" | "marketing";
 type NotificationSettings = Record<NotificationSettingKey, boolean>;
@@ -788,6 +837,26 @@ export default function MenuExperience({
   const [faqCategory, setFaqCategory] = useState<FaqCategory>("전체");
   const [historyCategory, setHistoryCategory] =
     useState<HistoryCategory>("전체");
+  const [purchaseHistory, setPurchaseHistory] = useState<
+    PurchaseHistoryResponse | "error" | null
+  >(null);
+
+  useEffect(() => {
+    if (!visible || page !== "paymentHistory") return;
+    let current = true;
+    void getMyPurchaseHistory().then(
+      (result) => {
+        if (current) setPurchaseHistory(result);
+      },
+      () => {
+        if (current) setPurchaseHistory("error");
+      },
+    );
+    return () => {
+      current = false;
+      setPurchaseHistory(null);
+    };
+  }, [visible, page]);
   const [inquiries, setInquiries] =
     useState<PreviewInquiry[]>(exampleInquiries);
   const [notificationSettings, setNotificationSettings] =
@@ -1101,10 +1170,15 @@ export default function MenuExperience({
 
   function paymentHistoryPage() {
     const categories: HistoryCategory[] = ["전체", "구독", "디자인"];
-    const records = PURCHASE_HISTORY.filter(
-      (record) =>
-        historyCategory === "전체" || record.category === historyCategory,
-    );
+    const history = purchaseHistory === "error" ? null : purchaseHistory;
+    const records = paymentHistoryRows(history, historyCategory);
+    let emptyMessage = "결제 내역이 없습니다.";
+    if (purchaseHistory === "error")
+      emptyMessage = "결제 내역을 불러오지 못했습니다.";
+    else if (!history) emptyMessage = "결제 내역을 불러오는 중입니다.";
+    else if (historyCategory === "구독") {
+      emptyMessage = history.isVipActive ? "" : "구독 내역이 없습니다.";
+    }
     return (
       <View style={menuStyles.fill}>
         <MenuHeader title="결제 내역" onBack={back} />
@@ -1138,9 +1212,14 @@ export default function MenuExperience({
             })}
           </View>
           <View style={menuStyles.historyRows}>
+            {records.length === 0 && emptyMessage && (
+              <Text style={menuStyles.settingsVersionValue}>
+                {emptyMessage}
+              </Text>
+            )}
             {records.map((record) => (
               <Pressable
-                key={`${record.title}-${record.date}`}
+                key={record.key}
                 accessibilityRole="button"
                 onPress={() =>
                   showInfoDialog(
