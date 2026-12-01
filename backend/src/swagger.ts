@@ -22,6 +22,7 @@ import {
   removeGroupMemberResponseSchema,
   transferGroupLeaderRequestSchema,
   transferGroupLeaderResponseSchema,
+  unlinkFormerMemberTicketsResponseSchema,
   groupListResponseSchema,
   groupDetailResponseSchema,
   inviteInfoResponseSchema,
@@ -133,6 +134,10 @@ const options: swaggerJsdoc.Options = {
           {
             target: "openapi-3.0",
           },
+        ),
+        UnlinkFormerMemberTicketsResponse: z.toJSONSchema(
+          unlinkFormerMemberTicketsResponseSchema,
+          { target: "openapi-3.0" },
         ),
         LeaveGroupRequest: z.toJSONSchema(leaveGroupRequestSchema, {
           target: "openapi-3.0",

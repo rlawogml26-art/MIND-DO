@@ -169,3 +169,19 @@ export const transferGroupLeaderResponseSchema = z.object({
 export type TransferGroupLeaderResponse = z.infer<
   typeof transferGroupLeaderResponseSchema
 >;
+
+export const unlinkFormerMemberTicketsParamsSchema = groupIdParamsSchema.extend(
+  {
+    userId: groupIdParamsSchema.shape.groupId,
+  },
+);
+
+export const unlinkFormerMemberTicketsResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  userId: positiveIdSchema,
+  unlinkedCount: z.number().int().nonnegative(),
+});
+
+export type UnlinkFormerMemberTicketsResponse = z.infer<
+  typeof unlinkFormerMemberTicketsResponseSchema
+>;
