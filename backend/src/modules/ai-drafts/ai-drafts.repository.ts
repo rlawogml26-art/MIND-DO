@@ -6,9 +6,11 @@ import {
 } from "@aws-sdk/client-s3";
 import {
   PHOTO_CONTENT_TYPES,
+  VIP_AI_REGENERATION_DAILY_LIMIT,
   PHOTO_UPLOAD_MIN_SIZE_BYTES,
   PHOTO_UPLOAD_MAX_SIZE_BYTES,
 } from "@mind-do/shared";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 import { aiDraftsConfig } from "./ai-drafts.config.js";
 
@@ -101,6 +103,102 @@ export async function readPhotoObject(
     throw error;
   }
 }
+
+function regenerationKey(userId: number, groupId: number, now: Date) {
+  const kstDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  return { userId, groupId, usageDate: new Date(`${kstDate}T00:00:00Z`) };
+}
+
+async function getRegenerationState(
+  db: Prisma.TransactionClient,
+  sharedTicketId: number,
+  userId: number,
+) {
+  const slot = await db.sharedTicketInvitee.findFirst({
+    where: {
+      sharedTicketId,
+      userId,
+      sharedTicket: {
+        group: { deletedAt: null, members: { some: { userId, leftAt: null } } },
+        tickets: { none: { userId, status: "COMPLETED", deletedAt: null } },
+      },
+    },
+    select: { aiDraftCount: true, sharedTicket: { select: { groupId: true } } },
+  });
+  if (!slot) return { status: "unavailable" } as const;
+
+  const now = new Date();
+  // 후속 Issue #152: VIP 확인을 구독 서비스의 공통 함수로 옮긴다.
+  const subscription = await db.subscription.findFirst({
+    where: { userId, startedAt: { lte: now }, expiresAt: { gt: now } },
+    select: { id: true },
+  });
+  if (!subscription) return { status: "not_vip" } as const;
+
+  const key = regenerationKey(userId, slot.sharedTicket.groupId, now);
+  const usage = await db.aiRegenerationUsage.findUnique({
+    where: { userId_groupId_usageDate: key },
+    select: { count: true },
+  });
+  return {
+    status: "vip",
+    key,
+    hasDraft: slot.aiDraftCount > 0,
+    remaining: Math.max(
+      0,
+      VIP_AI_REGENERATION_DAILY_LIMIT - (usage?.count ?? 0),
+    ),
+  } as const;
+}
+
+export const readAiRegenerationState = (
+  sharedTicketId: number,
+  userId: number,
+) => getRegenerationState(getPrismaClient(), sharedTicketId, userId);
+
+export const completeAiRegeneration = (
+  sharedTicketId: number,
+  userId: number,
+) =>
+  getPrismaClient().$transaction(async (transaction) => {
+    // 여러 API 컨테이너에서 같은 사용자의 일일 한도를 동시에 차감하지 않도록 잠근다.
+    await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const state = await getRegenerationState(
+      transaction,
+      sharedTicketId,
+      userId,
+    );
+    if (state.status !== "vip" || !state.hasDraft || state.remaining === 0)
+      return state;
+
+    const updated = await transaction.sharedTicketInvitee.updateMany({
+      where: {
+        sharedTicketId,
+        userId,
+        aiDraftCount: { gt: 0 },
+        sharedTicket: {
+          group: {
+            deletedAt: null,
+            members: { some: { userId, leftAt: null } },
+          },
+          tickets: { none: { userId, status: "COMPLETED", deletedAt: null } },
+        },
+      },
+      data: { aiDraftCount: { increment: 1 } },
+    });
+    if (updated.count !== 1) return { status: "unavailable" } as const;
+    await transaction.aiRegenerationUsage.upsert({
+      where: { userId_groupId_usageDate: state.key },
+      create: { ...state.key, count: 1 },
+      update: { count: { increment: 1 } },
+    });
+    return { status: "completed", remaining: state.remaining - 1 } as const;
+  });
 
 export async function reserveAiDraft(
   sharedTicketId: number,

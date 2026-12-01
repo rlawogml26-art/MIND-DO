@@ -155,3 +155,17 @@ export const removeGroupMemberResponseSchema = z.object({
 export type RemoveGroupMemberResponse = z.infer<
   typeof removeGroupMemberResponseSchema
 >;
+
+export const transferGroupLeaderRequestSchema = z.object({
+  userId: positiveIdSchema,
+});
+
+export const transferGroupLeaderResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  leaderId: positiveIdSchema,
+  myRole: z.literal(GROUP_ROLE_MEMBER),
+});
+
+export type TransferGroupLeaderResponse = z.infer<
+  typeof transferGroupLeaderResponseSchema
+>;
