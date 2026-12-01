@@ -86,6 +86,9 @@ export const groupMemberSchema = z.object({
 export const groupDetailResponseSchema = groupSummarySchema.extend({
   leaderId: positiveIdSchema,
   members: z.array(groupMemberSchema).max(GROUP_MAX_MEMBERS),
+  formerMembers: z
+    .array(groupMemberSchema.pick({ userId: true, name: true }))
+    .default([]),
 });
 
 // 초대 링크 조회 (GET /api/invites/{token}). 가입 전이라 멤버 목록·이메일은 넣지 않는다
@@ -136,3 +139,66 @@ export type GroupDetailResponse = z.infer<typeof groupDetailResponseSchema>;
 export type InviteInfoResponse = z.infer<typeof inviteInfoResponseSchema>;
 export type LeaveGroupRequest = z.infer<typeof leaveGroupRequestSchema>;
 export type LeaveGroupResponse = z.infer<typeof leaveGroupResponseSchema>;
+
+export const removeGroupMemberParamsSchema = groupIdParamsSchema.extend({
+  userId: groupIdParamsSchema.shape.groupId,
+});
+
+export const removeGroupMemberRequestSchema = z.object({
+  removeTickets: z.boolean(),
+});
+
+export const removeGroupMemberResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  removedUserId: positiveIdSchema,
+  memberCount: z.number().int().positive().max(GROUP_MAX_MEMBERS),
+  unlinkedCount: z.number().int().nonnegative(),
+});
+
+export type RemoveGroupMemberResponse = z.infer<
+  typeof removeGroupMemberResponseSchema
+>;
+
+export const transferGroupLeaderRequestSchema = z.object({
+  userId: positiveIdSchema,
+});
+
+export const transferGroupLeaderResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  leaderId: positiveIdSchema,
+  myRole: z.literal(GROUP_ROLE_MEMBER),
+});
+
+export type TransferGroupLeaderResponse = z.infer<
+  typeof transferGroupLeaderResponseSchema
+>;
+
+export const unlinkFormerMemberTicketsParamsSchema = groupIdParamsSchema.extend(
+  {
+    userId: groupIdParamsSchema.shape.groupId,
+  },
+);
+
+export const unlinkFormerMemberTicketsResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  userId: positiveIdSchema,
+  unlinkedCount: z.number().int().nonnegative(),
+});
+
+export type UnlinkFormerMemberTicketsResponse = z.infer<
+  typeof unlinkFormerMemberTicketsResponseSchema
+>;
+
+export const unlinkFormerMemberTicketParamsSchema = groupIdParamsSchema.extend({
+  sharedTicketId: groupIdParamsSchema.shape.groupId,
+  targetUserId: groupIdParamsSchema.shape.groupId,
+});
+
+export const unlinkFormerMemberTicketResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  sharedTicketId: positiveIdSchema,
+  targetUserId: positiveIdSchema,
+  unlinkedTicketIds: z.array(positiveIdSchema),
+  unlinkedCount: z.number().int().nonnegative(),
+  slotRemoved: z.boolean(),
+});

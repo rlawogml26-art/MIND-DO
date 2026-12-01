@@ -30,6 +30,7 @@ export class TicketAlreadyCompletedError extends Error {}
 export class GroupNotFoundError extends Error {}
 export class InvalidTicketDateError extends Error {}
 export class InvalidInviteeError extends Error {}
+export class CreatorInviteeRequiredError extends Error {}
 export class SharedTicketDateTakenError extends Error {}
 export class InvalidPhotoKeyError extends Error {}
 export class InvalidDesignError extends Error {}
@@ -109,7 +110,7 @@ export const createSharedTicketPhotoUploadUrls = async (
   return { uploads, expiresInSeconds };
 };
 
-const getRequesterId = (cookieHeader: string | undefined) =>
+export const getRequesterId = (cookieHeader: string | undefined) =>
   getAuthenticatedUserId(getAccessTokenFromCookieHeader(cookieHeader));
 
 // "오늘"은 한국시간 기준이다 (API 공통 규칙). en-CA 형식이 YYYY-MM-DD라서 그대로 비교한다.
@@ -189,7 +190,15 @@ async function buildSharedTicketDetail(sharedTicketId: number, userId: number) {
     userId,
   });
   if (!detail) throw new SharedTicketNotFoundError();
+  return toSharedTicketDetail(detail, userId);
+}
 
+async function toSharedTicketDetail(
+  detail: NonNullable<
+    Awaited<ReturnType<typeof repository.findSharedTicketDetail>>
+  >,
+  userId: number,
+) {
   const currentMemberIds = new Set(detail.currentMemberIds);
   const ticketByUserId = new Map(
     detail.tickets.map((ticket) => [ticket.userId, ticket]),
@@ -228,6 +237,34 @@ async function buildSharedTicketDetail(sharedTicketId: number, userId: number) {
     slots,
   };
 }
+
+export const replaceSharedTicketInvitees = async (
+  userId: number,
+  sharedTicketId: number,
+  inviteeIds: number[],
+) => {
+  const detail = await repository.replaceInvitees(
+    { sharedTicketId, userId },
+    inviteeIds,
+    (state) => {
+      if (!state.currentMemberIds.has(userId))
+        throw new SharedTicketNotFoundError();
+      if (!canEditSharedTicket(state, userId))
+        throw new NotSharedTicketEditorError();
+      if (
+        state.currentMemberIds.has(state.creatorId) &&
+        !inviteeIds.includes(state.creatorId)
+      ) {
+        throw new CreatorInviteeRequiredError();
+      }
+      if (inviteeIds.some((id) => !state.currentMemberIds.has(id))) {
+        throw new InvalidInviteeError();
+      }
+    },
+  );
+  if (!detail) throw new SharedTicketNotFoundError();
+  return toSharedTicketDetail(detail, userId);
+};
 
 export const createSharedTicket = async (
   cookieHeader: string | undefined,
@@ -371,6 +408,13 @@ export const removeSharedTicketInvitee = async (
     throw new NotSharedTicketEditorError();
   }
 
+  if (
+    inviteeUserId === detail.creatorId &&
+    detail.currentMemberIds.includes(inviteeUserId)
+  ) {
+    throw new CreatorInviteeRequiredError();
+  }
+
   const result = await repository.removeInvitee({
     sharedTicketId,
     inviteeUserId,
@@ -378,4 +422,30 @@ export const removeSharedTicketInvitee = async (
   if (result.status === "invitee_not_found") throw new InviteeNotFoundError();
 
   return buildSharedTicketDetail(sharedTicketId, userId);
+};
+
+export const deletePersonalTicket = async (
+  cookieHeader: string | undefined,
+  ticketId: number,
+) => {
+  const requesterId = getRequesterId(cookieHeader);
+  const ticket = await repository.findActivePersonalTicket(ticketId);
+  if (!ticket) return "not_found";
+
+  if (ticket.userId !== requesterId) {
+    const canView =
+      ticket.sharedTicketId !== null &&
+      (await canViewPersonalTicketInSharedTicket(
+        ticket.sharedTicketId,
+        ticketId,
+        requesterId,
+      ));
+    return canView ? "not_owner" : "not_found";
+  }
+
+  const count = await repository.softDeleteOwnedPersonalTicket(
+    ticketId,
+    requesterId,
+  );
+  return count === 1 ? "deleted" : "not_found";
 };
