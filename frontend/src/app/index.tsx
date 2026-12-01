@@ -100,6 +100,19 @@ function AppContent() {
     };
   }, [user, screen, homeTicket]);
 
+  // 서버가 쿠키를 지운 뒤에 로그인 화면으로 보낸다. 먼저 보내면 그 사이 앱을 다시 켰을 때
+  // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
+  const handleLogout = () => {
+    clearDisplayPhotoCache();
+    void logout()
+      .catch(() => {})
+      .finally(() => {
+        setScreen("home");
+        setGroups([]);
+        setUser(null);
+      });
+  };
+
   const openGroups = () => {
     setHomeTicket(null);
     setScreen("group");
@@ -169,6 +182,7 @@ function AppContent() {
         onOpenGroup={openGroups}
         savedProfile={profile}
         onSaveProfile={setProfile}
+        onLogout={handleLogout}
       />
     );
   }
@@ -186,13 +200,7 @@ function AppContent() {
       onOpenStore={openStore}
       onOpenMy={() => setScreen("my")}
       onOpenGroup={openGroups}
-      onLogout={() => {
-        void logout().catch(() => {});
-        clearDisplayPhotoCache();
-        setScreen("home");
-        setGroups([]);
-        setUser(null);
-      }}
+      onLogout={handleLogout}
     />
   );
 }
