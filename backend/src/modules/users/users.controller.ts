@@ -3,6 +3,7 @@ import {
   currentUserResponseSchema,
   ErrorCode,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
 } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
@@ -17,6 +18,17 @@ export const getMyTicketList = async (req: Request, res: Response) => {
     return res
       .status(200)
       .json({ data: myTicketListResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    return respondToAuthError(error, res);
+  }
+};
+
+export const getMyPurchaseHistory = async (req: Request, res: Response) => {
+  try {
+    const result = await service.getPurchaseHistory(req.headers.cookie);
+    return res
+      .status(200)
+      .json({ data: purchaseHistoryResponseSchema.parse(result) });
   } catch (error: unknown) {
     return respondToAuthError(error, res);
   }
