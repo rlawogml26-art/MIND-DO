@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
+  acquireAssetResponseSchema,
   aiDraftsRequestSchema,
   aiDraftsResponseSchema,
   deleteTicketResponseSchema,
@@ -29,6 +30,7 @@ import {
   inviteInfoResponseSchema,
   signupRequestSchema,
   signupResponseSchema,
+  storeProductsResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
@@ -54,6 +56,12 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        AcquireAssetResponse: z.toJSONSchema(acquireAssetResponseSchema, {
+          target: "openapi-3.0",
+        }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
           target: "openapi-3.0",
           io: "input",
@@ -214,7 +222,7 @@ const options: swaggerJsdoc.Options = {
   apis: [
     fileURLToPath(
       new URL(
-        "./modules/{ai-drafts,auth,groups,shared-tickets,users}/*.routes.{ts,js}",
+        "./modules/{ai-drafts,auth,groups,shared-tickets,store,users}/*.routes.{ts,js}",
         import.meta.url,
       ),
     ).replaceAll("\\", "/"),
