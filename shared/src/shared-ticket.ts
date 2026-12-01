@@ -54,6 +54,14 @@ export const sharedTicketIdParamsSchema = z.object({
   sharedTicketId: idParamSchema,
 });
 
+export const ticketIdParamsSchema = z.object({
+  ticketId: idParamSchema,
+});
+
+export const deleteTicketResponseSchema = z.object({
+  ticketId: positiveIdSchema,
+});
+
 // 초대자 제외 (DELETE /api/shared-tickets/{sharedTicketId}/invitees/{userId})
 export const removeInviteeParamsSchema = z.object({
   sharedTicketId: idParamSchema,
@@ -66,6 +74,14 @@ export const createSharedTicketRequestSchema = z.object({
   inviteeIds: z
     .array(positiveIdSchema)
     .max(SHARED_TICKET_INVITEES_MAX)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+
+export const replaceSharedTicketInviteesRequestSchema = z.object({
+  inviteeIds: z
+    .array(positiveIdSchema)
+    .min(1)
+    .max(GROUP_MAX_MEMBERS)
     .refine((ids) => new Set(ids).size === ids.length),
 });
 

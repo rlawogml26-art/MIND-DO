@@ -13,6 +13,7 @@ import {
 import { cancelVip, subscribeToVip } from "./vip.service.js";
 
 const errors = {
+  [ErrorCode.ACCESS_TOKEN_EXPIRED]: [401, "로그인 정보가 만료되었습니다."],
   [ErrorCode.UNAUTHORIZED]: [401, "인증이 필요합니다."],
   [ErrorCode.INVALID_SUBSCRIPTION_PLAN]: [
     400,
@@ -39,10 +40,10 @@ const requesterId = (req: Request) =>
   getAuthenticatedUserId(getAccessTokenFromCookieHeader(req.headers.cookie));
 
 function handleAuthError(res: Response, error: unknown) {
-  if (
-    error instanceof AccessTokenExpiredError ||
-    error instanceof UnauthorizedError
-  ) {
+  if (error instanceof AccessTokenExpiredError) {
+    return sendError(res, ErrorCode.ACCESS_TOKEN_EXPIRED);
+  }
+  if (error instanceof UnauthorizedError) {
     return sendError(res, ErrorCode.UNAUTHORIZED);
   }
   throw error;

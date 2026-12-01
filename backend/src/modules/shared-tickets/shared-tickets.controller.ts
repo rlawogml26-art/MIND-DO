@@ -1,11 +1,13 @@
 import type { Request, Response } from "express";
 import {
   createSharedTicketRequestSchema,
+  deleteTicketResponseSchema,
   ErrorCode,
   groupIdParamsSchema,
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
   removeInviteeParamsSchema,
+  replaceSharedTicketInviteesRequestSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketIdParamsSchema,
   sharedTicketListQuerySchema,
@@ -13,6 +15,7 @@ import {
   sharedTicketPhotoUploadParamsSchema,
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
+  ticketIdParamsSchema,
 } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
@@ -21,7 +24,10 @@ import {
 import {
   createSharedTicket,
   createSharedTicketPhotoUploadUrls,
+  CreatorInviteeRequiredError,
+  deletePersonalTicket,
   getGroupSharedTicketList,
+  getRequesterId,
   getSharedTicketDetail,
   GroupNotFoundError,
   InvalidDesignError,
@@ -33,6 +39,7 @@ import {
   NotInvitedError,
   NotSharedTicketEditorError,
   removeSharedTicketInvitee,
+  replaceSharedTicketInvitees,
   SharedTicketDateTakenError,
   SharedTicketNotFoundError,
   TicketAlreadyCompletedError,
@@ -119,7 +126,7 @@ const sendError = (
 const sendInvalidInput = (res: Response) =>
   sendError(res, 400, ErrorCode.INVALID_INPUT, "입력값을 확인해주세요.");
 
-// 세 API가 같은 뜻의 에러를 같은 응답으로 바꾼다. 처리하지 않은 에러는 false를 돌려 공통 500 처리로 넘긴다.
+// 처리하지 않은 에러는 false를 돌려 공통 500 처리로 넘긴다.
 const sendKnownError = (res: Response, error: unknown): boolean => {
   if (error instanceof AccessTokenExpiredError) {
     sendError(
@@ -152,6 +159,13 @@ const sendKnownError = (res: Response, error: unknown): boolean => {
       400,
       ErrorCode.INVALID_INVITEE,
       "그룹 멤버만 초대할 수 있습니다.",
+    );
+  } else if (error instanceof CreatorInviteeRequiredError) {
+    sendError(
+      res,
+      400,
+      ErrorCode.INVALID_INPUT,
+      "공동 티켓 생성자를 포함해주세요.",
     );
   } else if (error instanceof SharedTicketDateTakenError) {
     sendError(
@@ -300,6 +314,79 @@ export const deleteSharedTicketInvitee = async (
       .json({ data: sharedTicketDetailResponseSchema.parse(detail) });
   } catch (error: unknown) {
     if (sendKnownError(res, error)) return;
+    throw error;
+  }
+};
+
+export const putSharedTicketInvitees = async (req: Request, res: Response) => {
+  try {
+    const userId = getRequesterId(req.headers.cookie);
+    const params = sharedTicketIdParamsSchema.safeParse(req.params);
+    const body = replaceSharedTicketInviteesRequestSchema.safeParse(req.body);
+    if (!params.success || !body.success) return sendInvalidInput(res);
+
+    const detail = await replaceSharedTicketInvitees(
+      userId,
+      params.data.sharedTicketId,
+      body.data.inviteeIds,
+    );
+    return res
+      .status(200)
+      .json({ data: sharedTicketDetailResponseSchema.parse(detail) });
+  } catch (error: unknown) {
+    if (sendKnownError(res, error)) return;
+    throw error;
+  }
+};
+
+const invalidInput = (res: Response) =>
+  res.status(400).json({
+    error: { code: ErrorCode.INVALID_INPUT, message: "입력값을 확인해주세요." },
+  });
+
+const notFound = (res: Response) =>
+  res.status(404).json({
+    error: {
+      code: ErrorCode.TICKET_NOT_FOUND,
+      message: "해당 티켓을 찾을 수 없습니다.",
+    },
+  });
+
+export const deletePersonalTicketById = async (req: Request, res: Response) => {
+  const params = ticketIdParamsSchema.safeParse(req.params);
+  if (!params.success) return invalidInput(res);
+  try {
+    const { ticketId } = params.data;
+    const result = await deletePersonalTicket(req.headers.cookie, ticketId);
+    if (result === "not_found") return notFound(res);
+    if (result === "not_owner") {
+      return res.status(403).json({
+        error: {
+          code: ErrorCode.NOT_TICKET_OWNER,
+          message: "티켓 소유자만 삭제할 수 있습니다.",
+        },
+      });
+    }
+    return res.status(200).json({
+      data: deleteTicketResponseSchema.parse({ ticketId }),
+    });
+  } catch (error: unknown) {
+    if (error instanceof AccessTokenExpiredError) {
+      return res.status(401).json({
+        error: {
+          code: ErrorCode.ACCESS_TOKEN_EXPIRED,
+          message: "액세스 토큰이 만료되었습니다.",
+        },
+      });
+    }
+    if (error instanceof UnauthorizedError) {
+      return res.status(401).json({
+        error: {
+          code: ErrorCode.UNAUTHORIZED,
+          message: "로그인이 필요합니다.",
+        },
+      });
+    }
     throw error;
   }
 };

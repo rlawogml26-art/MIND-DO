@@ -94,12 +94,12 @@ router.get("/me/tickets", getMyTicketList);
  *               properties:
  *                 data: { $ref: '#/components/schemas/VipSubscriptionResponse' }
  *       '400': { description: 잘못된 플랜 (INVALID_SUBSCRIPTION_PLAN) }
- *       '401': { description: 인증 실패 (UNAUTHORIZED) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  *       '403': { description: 테스트 구독 신청 불가 (VIP_TEST_GRANT_NOT_ALLOWED) }
  *       '409': { description: 만료되지 않은 구독 존재 (ALREADY_SUBSCRIBED) }
  *   delete:
  *     summary: VIP 구독 해지
- *     description: 해지 시각을 기록하고 기존 만료 시각까지 VIP 혜택을 유지합니다.
+ *     description: 해지 시각을 기록하고 기존 만료 시각까지 VIP 혜택을 유지합니다. 만료 전 재신청은 ALREADY_SUBSCRIBED로 거절합니다.
  *     tags: [사용자]
  *     security: [{ AccessTokenCookie: [] }]
  *     responses:
@@ -111,7 +111,7 @@ router.get("/me/tickets", getMyTicketList);
  *               type: object
  *               properties:
  *                 data: { $ref: '#/components/schemas/VipSubscriptionResponse' }
- *       '401': { description: 인증 실패 (UNAUTHORIZED) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  *       '404': { description: 만료되지 않은 구독 없음 (ACTIVE_SUBSCRIPTION_NOT_FOUND) }
  *       '409': { description: 이미 해지함 (SUBSCRIPTION_ALREADY_CANCELED) }
  */
