@@ -57,6 +57,7 @@ import {
   getInvite,
   getSharedTicketDetail,
   joinGroupByInvite,
+  removeGroupMember,
   unlinkFormerMemberTickets,
 } from "../lib/api";
 
@@ -794,14 +795,11 @@ export default function GroupScreen({
   });
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const safeInsets = useSafeAreaInsets();
-  const [removedMembersByGroup, setRemovedMembersByGroup] = useState<
-    Record<string, string[]>
-  >({});
+  const [removingMember, setRemovingMember] = useState(false);
   const [removingFormerRecords, setRemovingFormerRecords] = useState(false);
   const [formerRecordTarget, setFormerRecordTarget] = useState<{
     groupId: number;
     member: GroupDetailResponse["formerMembers"][number];
-    canRemoveRecords: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -916,30 +914,15 @@ export default function GroupScreen({
     );
   }, [groups, setGroups]);
 
-  const currentMemberLetters = useMemo(() => {
-    if (!selectedGroup) return [];
-    const removed = removedMembersByGroup[selectedGroup.id] ?? [];
-    return Object.keys(selectedGroup.memberNames ?? {}).filter(
-      (id) => !removed.includes(id),
-    );
-  }, [selectedGroup, removedMembersByGroup]);
+  const currentMemberLetters = Object.keys(selectedGroup?.memberNames ?? {});
+  const selectedKickMemberName = selectedKickMember
+    ? selectedGroup?.memberNames?.[selectedKickMember]
+    : undefined;
   const groupTicketsForDisplay = useMemo(
     () => selectedGroup?.tickets ?? [],
     [selectedGroup],
   );
-  const serverFormerMembers = selectedGroup?.formerMembers ?? [];
-  const serverFormerMemberIds = new Set(
-    serverFormerMembers.map(({ userId }) => userId),
-  );
-  const formerMembers = [
-    ...serverFormerMembers,
-    ...(removedMembersByGroup[selectedGroup?.id ?? ""] ?? [])
-      .filter((id) => !serverFormerMemberIds.has(Number(id)))
-      .map((id) => ({
-        userId: Number(id),
-        name: selectedGroup?.memberNames?.[id] ?? `멤버 ${id}`,
-      })),
-  ];
+  const formerMembers = selectedGroup?.formerMembers ?? [];
   const sortedTickets = useMemo(() => {
     return [...groupTicketsForDisplay].sort((a, b) => {
       if (a.sharedTicketId !== undefined && b.sharedTicketId !== undefined) {
@@ -1104,6 +1087,7 @@ export default function GroupScreen({
   }
 
   function back() {
+    if (removingMember) return;
     requestVersion.current += 1;
     if (popup !== "none") {
       setPopup("none");
@@ -1562,7 +1546,7 @@ export default function GroupScreen({
     } catch (error: unknown) {
       Alert.alert(
         "티켓 기록을 제거하지 못했어요.",
-        error instanceof ApiError && error.status === 403
+        error instanceof ApiError && error.code === ErrorCode.NOT_GROUP_LEADER
           ? "그룹장만 기록을 제거할 수 있어요."
           : "멤버 상태를 확인하고 다시 시도해 주세요.",
       );
@@ -1570,28 +1554,49 @@ export default function GroupScreen({
       setRemovingFormerRecords(false);
     }
   }
-  function finishKick() {
+  async function finishKick() {
     if (
+      removingMember ||
       !selectedGroup ||
       !selectedKickMember ||
       !currentMemberLetters.includes(selectedKickMember)
     )
       return;
-    const id = selectedGroup.id;
-    const letter = selectedKickMember;
-    // 피그마 05 화면 시연: 인원/프로필만 로컬에서 갱신하며 실제 내보내기 API는 호출하지 않음.
-    setGroups((old) =>
-      old.map((group) =>
-        group.id === id
-          ? { ...group, members: Math.max(1, group.members - 1) }
-          : group,
-      ),
-    );
-    setRemovedMembersByGroup((old) => ({
-      ...old,
-      [id]: [...(old[id] ?? []), letter],
-    }));
-    setPopup("kickSuccess");
+    setRemovingMember(true);
+    try {
+      const { groupId, removedUserId, memberCount } = await removeGroupMember(
+        Number(selectedGroup.id),
+        Number(selectedKickMember),
+        kickRecordChoice === "remove",
+      );
+      try {
+        updateGroup(await loadGroup(groupId));
+        setPopup("kickSuccess");
+      } catch {
+        setGroups((groups) =>
+          groups.map((group) => {
+            if (group.id !== String(groupId)) return group;
+            const memberNames = { ...group.memberNames };
+            delete memberNames[String(removedUserId)];
+            return { ...group, members: memberCount, memberNames };
+          }),
+        );
+        setPopup("none");
+        Alert.alert(
+          "멤버를 내보냈어요.",
+          "그룹 정보를 새로고침하지 못했어요. 그룹을 다시 열어 주세요.",
+        );
+      }
+    } catch (error: unknown) {
+      Alert.alert(
+        "멤버를 내보내지 못했어요.",
+        error instanceof ApiError && error.code === ErrorCode.NOT_GROUP_LEADER
+          ? "그룹장만 멤버를 내보낼 수 있어요."
+          : "멤버 상태를 확인하고 다시 시도해 주세요.",
+      );
+    } finally {
+      setRemovingMember(false);
+    }
   }
 
   const countText = `${regularGroupCount}/${USER_GROUP_MAX}`;
@@ -2288,74 +2293,68 @@ export default function GroupScreen({
                       </Text>
                     )}
                     {memberTab === "active"
-                      ? currentMemberLetters.map((letter) => (
-                          <View
-                            key={`member-${letter}`}
-                            style={[
-                              styles.managedMemberRow,
-                              styles.memberManagementCard,
-                            ]}
-                          >
+                      ? Object.entries(selectedGroup?.memberNames ?? {}).map(
+                          ([memberId, name]) => (
                             <View
+                              key={`member-${memberId}`}
                               style={[
-                                styles.jointAvatar,
-                                styles.managedAvatar,
-                                styles.memberManagementAvatar,
+                                styles.managedMemberRow,
+                                styles.memberManagementCard,
                               ]}
                             >
-                              <Text
+                              <View
                                 style={[
-                                  styles.jointAvatarText,
-                                  styles.memberManagementAvatarText,
+                                  styles.jointAvatar,
+                                  styles.managedAvatar,
+                                  styles.memberManagementAvatar,
                                 ]}
                               >
-                                {letter}
-                              </Text>
+                                <Text
+                                  style={[
+                                    styles.jointAvatarText,
+                                    styles.memberManagementAvatarText,
+                                  ]}
+                                >
+                                  {name.slice(0, 1)}
+                                </Text>
+                              </View>
+                              <View style={styles.managedMemberInfo}>
+                                <Text
+                                  style={[
+                                    styles.memberManageText,
+                                    styles.memberManagementName,
+                                  ]}
+                                >
+                                  {name}
+                                </Text>
+                              </View>
+                              <Pressable
+                                ref={(node) => {
+                                  memberMenuAnchors.current[memberId] = node;
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${name}님 관리`}
+                                onPress={() => {
+                                  setSelectedKickMember(memberId);
+                                  openMemberMenu(memberId, "memberAction");
+                                }}
+                                style={[
+                                  styles.managedMemberMenu,
+                                  styles.memberManagementMenu,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.memberManageDots,
+                                    styles.memberManagementDots,
+                                  ]}
+                                >
+                                  ⋮
+                                </Text>
+                              </Pressable>
                             </View>
-                            <View style={styles.managedMemberInfo}>
-                              <Text
-                                style={[
-                                  styles.memberManageText,
-                                  styles.memberManagementName,
-                                ]}
-                              >
-                                멤버 {letter}
-                              </Text>
-                              <Text
-                                style={[
-                                  styles.managedMemberDate,
-                                  styles.memberManagementDate,
-                                ]}
-                              >
-                                2026.11.09
-                              </Text>
-                            </View>
-                            <Pressable
-                              ref={(node) => {
-                                memberMenuAnchors.current[letter] = node;
-                              }}
-                              accessibilityRole="button"
-                              accessibilityLabel={`멤버 ${letter} 관리`}
-                              onPress={() => {
-                                setSelectedKickMember(letter);
-                                openMemberMenu(letter, "memberAction");
-                              }}
-                              style={[
-                                styles.managedMemberMenu,
-                                styles.memberManagementMenu,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.memberManageDots,
-                                  styles.memberManagementDots,
-                                ]}
-                              >
-                                ⋮
-                              </Text>
-                            </Pressable>
-                          </View>
-                        ))
+                          ),
+                        )
                       : formerMembers.map((member) => (
                           <View
                             key={member.userId}
@@ -2412,9 +2411,6 @@ export default function GroupScreen({
                                 setFormerRecordTarget({
                                   groupId: Number(selectedGroup.id),
                                   member,
-                                  canRemoveRecords: serverFormerMemberIds.has(
-                                    member.userId,
-                                  ),
                                 });
                                 openMemberMenu(
                                   `former-${member.userId}`,
@@ -2512,7 +2508,7 @@ export default function GroupScreen({
                   <Text style={styles.decisionHeading}>
                     {page === "leaveOptions"
                       ? "그룹에서 나갈까요?"
-                      : `멤버 ${selectedKickMember || ""} 님을 내보낼까요?`}
+                      : `${selectedKickMemberName ?? "멤버"}님을 내보낼까요?`}
                   </Text>
                   <View style={styles.decisionOptions}>
                     {recordChoices.map((choice) => {
@@ -2571,6 +2567,7 @@ export default function GroupScreen({
                   <TextButton
                     text={page === "leaveOptions" ? "나가기" : "내보내기"}
                     onPress={page === "leaveOptions" ? finishLeave : finishKick}
+                    disabled={page === "kickOptions" && removingMember}
                   />
                 </View>
               </>
@@ -3250,13 +3247,6 @@ export default function GroupScreen({
                   onPress={() => {
                     if (popup === "formerMemberAction" && formerRecordTarget) {
                       setPopup("none");
-                      if (!formerRecordTarget.canRemoveRecords) {
-                        Alert.alert(
-                          "티켓 기록을 삭제할 수 없어요.",
-                          "시연에서만 내보낸 멤버예요. 서버에 탈퇴가 기록된 멤버의 티켓만 그룹에서 삭제할 수 있어요.",
-                        );
-                        return;
-                      }
                       confirmFormerMemberRecordRemoval(
                         formerRecordTarget.groupId,
                         formerRecordTarget.member,
@@ -3299,6 +3289,7 @@ export default function GroupScreen({
           <View style={styles.inviteOverlay}>
             <Pressable
               onPress={() => setPopup("none")}
+              disabled={removingMember}
               style={StyleSheet.absoluteFill}
               accessibilityLabel="멤버 삭제 확인 닫기"
             />
@@ -3309,7 +3300,8 @@ export default function GroupScreen({
               <Text
                 style={[styles.leaveDialogDescription, styles.kickConfirmText]}
               >
-                멤버 {selectedKickMember} 님을 그룹에서 삭제합니다.
+                {selectedKickMemberName ?? "선택한 멤버"}님을 그룹에서
+                삭제합니다.
               </Text>
               <View style={styles.decisionOptions}>
                 {recordChoices.map((choice) => {
@@ -3319,6 +3311,7 @@ export default function GroupScreen({
                       key={choice}
                       accessibilityRole="radio"
                       accessibilityState={{ selected }}
+                      disabled={removingMember}
                       onPress={() => setKickRecordChoice(choice)}
                       style={[
                         styles.decisionOption,
@@ -3349,9 +3342,14 @@ export default function GroupScreen({
                   );
                 })}
               </View>
-              <TextButton text="삭제하기" onPress={finishKick} />
+              <TextButton
+                text={removingMember ? "삭제 중…" : "삭제하기"}
+                onPress={finishKick}
+                disabled={removingMember}
+              />
               <Pressable
                 onPress={() => setPopup("none")}
+                disabled={removingMember}
                 style={styles.closeDialog}
               >
                 <Text style={[styles.closeDialogText, styles.kickConfirmText]}>
