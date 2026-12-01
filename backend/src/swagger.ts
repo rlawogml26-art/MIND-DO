@@ -5,7 +5,7 @@ import {
   acquireAssetResponseSchema,
   aiDraftsRequestSchema,
   aiDraftsResponseSchema,
-  createTicketSchema,
+  deleteTicketResponseSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
@@ -19,6 +19,8 @@ import {
   joinGroupResponseSchema,
   leaveGroupRequestSchema,
   leaveGroupResponseSchema,
+  removeGroupMemberRequestSchema,
+  removeGroupMemberResponseSchema,
   transferGroupLeaderRequestSchema,
   transferGroupLeaderResponseSchema,
   groupListResponseSchema,
@@ -31,7 +33,6 @@ import {
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
-  updateTicketSchema,
 } from "@mind-do/shared";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
@@ -129,6 +130,18 @@ const options: swaggerJsdoc.Options = {
             target: "openapi-3.0",
           },
         ),
+        RemoveGroupMemberRequest: z.toJSONSchema(
+          removeGroupMemberRequestSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
+        RemoveGroupMemberResponse: z.toJSONSchema(
+          removeGroupMemberResponseSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
         LeaveGroupRequest: z.toJSONSchema(leaveGroupRequestSchema, {
           target: "openapi-3.0",
           io: "input",
@@ -184,13 +197,8 @@ const options: swaggerJsdoc.Options = {
           }),
           { target: "openapi-3.0" },
         ),
-        CreateTicketInput: z.toJSONSchema(createTicketSchema, {
+        DeleteTicketResponse: z.toJSONSchema(deleteTicketResponseSchema, {
           target: "openapi-3.0",
-          io: "input",
-        }),
-        UpdateTicketInput: z.toJSONSchema(updateTicketSchema, {
-          target: "openapi-3.0",
-          io: "input",
         }),
       },
     },
@@ -204,7 +212,7 @@ const options: swaggerJsdoc.Options = {
   apis: [
     fileURLToPath(
       new URL(
-        "./modules/{ai-drafts,auth,groups,shared-tickets,store,ticket,users}/*.routes.{ts,js}",
+        "./modules/{ai-drafts,auth,groups,shared-tickets,store,users}/*.routes.{ts,js}",
         import.meta.url,
       ),
     ).replaceAll("\\", "/"),

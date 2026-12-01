@@ -54,6 +54,14 @@ export const sharedTicketIdParamsSchema = z.object({
   sharedTicketId: idParamSchema,
 });
 
+export const ticketIdParamsSchema = z.object({
+  ticketId: idParamSchema,
+});
+
+export const deleteTicketResponseSchema = z.object({
+  ticketId: positiveIdSchema,
+});
+
 // 초대자 제외 (DELETE /api/shared-tickets/{sharedTicketId}/invitees/{userId})
 export const removeInviteeParamsSchema = z.object({
   sharedTicketId: idParamSchema,
