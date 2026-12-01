@@ -16,6 +16,7 @@ export enum ErrorCode {
   // 그룹 (생성·초대 링크·가입)
   GROUP_NOT_FOUND = "GROUP_NOT_FOUND", // 404 그룹이 없거나 내가 멤버가 아님
   NOT_GROUP_LEADER = "NOT_GROUP_LEADER", // 403 그룹장 전용 행동
+  MEMBER_NOT_FOUND = "MEMBER_NOT_FOUND", // 404 대상이 현재 그룹 멤버가 아님
   DEFAULT_GROUP_NOT_ALLOWED = "DEFAULT_GROUP_NOT_ALLOWED", // 403 기본 1인 그룹에서 할 수 없는 행동
   INVITE_INVALID = "INVITE_INVALID", // 404 초대 링크가 없거나 만료·무효 (구분하지 않음)
   GROUP_LIMIT_EXCEEDED = "GROUP_LIMIT_EXCEEDED", // 409 참여 그룹이 이미 4개 (기본 1인 그룹 제외)
@@ -29,6 +30,9 @@ export enum ErrorCode {
   SHARED_TICKET_DATE_TAKEN = "SHARED_TICKET_DATE_TAKEN", // 409 그 그룹·그 날짜에 공동 티켓이 이미 있음
   NOT_SHARED_TICKET_EDITOR = "NOT_SHARED_TICKET_EDITOR", // 403 공동 티켓 생성자·그룹장 전용 행동 (초대자 제외 등)
   INVITEE_NOT_FOUND = "INVITEE_NOT_FOUND", // 404 그 사람이 이 공동 티켓의 초대자가 아님
+
+  // 개인 티켓
+  NOT_TICKET_OWNER = "NOT_TICKET_OWNER", // 403 개인 티켓 소유자가 아님
 
   // 사진첨부·개인 티켓 저장·AI 초안
   NOT_INVITED = "NOT_INVITED", // 403 공동 티켓의 초대자가 아님

@@ -76,10 +76,15 @@ const acquisitionErrors = {
 };
 
 function respondToAuthError(error: unknown, res: Response) {
-  if (
-    error instanceof AccessTokenExpiredError ||
-    error instanceof UnauthorizedError
-  ) {
+  if (error instanceof AccessTokenExpiredError) {
+    return sendError(
+      res,
+      401,
+      ErrorCode.ACCESS_TOKEN_EXPIRED,
+      "로그인 정보가 만료되었습니다.",
+    );
+  }
+  if (error instanceof UnauthorizedError) {
     return sendError(res, 401, ErrorCode.UNAUTHORIZED, "인증이 필요합니다.");
   }
   throw error;

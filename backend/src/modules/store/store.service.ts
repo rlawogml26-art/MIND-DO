@@ -136,13 +136,3 @@ export async function requireStickerPermissions(
       : ErrorCode.FORBIDDEN_STICKER_ACCESS,
   );
 }
-
-export async function getUsableStickerIds(
-  userId: number,
-  stickerIds: readonly number[],
-) {
-  const { items } = await getStickerAccess(userId, stickerIds);
-  return new Set(
-    items.filter((item) => item.canUse).map((item) => item.stickerId),
-  );
-}

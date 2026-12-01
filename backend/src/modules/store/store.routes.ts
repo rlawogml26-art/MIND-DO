@@ -26,7 +26,7 @@ const router = Router();
  *               properties:
  *                 data: { $ref: '#/components/schemas/StoreProductsResponse' }
  *       '400': { description: 잘못된 상품 종류 (INVALID_INPUT) }
- *       '401': { description: 인증 실패 (UNAUTHORIZED) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  * /api/store/assets/{assetId}/acquire:
  *   post:
  *     summary: 무료 스티커 또는 VIP 혜택 획득
