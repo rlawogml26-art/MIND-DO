@@ -39,14 +39,14 @@ async function main() {
   );
 
   // 여러 번 실행해도 사용자가 하나만 남도록 email 기준 upsert
-  await prisma.user.upsert({
+  const user = await prisma.user.upsert({
     where: { email },
     update: { nickname, passwordHash },
     create: { email, nickname, passwordHash },
     select: { id: true },
   });
 
-  process.stdout.write("테스트 사용자 준비 완료\n");
+  process.stdout.write(`테스트 사용자 준비 완료 (userId: ${user.id})\n`);
 }
 
 main()
