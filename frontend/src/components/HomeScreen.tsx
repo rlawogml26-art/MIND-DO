@@ -19,7 +19,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMyTickets } from "../hooks/use-my-tickets";
-import { getGroupSharedTickets, getSharedTicketDetail } from "../lib/api";
+import {
+  deletePersonalTicket,
+  getGroupSharedTickets,
+  getSharedTicketDetail,
+} from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
 import TicketFlipPreview, { PersonalPhotoTicket } from "./TicketFlipPreview";
 
@@ -548,6 +552,33 @@ export default function HomeScreen({
     );
   }
 
+  function confirmTicketDeletion(ticket: MyTicket) {
+    setTicketMenuOpen(false);
+    Alert.alert("티켓을 삭제할까요?", "내 보관함과 그룹에서 티켓이 삭제돼요.", [
+      { text: "취소", style: "cancel" },
+      {
+        text: "삭제",
+        style: "destructive",
+        onPress: () => void removeTicket(ticket.ticketId),
+      },
+    ]);
+  }
+
+  async function removeTicket(ticketId: number) {
+    setTicketActionPending(true);
+    try {
+      await deletePersonalTicket(ticketId);
+      setPreviewTicket(null);
+      setShowingBack(false);
+      reload();
+      setSharedTicketsRetry((value) => value + 1);
+    } catch {
+      Alert.alert("티켓을 삭제하지 못했어요.", "다시 시도해 주세요.");
+    } finally {
+      setTicketActionPending(false);
+    }
+  }
+
   async function saveTicketImage(ticket: MyTicket) {
     if (Platform.OS !== "android" && Platform.OS !== "ios") {
       Alert.alert("모바일 앱에서 티켓 이미지를 저장할 수 있어요.");
@@ -685,6 +716,23 @@ export default function HomeScreen({
                     ]}
                   >
                     <Text style={styles.ticketActionLabel}>이미지 저장</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => confirmTicketDeletion(groupTicketPage)}
+                    style={({ pressed }) => [
+                      styles.ticketActionRow,
+                      pressed && styles.ticketActionPressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.ticketActionLabel,
+                        styles.ticketDeleteLabel,
+                      ]}
+                    >
+                      삭제
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -1338,6 +1386,7 @@ const styles = StyleSheet.create({
   },
   ticketActionPressed: { backgroundColor: "#F2F4FC" },
   ticketActionLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  ticketDeleteLabel: { color: "#B42318" },
   groupTicketPreviewArea: {
     flex: 1,
     alignItems: "center",

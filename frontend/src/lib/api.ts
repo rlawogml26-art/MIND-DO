@@ -19,6 +19,7 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  deleteTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   type CreateGroupRequest,
   type CreateSharedTicketRequest,
@@ -160,6 +161,11 @@ export const logout = () =>
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
+
+export const deletePersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, deleteTicketResponseSchema, {
+    method: "DELETE",
+  });
 
 // 그룹
 export const getMyGroups = () =>
