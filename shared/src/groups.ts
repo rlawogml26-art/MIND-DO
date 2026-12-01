@@ -25,6 +25,12 @@ export const createGroupRequestSchema = z.object({
   name: groupNameSchema,
 });
 
+export const unlinkFormerMemberTicketsParamsSchema = groupIdParamsSchema.extend(
+  {
+    userId: groupIdParamsSchema.shape.groupId,
+  },
+);
+
 export const groupResponseSchema = z.object({
   groupId: z.number().int().positive(),
   name: groupNameSchema,
@@ -86,6 +92,9 @@ export const groupMemberSchema = z.object({
 export const groupDetailResponseSchema = groupSummarySchema.extend({
   leaderId: positiveIdSchema,
   members: z.array(groupMemberSchema).max(GROUP_MAX_MEMBERS),
+  formerMembers: z
+    .array(groupMemberSchema.pick({ userId: true, name: true }))
+    .default([]),
 });
 
 // 초대 링크 조회 (GET /api/invites/{token}). 가입 전이라 멤버 목록·이메일은 넣지 않는다
@@ -136,3 +145,13 @@ export type GroupDetailResponse = z.infer<typeof groupDetailResponseSchema>;
 export type InviteInfoResponse = z.infer<typeof inviteInfoResponseSchema>;
 export type LeaveGroupRequest = z.infer<typeof leaveGroupRequestSchema>;
 export type LeaveGroupResponse = z.infer<typeof leaveGroupResponseSchema>;
+
+export const unlinkFormerMemberTicketsResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  userId: positiveIdSchema,
+  unlinkedCount: z.number().int().nonnegative(),
+});
+
+export type UnlinkFormerMemberTicketsResponse = z.infer<
+  typeof unlinkFormerMemberTicketsResponseSchema
+>;
