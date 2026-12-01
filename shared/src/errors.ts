@@ -31,6 +31,9 @@ export enum ErrorCode {
   NOT_SHARED_TICKET_EDITOR = "NOT_SHARED_TICKET_EDITOR", // 403 공동 티켓 생성자·그룹장 전용 행동 (초대자 제외 등)
   INVITEE_NOT_FOUND = "INVITEE_NOT_FOUND", // 404 그 사람이 이 공동 티켓의 초대자가 아님
 
+  // 개인 티켓
+  NOT_TICKET_OWNER = "NOT_TICKET_OWNER", // 403 개인 티켓 소유자가 아님
+
   // 사진첨부·개인 티켓 저장·AI 초안
   NOT_INVITED = "NOT_INVITED", // 403 공동 티켓의 초대자가 아님
   INVALID_PHOTO_KEY = "INVALID_PHOTO_KEY", // 400 사진 키가 내 슬롯 것이 아니거나 S3에 없음
