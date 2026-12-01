@@ -597,13 +597,15 @@ function TicketStub({
   index,
   onPress,
   design,
+  designPending,
   width,
 }: {
   ticket: JointTicket;
   groupName: string;
   index: number;
   onPress: () => void;
-  design?: GroupTicketDesign;
+  design?: GroupTicketDesign | null;
+  designPending: boolean;
   width: number;
 }) {
   const [, month = "", day = ""] = ticket.date.split(/[.-]/);
@@ -624,6 +626,8 @@ function TicketStub({
           part="stub"
           lieDown
         />
+      ) : design || designPending ? (
+        <View style={styles.ticketCardPlaceholder} />
       ) : (
         <View
           style={[
@@ -945,13 +949,14 @@ export default function GroupScreen({
     });
   }, [groupTicketsForDisplay]);
   const [ticketGridWidth, setTicketGridWidth] = useState(0);
-  const [ticketDesigns, setTicketDesigns] = useState<
-    Record<number, GroupTicketDesign>
-  >({});
+  const designScope = JSON.stringify([currentUserId, selectedGroup?.id]);
+  const [ticketDesigns, setTicketDesigns] = useState<{
+    scope: string;
+    entries: Partial<Record<number, GroupTicketDesign | null>>;
+  }>({ scope: "", entries: {} });
   useEffect(() => {
     if (page !== "group") return;
     let active = true;
-    setTicketDesigns({});
     async function loadTicketDesigns() {
       for (const ticket of sortedTickets) {
         if (!active) return;
@@ -960,30 +965,38 @@ export default function GroupScreen({
         const detail = await getSharedTicketDetail(ticket.sharedTicketId).catch(
           () => null,
         );
-        if (!active || !detail) continue;
-        const design = detail.slots.find(
+        if (!active) return;
+        const design = detail?.slots.find(
           (slot) => slot.userId === currentUserId,
         )?.ticket?.design;
-        if (!design) continue;
-        setTicketDesigns((current) => ({
-          ...current,
-          [detail.sharedTicketId]: {
-            designId: design.designId,
-            values: {
-              title: detail.title,
-              date: detail.ticketDate,
-              groupName: detail.groupName,
-              participants: detail.slots.map((slot) => slot.name),
-            },
-          },
-        }));
+        const sharedTicketId = ticket.sharedTicketId;
+        const entry =
+          design && detail
+            ? {
+                designId: design.designId,
+                values: {
+                  title: detail.title,
+                  date: detail.ticketDate,
+                  groupName: detail.groupName,
+                  participants: detail.slots.map((slot) => slot.name),
+                },
+              }
+            : null;
+        setTicketDesigns((current) => {
+          const entries = current.scope === designScope ? current.entries : {};
+          if (!detail && entries[sharedTicketId] !== undefined) return current;
+          return {
+            scope: designScope,
+            entries: { ...entries, [sharedTicketId]: entry },
+          };
+        });
       }
     }
     void loadTicketDesigns();
     return () => {
       active = false;
     };
-  }, [page, sortedTickets, currentUserId]);
+  }, [page, sortedTickets, currentUserId, designScope]);
   const calendarYear = calendarMonth.getFullYear();
   const calendarMonthIndex = calendarMonth.getMonth();
   const calendarDaysInMonth = new Date(
@@ -2142,29 +2155,39 @@ export default function GroupScreen({
                       setTicketGridWidth(nativeEvent.layout.width)
                     }
                   >
-                    {sortedTickets.map((ticket, index) => (
-                      <View
-                        key={`${ticket.sharedTicketId ?? ticket.date}`}
-                        style={styles.ticketGridCell}
-                      >
-                        <TicketStub
-                          ticket={ticket}
-                          groupName={selectedGroup.name}
-                          index={index}
-                          onPress={() => openTicketMembers(ticket)}
-                          design={
-                            ticket.sharedTicketId &&
-                            ticket.myStatus === SLOT_STATUS_COMPLETED
-                              ? ticketDesigns[ticket.sharedTicketId]
-                              : undefined
-                          }
-                          width={Math.min(
-                            groupTicketMaxWidth,
-                            ticketGridWidth / 4 - groupTicketCellPadding * 2,
-                          )}
-                        />
-                      </View>
-                    ))}
+                    {sortedTickets.map((ticket, index) => {
+                      const sharedTicketId =
+                        ticket.myStatus === SLOT_STATUS_COMPLETED
+                          ? ticket.sharedTicketId
+                          : undefined;
+                      const design =
+                        sharedTicketId !== undefined &&
+                        ticketDesigns.scope === designScope
+                          ? ticketDesigns.entries[sharedTicketId]
+                          : undefined;
+                      return (
+                        <View
+                          key={`${ticket.sharedTicketId ?? ticket.date}`}
+                          style={styles.ticketGridCell}
+                        >
+                          <TicketStub
+                            ticket={ticket}
+                            groupName={selectedGroup.name}
+                            index={index}
+                            onPress={() => openTicketMembers(ticket)}
+                            design={design}
+                            designPending={
+                              sharedTicketId !== undefined &&
+                              design === undefined
+                            }
+                            width={Math.min(
+                              groupTicketMaxWidth,
+                              ticketGridWidth / 4 - groupTicketCellPadding * 2,
+                            )}
+                          />
+                        </View>
+                      );
+                    })}
                     {sortedTickets.length === 0 && (
                       <Text style={styles.noTicketText}>
                         표시할 공동 티켓이 없어요.
@@ -4183,6 +4206,7 @@ const styles = StyleSheet.create({
     maxWidth: groupTicketMaxWidth,
     alignItems: "center",
   },
+  ticketCardPlaceholder: { width: "100%", aspectRatio: 0.5 },
   ticketCardFace: {
     width: "100%",
     aspectRatio: 0.5,
