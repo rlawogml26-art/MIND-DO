@@ -10,6 +10,8 @@ import {
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
+  createVipSubscriptionRequestSchema,
+  vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
@@ -70,6 +72,13 @@ const options: swaggerJsdoc.Options = {
           target: "openapi-3.0",
         }),
         AcquireAssetResponse: z.toJSONSchema(acquireAssetResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        CreateVipSubscriptionRequest: z.toJSONSchema(
+          createVipSubscriptionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        VipSubscriptionResponse: z.toJSONSchema(vipSubscriptionResponseSchema, {
           target: "openapi-3.0",
         }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
