@@ -188,3 +188,17 @@ export const unlinkFormerMemberTicketsResponseSchema = z.object({
 export type UnlinkFormerMemberTicketsResponse = z.infer<
   typeof unlinkFormerMemberTicketsResponseSchema
 >;
+
+export const unlinkFormerMemberTicketParamsSchema = groupIdParamsSchema.extend({
+  sharedTicketId: groupIdParamsSchema.shape.groupId,
+  targetUserId: groupIdParamsSchema.shape.groupId,
+});
+
+export const unlinkFormerMemberTicketResponseSchema = z.object({
+  groupId: positiveIdSchema,
+  sharedTicketId: positiveIdSchema,
+  targetUserId: positiveIdSchema,
+  unlinkedTicketIds: z.array(positiveIdSchema),
+  unlinkedCount: z.number().int().nonnegative(),
+  slotRemoved: z.boolean(),
+});

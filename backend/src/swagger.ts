@@ -27,6 +27,7 @@ import {
   transferGroupLeaderRequestSchema,
   transferGroupLeaderResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
   groupListResponseSchema,
   groupDetailResponseSchema,
   inviteInfoResponseSchema,
@@ -58,6 +59,10 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        UnlinkFormerMemberTicketResponse: z.toJSONSchema(
+          unlinkFormerMemberTicketResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
           target: "openapi-3.0",
         }),
