@@ -49,6 +49,22 @@ export async function getProducts(userId: number) {
   return { isVip, items };
 }
 
+export async function getVipSubscriptionStatus(
+  userId: number,
+  now = new Date(),
+) {
+  const subscription = await repository.findLatestStartedSubscription(
+    userId,
+    now,
+  );
+  if (!subscription) return { isVipActive: false, expiredAt: null };
+  const isVipActive = subscription.expiresAt > now;
+  return {
+    isVipActive,
+    expiredAt: isVipActive ? null : subscription.expiresAt.toISOString(),
+  };
+}
+
 export async function acquireAsset(userId: number, assetId: number) {
   const asset = await repository.findAsset(assetId);
   if (!asset) return ErrorCode.ASSET_NOT_FOUND;

@@ -23,7 +23,10 @@ import {
   photoObjectExists,
 } from "../../lib/photo-storage.js";
 import * as repository from "./shared-tickets.repository.js";
-import { requireStickerPermissions } from "../store/store.service.js";
+import {
+  getVipSubscriptionStatus,
+  requireStickerPermissions,
+} from "../store/store.service.js";
 
 export class SharedTicketNotFoundError extends Error {}
 export class NotInvitedError extends Error {}
@@ -156,6 +159,28 @@ export async function getMyTickets(cookieHeader: string | undefined) {
         photos: await toPhotoResponses(ticket.photos),
       })),
     ),
+  };
+}
+
+export async function getPersonalTicketDetail(
+  cookieHeader: string | undefined,
+  ticketId: number,
+) {
+  const userId = getRequesterId(cookieHeader);
+  const ticket = await repository.findOwnedCompletedTicket(userId, ticketId);
+  if (!ticket) return null;
+  const now = new Date();
+  const [photos, subscriptionStatus] = await Promise.all([
+    toPhotoResponses(ticket.photos),
+    getVipSubscriptionStatus(userId, now),
+  ]);
+  return {
+    ...ticket,
+    status: SLOT_STATUS_COMPLETED,
+    completedAt: ticket.completedAt?.toISOString() ?? null,
+    design: toStoredDesign(ticket.design),
+    photos,
+    subscriptionStatus,
   };
 }
 

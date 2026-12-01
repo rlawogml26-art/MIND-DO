@@ -47,6 +47,13 @@ export async function hasActiveSubscription(userId: number, now: Date) {
   );
 }
 
+export const findLatestStartedSubscription = (userId: number, now: Date) =>
+  getPrismaClient().subscription.findFirst({
+    where: { userId, startedAt: { lte: now } },
+    orderBy: { expiresAt: "desc" },
+    select: { expiresAt: true },
+  });
+
 export async function createAcquisition(
   userId: number,
   assetId: number,
