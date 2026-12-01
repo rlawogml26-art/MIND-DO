@@ -12,6 +12,11 @@ import {
   joinGroupResponseSchema,
   leaveGroupRequestSchema,
   leaveGroupResponseSchema,
+  removeGroupMemberParamsSchema,
+  removeGroupMemberRequestSchema,
+  removeGroupMemberResponseSchema,
+  transferGroupLeaderRequestSchema,
+  transferGroupLeaderResponseSchema,
   unlinkFormerMemberTicketsParamsSchema,
   unlinkFormerMemberTicketsResponseSchema,
   unlinkFormerMemberTicketParamsSchema,
@@ -36,21 +41,25 @@ import {
   getMyGroups,
   joinGroupByInvite,
   leaveGroup,
-  unlinkFormerMemberTickets,
+  removeGroupMember,
+  RemoveGroupMemberError,
+  transferGroupLeader,
+  TransferGroupLeaderError,
   unlinkFormerMemberTicket,
+  unlinkFormerMemberTickets,
   UnlinkFormerMemberTicketsError,
 } from "./groups.service.js";
 
 const unlinkFormerMemberErrors = {
-  group_not_found: {
-    status: 404,
-    code: ErrorCode.GROUP_NOT_FOUND,
-    message: "그룹을 찾을 수 없습니다.",
-  },
   shared_ticket_not_found: {
     status: 404,
     code: ErrorCode.SHARED_TICKET_NOT_FOUND,
     message: "공동 티켓을 찾을 수 없습니다.",
+  },
+  group_not_found: {
+    status: 404,
+    code: ErrorCode.GROUP_NOT_FOUND,
+    message: "그룹을 찾을 수 없습니다.",
   },
   not_group_leader: {
     status: 403,
@@ -69,26 +78,6 @@ const unlinkFormerMemberErrors = {
   },
 };
 
-const unlinkSingleTicketErrors = {
-  group_not_found: unlinkFormerMemberErrors.shared_ticket_not_found,
-  shared_ticket_not_found: unlinkFormerMemberErrors.shared_ticket_not_found,
-  not_group_leader: {
-    status: 403,
-    code: ErrorCode.FORBIDDEN_NOT_GROUP_LEADER,
-    message: "탈퇴자 티켓 연결 제거는 그룹장만 가능합니다.",
-  },
-  member_not_found: {
-    status: 404,
-    code: ErrorCode.TARGET_USER_NOT_FOUND,
-    message: "대상 사용자를 찾을 수 없습니다.",
-  },
-  current_member: {
-    status: 409,
-    code: ErrorCode.MEMBER_STILL_ACTIVE,
-    message: "현재 활동 중인 그룹 멤버의 티켓은 연결을 해제할 수 없습니다.",
-  },
-};
-
 export async function deleteFormerMemberTicketLink(
   req: Request,
   res: Response,
@@ -97,7 +86,7 @@ export async function deleteFormerMemberTicketLink(
   if (!params.success) {
     return res.status(400).json({
       error: {
-        code: ErrorCode.INVALID_PATH_PARAMETER,
+        code: ErrorCode.INVALID_INPUT,
         message: "요청 경로 파라미터가 올바르지 않습니다.",
       },
     });
@@ -116,7 +105,12 @@ export async function deleteFormerMemberTicketLink(
   } catch (error: unknown) {
     if (sendAuthError(res, error)) return;
     if (error instanceof UnlinkFormerMemberTicketsError) {
-      const { status, code, message } = unlinkSingleTicketErrors[error.reason];
+      const { status, code, message } =
+        unlinkFormerMemberErrors[
+          error.reason === "group_not_found"
+            ? "shared_ticket_not_found"
+            : error.reason
+        ];
       return res.status(status).json({ error: { code, message } });
     }
     throw error;
@@ -151,6 +145,39 @@ export const deleteFormerMemberTicketLinks = async (
     if (error instanceof UnlinkFormerMemberTicketsError) {
       const { status, code, message } = unlinkFormerMemberErrors[error.reason];
       return res.status(status).json({ error: { code, message } });
+    }
+    throw error;
+  }
+};
+
+export const deleteGroupMember = async (req: Request, res: Response) => {
+  const params = removeGroupMemberParamsSchema.safeParse(req.params);
+  const body = removeGroupMemberRequestSchema.safeParse(req.body);
+  if (!params.success || !body.success) {
+    return res.status(400).json({
+      error: {
+        code: ErrorCode.INVALID_INPUT,
+        message: "입력값을 확인해주세요.",
+      },
+    });
+  }
+
+  try {
+    const result = await removeGroupMember(
+      req.headers.cookie,
+      params.data.groupId,
+      params.data.userId,
+      body.data.removeTickets,
+    );
+    return res.status(200).json({
+      data: removeGroupMemberResponseSchema.parse(result),
+    });
+  } catch (error: unknown) {
+    if (sendAuthError(res, error)) return;
+    if (error instanceof RemoveGroupMemberError) {
+      return res.status(error.status).json({
+        error: { code: error.code, message: error.message },
+      });
     }
     throw error;
   }
@@ -194,6 +221,65 @@ export const postGroup = async (req: Request, res: Response) => {
           message: `참여 중인 그룹은 최대 ${USER_GROUP_MAX}개까지 가능합니다.`,
         },
       });
+    }
+    throw error;
+  }
+};
+
+const transferGroupLeaderErrors = {
+  invalid_input: {
+    status: 400,
+    code: ErrorCode.INVALID_INPUT,
+    message: "본인에게 그룹장 권한을 넘길 수 없습니다.",
+  },
+  not_group_leader: {
+    status: 403,
+    code: ErrorCode.NOT_GROUP_LEADER,
+    message: "그룹장만 권한을 넘길 수 있습니다.",
+  },
+  default_group_not_allowed: {
+    status: 403,
+    code: ErrorCode.DEFAULT_GROUP_NOT_ALLOWED,
+    message: "기본 1인 그룹에서는 그룹장을 변경할 수 없습니다.",
+  },
+  group_not_found: {
+    status: 404,
+    code: ErrorCode.GROUP_NOT_FOUND,
+    message: "그룹을 찾을 수 없습니다.",
+  },
+  member_not_found: {
+    status: 404,
+    code: ErrorCode.MEMBER_NOT_FOUND,
+    message: "그룹 멤버를 찾을 수 없습니다.",
+  },
+};
+
+export const patchGroupLeader = async (req: Request, res: Response) => {
+  const params = groupIdParamsSchema.safeParse(req.params);
+  const body = transferGroupLeaderRequestSchema.safeParse(req.body);
+  if (!params.success || !body.success) {
+    return res.status(400).json({
+      error: {
+        code: ErrorCode.INVALID_INPUT,
+        message: "입력값을 확인해주세요.",
+      },
+    });
+  }
+
+  try {
+    const result = await transferGroupLeader(
+      req.headers.cookie,
+      params.data.groupId,
+      body.data.userId,
+    );
+    return res
+      .status(200)
+      .json({ data: transferGroupLeaderResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (sendAuthError(res, error)) return;
+    if (error instanceof TransferGroupLeaderError) {
+      const { status, code, message } = transferGroupLeaderErrors[error.reason];
+      return res.status(status).json({ error: { code, message } });
     }
     throw error;
   }

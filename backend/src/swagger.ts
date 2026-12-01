@@ -2,14 +2,16 @@ import type { Express } from "express";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
+  acquireAssetResponseSchema,
   aiDraftsRequestSchema,
   aiDraftsResponseSchema,
-  createTicketSchema,
+  deleteTicketResponseSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
   myTicketListResponseSchema,
+  replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
   issueTicketRequestSchema,
@@ -18,6 +20,10 @@ import {
   joinGroupResponseSchema,
   leaveGroupRequestSchema,
   leaveGroupResponseSchema,
+  removeGroupMemberRequestSchema,
+  removeGroupMemberResponseSchema,
+  transferGroupLeaderRequestSchema,
+  transferGroupLeaderResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   unlinkFormerMemberTicketResponseSchema,
   groupListResponseSchema,
@@ -25,11 +31,11 @@ import {
   inviteInfoResponseSchema,
   signupRequestSchema,
   signupResponseSchema,
+  storeProductsResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
-  updateTicketSchema,
 } from "@mind-do/shared";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
@@ -55,6 +61,12 @@ const options: swaggerJsdoc.Options = {
           unlinkFormerMemberTicketResponseSchema,
           { target: "openapi-3.0" },
         ),
+        StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        AcquireAssetResponse: z.toJSONSchema(acquireAssetResponseSchema, {
+          target: "openapi-3.0",
+        }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
           target: "openapi-3.0",
           io: "input",
@@ -113,6 +125,30 @@ const options: swaggerJsdoc.Options = {
           target: "openapi-3.0",
           io: "output",
         }),
+        TransferGroupLeaderRequest: z.toJSONSchema(
+          transferGroupLeaderRequestSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
+        TransferGroupLeaderResponse: z.toJSONSchema(
+          transferGroupLeaderResponseSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
+        RemoveGroupMemberRequest: z.toJSONSchema(
+          removeGroupMemberRequestSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
+        RemoveGroupMemberResponse: z.toJSONSchema(
+          removeGroupMemberResponseSchema,
+          {
+            target: "openapi-3.0",
+          },
+        ),
         UnlinkFormerMemberTicketsResponse: z.toJSONSchema(
           unlinkFormerMemberTicketsResponseSchema,
           { target: "openapi-3.0" },
@@ -141,6 +177,10 @@ const options: swaggerJsdoc.Options = {
         ),
         CreateSharedTicketRequest: z.toJSONSchema(
           createSharedTicketRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        ReplaceSharedTicketInviteesRequest: z.toJSONSchema(
+          replaceSharedTicketInviteesRequestSchema,
           { target: "openapi-3.0", io: "input" },
         ),
         SharedTicketListResponse: z.toJSONSchema(
@@ -172,13 +212,8 @@ const options: swaggerJsdoc.Options = {
           }),
           { target: "openapi-3.0" },
         ),
-        CreateTicketInput: z.toJSONSchema(createTicketSchema, {
+        DeleteTicketResponse: z.toJSONSchema(deleteTicketResponseSchema, {
           target: "openapi-3.0",
-          io: "input",
-        }),
-        UpdateTicketInput: z.toJSONSchema(updateTicketSchema, {
-          target: "openapi-3.0",
-          io: "input",
         }),
       },
     },
@@ -192,7 +227,7 @@ const options: swaggerJsdoc.Options = {
   apis: [
     fileURLToPath(
       new URL(
-        "./modules/{ai-drafts,auth,groups,shared-tickets,ticket,users}/*.routes.{ts,js}",
+        "./modules/{ai-drafts,auth,groups,shared-tickets,store,users}/*.routes.{ts,js}",
         import.meta.url,
       ),
     ).replaceAll("\\", "/"),

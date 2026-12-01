@@ -26,6 +26,11 @@ enum SubscriptionPlan {
   YEARLY
 }
 
+enum AssetAcquisitionType {
+  FREE
+  VIP
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   email           String    @unique @db.VarChar(255)
@@ -222,12 +227,13 @@ model Asset {
 }
 
 model Purchase {
-  id          Int       @id @default(autoincrement())
-  userId      Int       @map("user_id")
-  assetId     Int       @map("asset_id")
-  paidPrice   Int       @map("paid_price")
-  purchasedAt DateTime  @default(now()) @map("purchased_at")
-  refundedAt  DateTime? @map("refunded_at")
+  id              Int                   @id @default(autoincrement())
+  userId          Int                   @map("user_id")
+  assetId         Int                   @map("asset_id")
+  paidPrice       Int                   @map("paid_price")
+  acquisitionType AssetAcquisitionType? @map("acquisition_type")
+  purchasedAt     DateTime              @default(now()) @map("purchased_at")
+  refundedAt      DateTime?             @map("refunded_at")
 
   user  User  @relation(fields: [userId], references: [id])
   asset Asset @relation(fields: [assetId], references: [id])
