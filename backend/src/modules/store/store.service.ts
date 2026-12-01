@@ -6,6 +6,20 @@ type Purchase = NonNullable<
   Awaited<ReturnType<typeof repository.findPurchase>>
 >;
 
+const isFreeSticker = (asset: { price: number; vipIncluded: boolean }) =>
+  asset.price === 0 && !asset.vipIncluded;
+
+export class StickerPermissionError extends Error {
+  constructor(
+    readonly code:
+      | ErrorCode.INVALID_STICKER_ID
+      | ErrorCode.FORBIDDEN_VIP_STICKER
+      | ErrorCode.FORBIDDEN_STICKER_ACCESS,
+  ) {
+    super(code);
+  }
+}
+
 const ownsProduct = (
   purchase: Purchase | undefined,
   isVip: boolean,
@@ -46,7 +60,7 @@ export async function acquireAsset(userId: number, assetId: number) {
       ? ErrorCode.PAYMENT_REQUIRED
       : ErrorCode.ALREADY_OWNED_ASSET;
   }
-  const isFree = asset.price === 0 && !asset.vipIncluded;
+  const isFree = isFreeSticker(asset);
   if (!isFree && !(isVip && asset.vipIncluded))
     return ErrorCode.PAYMENT_REQUIRED;
 
@@ -62,4 +76,63 @@ export async function acquireAsset(userId: number, assetId: number) {
     paidPrice: acquired.paidPrice,
     purchasedAt: acquired.purchasedAt.toISOString(),
   };
+}
+
+async function getStickerAccess(userId: number, stickerIds: readonly number[]) {
+  const ids = [...new Set(stickerIds)];
+  const [assets, isVipActive] = await Promise.all([
+    repository.findProducts(userId, ids),
+    repository.hasActiveSubscription(userId, new Date()),
+  ]);
+  const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
+  const items = ids.flatMap((stickerId) => {
+    const asset = assetsById.get(stickerId);
+    if (!asset) return [];
+    const { name, vipIncluded, purchases } = asset;
+    const canUse =
+      isFreeSticker(asset) ||
+      ownsProduct(purchases[0], isVipActive, vipIncluded);
+    const reason = canUse
+      ? null
+      : vipIncluded && !isVipActive
+        ? ("VIP_SUBSCRIPTION_REQUIRED" as const)
+        : ("PURCHASE_REQUIRED" as const);
+    return [{ stickerId, name, vipIncluded, canUse, reason }];
+  });
+  return { ids, isVipActive, items };
+}
+
+export async function checkStickerPermissions(
+  userId: number,
+  stickerIds: readonly number[],
+) {
+  const { ids, isVipActive, items } = await getStickerAccess(
+    userId,
+    stickerIds,
+  );
+  if (ids.length !== items.length)
+    throw new StickerPermissionError(ErrorCode.INVALID_STICKER_ID);
+  const unauthorizedStickerIds = items
+    .filter((item) => !item.canUse)
+    .map((item) => item.stickerId);
+  return {
+    isVipActive,
+    allowed: unauthorizedStickerIds.length === 0,
+    unauthorizedStickerIds,
+    items,
+  };
+}
+
+export async function requireStickerPermissions(
+  userId: number,
+  stickerIds: readonly number[],
+) {
+  if (stickerIds.length === 0) return;
+  const result = await checkStickerPermissions(userId, stickerIds);
+  if (result.allowed) return;
+  throw new StickerPermissionError(
+    result.items.some((item) => item.reason === "VIP_SUBSCRIPTION_REQUIRED")
+      ? ErrorCode.FORBIDDEN_VIP_STICKER
+      : ErrorCode.FORBIDDEN_STICKER_ACCESS,
+  );
 }

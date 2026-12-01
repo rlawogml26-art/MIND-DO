@@ -61,7 +61,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       403:
- *         description: 공동 티켓 초대자가 아님 (NOT_INVITED)
+ *         description: 발권 또는 스티커 권한 없음 (NOT_INVITED, FORBIDDEN_VIP_STICKER, FORBIDDEN_STICKER_ACCESS)
  *         content:
  *           application/json:
  *             schema:
@@ -170,7 +170,7 @@ router.get("/:sharedTicketId", getSharedTicket);
  *                 data:
  *                   $ref: '#/components/schemas/IssuedTicketResponse'
  *       400:
- *         description: 입력값 검증 실패 (INVALID_INPUT), 내 슬롯 사진이 아니거나 S3에 없음 (INVALID_PHOTO_KEY), 디자인이 카탈로그와 맞지 않음 (INVALID_DESIGN)
+ *         description: 입력값 검증 실패 (INVALID_INPUT), 사진 검증 실패 (INVALID_PHOTO_KEY), 디자인 검증 실패 (INVALID_DESIGN), 스티커 ID 오류 (INVALID_STICKER_ID)
  *         content:
  *           application/json:
  *             schema:

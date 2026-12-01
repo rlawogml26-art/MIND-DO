@@ -34,6 +34,8 @@ import {
   signupRequestSchema,
   signupResponseSchema,
   storeProductsResponseSchema,
+  stickerPermissionRequestSchema,
+  stickerPermissionResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
@@ -59,6 +61,14 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        StickerPermissionRequest: z.toJSONSchema(
+          stickerPermissionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        StickerPermissionResponse: z.toJSONSchema(
+          stickerPermissionResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         UnlinkFormerMemberTicketResponse: z.toJSONSchema(
           unlinkFormerMemberTicketResponseSchema,
           { target: "openapi-3.0" },
