@@ -449,3 +449,19 @@ export const removeInvitee = ({
     await unlinkInvitees(transaction, sharedTicketId, [inviteeUserId]);
     return { status: "removed" as const };
   });
+
+export const findActivePersonalTicket = (ticketId: number) =>
+  getPrismaClient().ticket.findFirst({
+    where: { id: ticketId, deletedAt: null },
+    select: { userId: true, sharedTicketId: true },
+  });
+
+export const softDeleteOwnedPersonalTicket = (
+  ticketId: number,
+  userId: number,
+) =>
+  getPrismaClient().$executeRaw`
+    UPDATE tickets
+    SET deleted_at = CURRENT_TIMESTAMP(3), shared_ticket_id = NULL
+    WHERE id = ${ticketId} AND user_id = ${userId} AND deleted_at IS NULL
+  `;
