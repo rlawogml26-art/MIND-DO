@@ -26,6 +26,11 @@ enum SubscriptionPlan {
   YEARLY
 }
 
+enum AssetAcquisitionType {
+  FREE
+  VIP
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   email           String    @unique @db.VarChar(255)
@@ -207,6 +212,7 @@ model TicketImage {
 
 // Store 판매 에셋(스티커·폰트, 요구사항 정의서 v2.2). 템플릿·프레임은 판매하지 않는다.
 model Asset {
+  googlePlayProductId String? @unique @map("google_play_product_id") @db.VarChar(255)
   id          Int       @id @default(autoincrement())
   type        AssetType
   name        String    @db.VarChar(100)
@@ -222,12 +228,16 @@ model Asset {
 }
 
 model Purchase {
-  id          Int       @id @default(autoincrement())
-  userId      Int       @map("user_id")
-  assetId     Int       @map("asset_id")
-  paidPrice   Int       @map("paid_price")
-  purchasedAt DateTime  @default(now()) @map("purchased_at")
-  refundedAt  DateTime? @map("refunded_at")
+  googlePlayOrderId String? @unique @map("google_play_order_id") @db.VarChar(255)
+  googlePlayTokenHash String? @unique @map("google_play_token_hash") @db.Char(64)
+  googlePlayAcknowledgedAt DateTime? @map("google_play_acknowledged_at")
+  id              Int                   @id @default(autoincrement())
+  userId          Int                   @map("user_id")
+  assetId         Int                   @map("asset_id")
+  paidPrice       Int                   @map("paid_price")
+  acquisitionType AssetAcquisitionType? @map("acquisition_type")
+  purchasedAt     DateTime              @default(now()) @map("purchased_at")
+  refundedAt      DateTime?             @map("refunded_at")
 
   user  User  @relation(fields: [userId], references: [id])
   asset Asset @relation(fields: [assetId], references: [id])

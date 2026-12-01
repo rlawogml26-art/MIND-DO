@@ -7,6 +7,7 @@ import invitesRouter from "./modules/groups/invites.routes.js";
 import groupSharedTicketsRouter from "./modules/shared-tickets/group-shared-tickets.routes.js";
 import sharedTicketsRouter from "./modules/shared-tickets/shared-tickets.routes.js";
 import aiDraftsRouter from "./modules/ai-drafts/ai-drafts.routes.js";
+import storeRouter from "./modules/store/store.routes.js";
 import ticketRouter from "./modules/ticket/ticket.routes.js";
 import usersRouter from "./modules/users/users.routes.js";
 import { setupSwagger } from "./swagger.js";
@@ -34,6 +35,7 @@ app.use("/api/groups", groupSharedTicketsRouter);
 app.use("/api/invites", invitesRouter);
 app.use("/api/shared-tickets", sharedTicketsRouter);
 app.use("/api/users", usersRouter);
+app.use("/api/store", storeRouter);
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) {
