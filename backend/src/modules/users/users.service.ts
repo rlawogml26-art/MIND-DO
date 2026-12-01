@@ -31,15 +31,13 @@ export const getPurchaseHistory = async (
       status: purchase.refundedAt ? "REFUNDED" : "PURCHASED",
       refundedAt: purchase.refundedAt?.toISOString() ?? null,
     })),
-    subscriptions: isVipActive
-      ? []
-      : history.subscriptions.map((subscription) => ({
-          id: subscription.id,
-          plan: subscription.plan,
-          startedAt: subscription.startedAt.toISOString(),
-          expiresAt: subscription.expiresAt.toISOString(),
-          canceledAt: subscription.canceledAt?.toISOString() ?? null,
-        })),
+    subscriptions: history.subscriptions.map((subscription) => ({
+      id: subscription.id,
+      plan: subscription.plan,
+      startedAt: subscription.startedAt.toISOString(),
+      expiresAt: subscription.expiresAt.toISOString(),
+      canceledAt: subscription.canceledAt?.toISOString() ?? null,
+    })),
   };
 };
 

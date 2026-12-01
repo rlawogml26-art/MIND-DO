@@ -717,28 +717,44 @@ function paymentHistoryRows(
       : history.purchases.map((purchase) => ({
           key: `purchase-${purchase.id}`,
           timestamp: purchase.purchasedAt,
+          isActiveSubscription: false,
           title: purchase.title,
           detail:
             historyPrice.format(purchase.paidPrice) +
             (purchase.status === "REFUNDED" ? " · 환불됨" : ""),
           date: historyDate.format(new Date(purchase.purchasedAt)),
         }));
+  const now = Date.now();
   const subscriptions =
     category === "디자인"
       ? []
-      : history.subscriptions.map((subscription) => ({
-          key: `subscription-${subscription.id}`,
-          timestamp: subscription.startedAt,
-          title: `MEMO:RE VIP ${subscription.plan === "MONTHLY" ? "월간" : "연간"}`,
-          detail:
-            `만료 ${historyDate.format(new Date(subscription.expiresAt))}` +
-            (subscription.canceledAt
-              ? ` · 해지 ${historyDate.format(new Date(subscription.canceledAt))}`
-              : ""),
-          date: historyDate.format(new Date(subscription.startedAt)),
-        }));
-  return [...purchases, ...subscriptions].sort((left, right) =>
-    right.timestamp.localeCompare(left.timestamp),
+      : history.subscriptions.map((subscription) => {
+          const expiresAt = new Date(subscription.expiresAt);
+          const isActiveSubscription = expiresAt.getTime() > now;
+          const details = [`만료 ${historyDate.format(expiresAt)}`];
+          if (isActiveSubscription) {
+            details.unshift(
+              subscription.canceledAt ? "이용 중 (해지 예정)" : "이용 중",
+            );
+          }
+          if (subscription.canceledAt) {
+            details.push(
+              `해지 ${historyDate.format(new Date(subscription.canceledAt))}`,
+            );
+          }
+          return {
+            key: `subscription-${subscription.id}`,
+            timestamp: subscription.startedAt,
+            isActiveSubscription,
+            title: `MEMO:RE VIP ${subscription.plan === "MONTHLY" ? "월간" : "연간"}`,
+            detail: details.join(" · "),
+            date: historyDate.format(new Date(subscription.startedAt)),
+          };
+        });
+  return [...purchases, ...subscriptions].sort(
+    (left, right) =>
+      Number(right.isActiveSubscription) - Number(left.isActiveSubscription) ||
+      right.timestamp.localeCompare(left.timestamp),
   );
 }
 
@@ -1177,7 +1193,7 @@ export default function MenuExperience({
       emptyMessage = "결제 내역을 불러오지 못했습니다.";
     else if (!history) emptyMessage = "결제 내역을 불러오는 중입니다.";
     else if (historyCategory === "구독") {
-      emptyMessage = history.isVipActive ? "" : "구독 내역이 없습니다.";
+      emptyMessage = "구독 내역이 없습니다.";
     }
     return (
       <View style={menuStyles.fill}>

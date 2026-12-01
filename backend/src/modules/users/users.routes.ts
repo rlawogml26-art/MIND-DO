@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { getMe, getMyPurchaseHistory, getMyTicketList } from "./users.controller.js";
+import {
+  getMe,
+  getMyPurchaseHistory,
+  getMyTicketList,
+} from "./users.controller.js";
 import { deleteVip, postVip } from "./vip.controller.js";
 
 const router = Router();
@@ -123,7 +127,7 @@ router.delete("/me/vip", deleteVip);
  * /api/users/me/purchases:
  *   get:
  *     summary: 내 구매 및 구독 이력 조회
- *     description: 유료 스티커 구매와 환불을 최신순으로 반환합니다. 현재 VIP 이용 기간 중에는 구독 이력이 비어 있고, 이용 기간이 끝나면 과거 구독 기간과 해지일을 반환합니다.
+ *     description: 유료 스티커 구매와 환불, 이미 시작된 VIP 구독의 현재 및 과거 이력을 반환합니다.
  *     tags: [사용자]
  *     security:
  *       - AccessTokenCookie: []
