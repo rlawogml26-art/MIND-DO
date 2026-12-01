@@ -22,7 +22,6 @@ import {
   TextAlign,
   loadData,
   useCanvasRef,
-  useImage,
   type SkImage,
   type SkPath,
 } from "@shopify/react-native-skia";
@@ -55,34 +54,59 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
   snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
 };
 
-function useTicketImage(source: string | number | null, trackLoading: boolean) {
-  const image = useImage(trackLoading ? null : source);
-  const trackedSource = trackLoading ? source : null;
+// Only bundled design assets are shared between ticket renderers.
+const designImages = new Map<number, SkImage>();
+const pendingDesignImages = new Map<number, Promise<SkImage | null>>();
+
+function loadImage(source: string | number) {
+  return Promise.resolve()
+    .then(() =>
+      loadData(source, (data) => Skia.Image.MakeImageFromEncoded(data)),
+    )
+    .catch(() => null);
+}
+
+function loadDesignImage(source: number) {
+  const cached = designImages.get(source);
+  if (cached) return Promise.resolve(cached);
+  const pending = pendingDesignImages.get(source);
+  if (pending) return pending;
+
+  const loading = loadImage(source).then((image) => {
+    if (image) designImages.set(source, image);
+    pendingDesignImages.delete(source);
+    return image;
+  });
+  pendingDesignImages.set(source, loading);
+  return loading;
+}
+
+function useTicketImage(source: string | number | null) {
   const [loaded, setLoaded] = useState<{
     source: string | number;
     image: SkImage | null;
   }>();
+  const cached =
+    typeof source === "number" ? designImages.get(source) : undefined;
   useEffect(() => {
-    if (trackedSource === null) return;
+    if (source === null || cached) return;
     let active = true;
-    void loadData(trackedSource, (data) =>
-      Skia.Image.MakeImageFromEncoded(data),
-    )
-      .catch(() => null)
-      .then((image) => {
-        if (active) setLoaded({ source: trackedSource, image });
-      });
+    const loading =
+      typeof source === "number" ? loadDesignImage(source) : loadImage(source);
+    void loading.then((image) => {
+      if (active) setLoaded({ source, image });
+    });
     return () => {
       active = false;
     };
-  }, [trackedSource]);
-  if (!trackLoading) return image;
-  return loaded?.source === source ? loaded.image : undefined;
+  }, [source, cached]);
+  return cached ?? (loaded?.source === source ? loaded.image : undefined);
 }
 
 // 글꼴 id → 기기 글꼴 이름.
@@ -267,9 +291,9 @@ export default function TicketRenderer({
   const showBody = part !== "stub" && !back;
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
-  const stubImg = useTicketImage(stubSource, showPhotoLoading);
-  const underImg = useTicketImage(underSource, showPhotoLoading);
-  const overImg = useTicketImage(overSource, showPhotoLoading);
+  const stubImg = useTicketImage(stubSource);
+  const underImg = useTicketImage(underSource);
+  const overImg = useTicketImage(overSource);
   // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)
   const displayPhotos = useDisplayPhotos(
     showBody && !preparedPhotoUris
@@ -277,19 +301,18 @@ export default function TicketRenderer({
       : [],
   );
   const shownPhotos = showBody ? (preparedPhotoUris ?? displayPhotos) : [];
-  const p0 = useTicketImage(shownPhotos[0] ?? null, showPhotoLoading);
-  const p1 = useTicketImage(shownPhotos[1] ?? null, showPhotoLoading);
-  const p2 = useTicketImage(shownPhotos[2] ?? null, showPhotoLoading);
-  const p3 = useTicketImage(shownPhotos[3] ?? null, showPhotoLoading);
+  const p0 = useTicketImage(shownPhotos[0] ?? null);
+  const p1 = useTicketImage(shownPhotos[1] ?? null);
+  const p2 = useTicketImage(shownPhotos[2] ?? null);
+  const p3 = useTicketImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
   const canvasRef = useCanvasRef();
   const photoImages = [p0, p1, p2, p3];
-  const imageByFile = new Map<string, SkImage | null>([
-    [images[0]?.file ?? "", stubImg ?? null],
-    [images[1]?.file ?? "", underImg ?? null],
-    [images[2]?.file ?? "", overImg ?? null],
-  ]);
+  const imageByFile = new Map<string, SkImage>();
+  if (images[0] && stubImg) imageByFile.set(images[0].file, stubImg);
+  if (images[1] && underImg) imageByFile.set(images[1].file, underImg);
+  if (images[2] && overImg) imageByFile.set(images[2].file, overImg);
   useImperativeHandle(snapshotRef, () => async () => {
     if (!list || !canvasRef.current) return null;
     const ready = list.ops.every((op) => {
@@ -319,26 +342,34 @@ export default function TicketRenderer({
   const transform = rotated
     ? [{ scale }, { translateX: list.height }, { rotate: Math.PI / 2 }]
     : [{ scale }];
-  if (showPhotoLoading) {
-    const expectedImages = showBody
-      ? photoImages.slice(0, photoUris.length)
-      : [];
-    if (stubSource !== null) expectedImages.push(stubImg);
-    if (underSource !== null) expectedImages.push(underImg);
-    if (overSource !== null) expectedImages.push(overImg);
-    const failed = expectedImages.includes(null);
-    if (failed || expectedImages.includes(undefined)) {
-      return (
-        <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
-          {!failed && <ActivityIndicator />}
+  const expectedImages = showBody ? photoImages.slice(0, photoUris.length) : [];
+  if (images[0]) expectedImages.push(stubSource === null ? null : stubImg);
+  if (showBody && images[1]) {
+    expectedImages.push(underSource === null ? null : underImg);
+  }
+  if (showBody && images[2]) {
+    expectedImages.push(overSource === null ? null : overImg);
+  }
+  const failed = expectedImages.includes(null);
+  if (failed || expectedImages.includes(undefined)) {
+    return (
+      <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
+        {!failed && (
+          <ActivityIndicator
+            accessibilityLabel={
+              showPhotoLoading ? undefined : "티켓을 불러오는 중이에요."
+            }
+          />
+        )}
+        {showPhotoLoading && (
           <Text accessibilityLiveRegion="polite">
             {failed
               ? "티켓 이미지를 불러오지 못했어요."
               : "티켓을 불러오는 중이에요."}
           </Text>
-        </View>
-      );
-    }
+        )}
+      </View>
+    );
   }
 
   const render = (op: DrawOp, i: number) => {
