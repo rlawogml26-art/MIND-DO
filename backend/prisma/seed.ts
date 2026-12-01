@@ -46,12 +46,12 @@ async function main() {
     select: { id: true },
   });
 
-  console.log(`테스트 사용자 준비 완료 (userId: ${user.id})`);
+  process.stdout.write(`테스트 사용자 준비 완료 (userId: ${user.id})\n`);
 }
 
 main()
-  .catch((error: unknown) => {
-    console.error("seed 실패", error);
+  .catch(() => {
+    process.stderr.write("seed 실패\n");
     process.exitCode = 1;
   })
   .finally(async () => {
