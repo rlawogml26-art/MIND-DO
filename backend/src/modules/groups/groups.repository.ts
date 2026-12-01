@@ -265,8 +265,6 @@ type LeaveGroupInput = {
   keepTickets: boolean;
 };
 
-// 그룹 나가기. 개인 티켓 원본은 지우지 않는다 (원본 삭제와 다른 동작).
-// 나간 사람의 티켓·슬롯 정리는 나가기와 같은 잠금 안에서 해야 해서, 그룹 기능 안에서 티켓·초대자 표를 함께 고친다.
 async function lockActiveGroup(
   transaction: Prisma.TransactionClient,
   groupId: number,
@@ -322,8 +320,12 @@ export const transferGroupLeader = (
     return { status: "transferred" as const, leaderId };
   });
 
+// 그룹 나가기. 개인 티켓 원본은 지우지 않는다 (원본 삭제와 다른 동작).
+// 나간 사람의 티켓·슬롯 정리는 나가기와 같은 잠금 안에서 해야 해서, 그룹 기능 안에서 티켓·초대자 표를 함께 고친다.
 export const leaveGroup = ({ groupId, userId, keepTickets }: LeaveGroupInput) =>
   getPrismaClient().$transaction(async (transaction) => {
+    // 같은 그룹에서 동시에 나가거나 들어오는 요청을 한 줄로 세워, 마지막 두 명이 동시에 나가도
+    // 멤버 0명인 그룹이 남지 않게 한다.
     const group = await lockActiveGroup(transaction, groupId);
     if (!group) return { status: "group_not_found" as const };
 
