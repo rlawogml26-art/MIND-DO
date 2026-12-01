@@ -1,7 +1,4 @@
 import {
-  PHOTO_CONTENT_TYPES,
-  PHOTO_UPLOAD_MAX_SIZE_BYTES,
-  PHOTO_UPLOAD_MIN_SIZE_BYTES,
   SLOT_STATUS_COMPLETED,
   SLOT_STATUS_EMPTY,
   ticketDesignSchema,
@@ -11,15 +8,14 @@ import {
   type SharedTicketSummary,
   type SharedTicketPhotoUploadRequest,
 } from "@mind-do/shared";
-import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
-import { S3Client } from "@aws-sdk/client-s3";
-import { randomUUID } from "node:crypto";
 import {
   getAccessTokenFromCookieHeader,
   getAuthenticatedUserId,
 } from "../auth/auth.service.js";
 import {
+  createPhotoUpload,
   createPhotoViewUrl,
+  getPhotoUploadExpiresInSeconds,
   photoObjectExists,
 } from "../../lib/photo-storage.js";
 import * as repository from "./shared-tickets.repository.js";
@@ -35,31 +31,6 @@ export class InvalidPhotoKeyError extends Error {}
 export class InvalidDesignError extends Error {}
 export class NotSharedTicketEditorError extends Error {}
 export class InviteeNotFoundError extends Error {}
-
-const PHOTO_EXTENSIONS: Record<(typeof PHOTO_CONTENT_TYPES)[number], string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-};
-
-function getUploadConfiguration() {
-  const bucket = process.env["S3_BUCKET_NAME"];
-  const region = process.env["AWS_REGION"];
-  if (!bucket) throw new Error("환경변수 S3_BUCKET_NAME이 필요합니다.");
-  if (!region) throw new Error("환경변수 AWS_REGION이 필요합니다.");
-
-  const rawExpiresIn = process.env["S3_UPLOAD_URL_EXPIRES_IN_SECONDS"]?.trim();
-  if (!rawExpiresIn) {
-    throw new Error("환경변수 S3_UPLOAD_URL_EXPIRES_IN_SECONDS가 필요합니다.");
-  }
-  const expiresInSeconds = Number(rawExpiresIn);
-  if (!Number.isSafeInteger(expiresInSeconds) || expiresInSeconds <= 0) {
-    throw new Error(
-      "환경변수 S3_UPLOAD_URL_EXPIRES_IN_SECONDS은(는) 양의 정수여야 합니다.",
-    );
-  }
-
-  return { bucket, region, expiresInSeconds };
-}
 
 export const createSharedTicketPhotoUploadUrls = async (
   cookieHeader: string | undefined,
@@ -81,31 +52,16 @@ export const createSharedTicketPhotoUploadUrls = async (
     throw new TicketAlreadyCompletedError();
   }
 
-  const { bucket, region, expiresInSeconds } = getUploadConfiguration();
-  const s3Client = new S3Client({ region });
+  const expiresInSeconds = getPhotoUploadExpiresInSeconds();
   const uploads = await Promise.all(
-    input.files.map(async ({ contentType }) => {
-      const photoKey = `tickets/${sharedTicketId}/${userId}/${randomUUID()}.${PHOTO_EXTENSIONS[contentType]}`;
-      const { url, fields } = await createPresignedPost(s3Client, {
-        Bucket: bucket,
-        Key: photoKey,
-        Expires: expiresInSeconds,
-        Fields: { key: photoKey, "Content-Type": contentType },
-        Conditions: [
-          [
-            "content-length-range",
-            PHOTO_UPLOAD_MIN_SIZE_BYTES,
-            PHOTO_UPLOAD_MAX_SIZE_BYTES,
-          ],
-          { key: photoKey },
-          { "Content-Type": contentType },
-        ],
-      });
-
-      return { photoKey, url, fields };
-    }),
+    input.files.map(({ contentType }) =>
+      createPhotoUpload(
+        `tickets/${sharedTicketId}/${userId}`,
+        contentType,
+        expiresInSeconds,
+      ),
+    ),
   );
-
   return { uploads, expiresInSeconds };
 };
 

@@ -3,6 +3,10 @@ import {
   currentUserResponseSchema,
   ErrorCode,
   myTicketListResponseSchema,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
 } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
@@ -32,6 +36,63 @@ export const getMe = async (req: Request, res: Response) => {
     return respondToAuthError(error, res);
   }
 };
+
+const invalidProfileInput = (res: Response) =>
+  res.status(400).json({
+    error: {
+      code: ErrorCode.INVALID_PROFILE_INPUT,
+      message: "프로필 입력값이 올바르지 않습니다.",
+    },
+  });
+
+export async function patchMeProfile(req: Request, res: Response) {
+  const body = updateProfileRequestSchema.safeParse(req.body);
+  if (!body.success) return invalidProfileInput(res);
+  try {
+    const profile = await service.updateProfile(req.headers.cookie, body.data);
+    return res
+      .status(200)
+      .json({ data: updateProfileResponseSchema.parse(profile) });
+  } catch (error: unknown) {
+    return respondToProfileError(error, res);
+  }
+}
+
+export async function postMeProfilePhotoUpload(req: Request, res: Response) {
+  const body = profilePhotoUploadRequestSchema.safeParse(req.body);
+  if (!body.success) return invalidProfileInput(res);
+  try {
+    const upload = await service.createProfilePhotoUpload(
+      req.headers.cookie,
+      body.data,
+    );
+    return res
+      .status(200)
+      .json({ data: profilePhotoUploadResponseSchema.parse(upload) });
+  } catch (error: unknown) {
+    return respondToProfileError(error, res);
+  }
+}
+
+function respondToProfileError(error: unknown, res: Response) {
+  if (error instanceof service.UserNotFoundError) {
+    return res.status(404).json({
+      error: {
+        code: ErrorCode.USER_NOT_FOUND,
+        message: "사용자를 찾을 수 없습니다.",
+      },
+    });
+  }
+  if (error instanceof service.InvalidProfileImageError) {
+    return res.status(422).json({
+      error: {
+        code: ErrorCode.INVALID_PROFILE_IMAGE,
+        message: "유효하지 않은 프로필 사진입니다.",
+      },
+    });
+  }
+  return respondToAuthError(error, res);
+}
 
 function respondToAuthError(error: unknown, res: Response) {
   if (error instanceof AccessTokenExpiredError) {

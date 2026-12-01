@@ -1,6 +1,9 @@
 // API 에러 코드 (응답의 error.code). 앱은 이 값과 HTTP 상태 코드로 판단하고 message 문구로 판단하지 않는다.
 // 이름과 상황은 노션 "API 공통 규칙"의 에러 코드 목록을 따른다. 기존 코드는 이미 쓰고 있으므로 지우거나 이름을 바꾸지 않는다.
 export enum ErrorCode {
+  INVALID_PROFILE_INPUT = "INVALID_PROFILE_INPUT",
+  INVALID_PROFILE_IMAGE = "INVALID_PROFILE_IMAGE",
+  USER_NOT_FOUND = "USER_NOT_FOUND",
   // 기존 코드 (변경 금지)
   INVALID_INPUT = "INVALID_INPUT", // 400 입력 형식·길이·개수 위반 (명세의 VALIDATION_ERROR와 같은 뜻)
   TICKET_NOT_FOUND = "TICKET_NOT_FOUND", // 404 개인 티켓이 없거나(삭제 포함) 볼 권한이 없음
