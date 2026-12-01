@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
+  acquireAssetResponseSchema,
   aiDraftsRequestSchema,
   aiDraftsResponseSchema,
   createTicketSchema,
@@ -9,6 +10,9 @@ import {
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
+  googlePlayCheckoutResponseSchema,
+  googlePlayPurchaseRequestSchema,
+  googlePlayPurchaseResponseSchema,
   myTicketListResponseSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
@@ -23,6 +27,7 @@ import {
   inviteInfoResponseSchema,
   signupRequestSchema,
   signupResponseSchema,
+  storeProductsResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
@@ -42,6 +47,11 @@ const options: swaggerJsdoc.Options = {
     },
     components: {
       securitySchemes: {
+        PubSubPushToken: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
         AccessTokenCookie: {
           type: "apiKey",
           in: "cookie",
@@ -49,6 +59,24 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        GooglePlayCheckoutResponse: z.toJSONSchema(
+          googlePlayCheckoutResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        GooglePlayPurchaseRequest: z.toJSONSchema(
+          googlePlayPurchaseRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        GooglePlayPurchaseResponse: z.toJSONSchema(
+          googlePlayPurchaseResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        AcquireAssetResponse: z.toJSONSchema(acquireAssetResponseSchema, {
+          target: "openapi-3.0",
+        }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
           target: "openapi-3.0",
           io: "input",
@@ -182,7 +210,7 @@ const options: swaggerJsdoc.Options = {
   apis: [
     fileURLToPath(
       new URL(
-        "./modules/{ai-drafts,auth,groups,shared-tickets,ticket,users}/*.routes.{ts,js}",
+        "./modules/{ai-drafts,auth,groups,shared-tickets,store,ticket,users}/*.routes.{ts,js}",
         import.meta.url,
       ),
     ).replaceAll("\\", "/"),
