@@ -77,6 +77,14 @@ export const createSharedTicketRequestSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length),
 });
 
+export const replaceSharedTicketInviteesRequestSchema = z.object({
+  inviteeIds: z
+    .array(positiveIdSchema)
+    .min(1)
+    .max(GROUP_MAX_MEMBERS)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+
 // design은 여기서 검사하지 않는다. 형식이 틀리면 INVALID_INPUT이 아니라 INVALID_DESIGN으로 알려야 해서
 // 서버가 ticketDesignSchema로 따로 검사한다.
 export const issueTicketRequestSchema = z.object({

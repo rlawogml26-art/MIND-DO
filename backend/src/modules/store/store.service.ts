@@ -94,15 +94,11 @@ export async function acquireAsset(userId: number, assetId: number) {
   };
 }
 
-async function getStickerAccess(
-  userId: number,
-  stickerIds: readonly number[],
-  now = new Date(),
-) {
+async function getStickerAccess(userId: number, stickerIds: readonly number[]) {
   const ids = [...new Set(stickerIds)];
   const [assets, isVipActive] = await Promise.all([
     repository.findProducts(userId, ids),
-    repository.hasActiveSubscription(userId, now),
+    repository.hasActiveSubscription(userId, new Date()),
   ]);
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const items = ids.flatMap((stickerId) => {
@@ -154,16 +150,5 @@ export async function requireStickerPermissions(
     result.items.some((item) => item.reason === "VIP_SUBSCRIPTION_REQUIRED")
       ? ErrorCode.FORBIDDEN_VIP_STICKER
       : ErrorCode.FORBIDDEN_STICKER_ACCESS,
-  );
-}
-
-export async function getUsableStickerIds(
-  userId: number,
-  stickerIds: readonly number[],
-  now?: Date,
-) {
-  const { items } = await getStickerAccess(userId, stickerIds, now);
-  return new Set(
-    items.filter((item) => item.canUse).map((item) => item.stickerId),
   );
 }
