@@ -383,7 +383,7 @@ export const getPersonalTicketById = async (req: Request, res: Response) => {
     return sendError(
       res,
       400,
-      ErrorCode.INVALID_TICKET_ID,
+      ErrorCode.INVALID_INPUT,
       "유효하지 않은 티켓 ID입니다.",
     );
   try {

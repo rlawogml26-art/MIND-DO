@@ -197,8 +197,7 @@ export async function getPersonalTicketDetail(
   const ticket = await repository.findOwnedCompletedTicket(userId, ticketId);
   if (!ticket) return null;
   const now = new Date();
-  const [designs, photos, subscriptionStatus] = await Promise.all([
-    filterStoredDesigns(userId, [ticket.design], now),
+  const [photos, subscriptionStatus] = await Promise.all([
     toPhotoResponses(ticket.photos),
     getVipSubscriptionStatus(userId, now),
   ]);
@@ -206,7 +205,7 @@ export async function getPersonalTicketDetail(
     ...ticket,
     status: SLOT_STATUS_COMPLETED,
     completedAt: ticket.completedAt?.toISOString() ?? null,
-    design: designs[0] ?? null,
+    design: toStoredDesign(ticket.design),
     photos,
     subscriptionStatus,
   };

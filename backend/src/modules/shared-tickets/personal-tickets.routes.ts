@@ -24,7 +24,7 @@ const router = Router();
  *               type: object
  *               properties:
  *                 data: { $ref: '#/components/schemas/PersonalTicketDetailResponse' }
- *       '400': { description: 티켓 ID 오류 (INVALID_TICKET_ID) }
+ *       '400': { description: 티켓 ID 오류 (INVALID_INPUT) }
  *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  *       '404': { description: 티켓이 없거나 열람 권한 없음 (TICKET_NOT_FOUND) }
  *   delete:
