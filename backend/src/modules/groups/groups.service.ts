@@ -351,6 +351,10 @@ export const getGroupDetail = async (
     maxMembers: maxMembersOf(group.isDefault),
     createdAt: group.createdAt.toISOString(),
     members,
+    formerMembers: group.formerMembers.map((member) => ({
+      userId: member.userId,
+      name: member.user.nickname,
+    })),
   };
 };
 
