@@ -236,7 +236,7 @@ router.post("/:sharedTicketId/tickets", postIssuedTicket);
  *                 data:
  *                   $ref: '#/components/schemas/SharedTicketDetailResponse'
  *       400:
- *         description: 경로 값 검증 실패 (INVALID_INPUT)
+ *         description: 경로 값 검증 실패 또는 현재 그룹 멤버인 공동 티켓 생성자를 제외하려고 함 (INVALID_INPUT)
  *         content:
  *           application/json:
  *             schema:

@@ -1,6 +1,6 @@
 import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import HomeScreen from "../components/HomeScreen";
 import MyPageScreen, { type Profile } from "../components/MyPageScreen";
@@ -10,7 +10,8 @@ import GroupScreen, {
   kstDate,
   type DemoGroup,
 } from "../components/GroupScreen";
-import { ApiError, getMyGroups, logout } from "../lib/api";
+import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
+import { clearDisplayPhotoCache } from "../lib/display-photos";
 
 type RootScreen = "home" | "group" | "my" | "store";
 export default function App() {
@@ -24,6 +25,24 @@ export default function App() {
 function AppContent() {
   // 로그인한 사용자. 로그인 토큰은 쿠키에 있고 앱은 읽지 않는다 (AGENTS.md "보안")
   const [user, setUser] = useState<LoginResponse | null>(null);
+  // 앱을 다시 켜도 로그인 쿠키(리프레시 30일)는 기기에 남아 있다. 시작할 때 서버에 내 정보를 물어
+  // 쿠키가 살아 있으면 로그인 화면 없이 바로 들어간다. 액세스 토큰이 만료됐으면 공통 서버 호출 코드가 갱신한다
+  const [sessionChecked, setSessionChecked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void getMe()
+      .then(({ userId, name }) => {
+        if (active) setUser({ userId, name });
+      })
+      // 쿠키가 없거나 만료됐거나 서버에 닿지 않으면 로그인 화면으로 간다
+      .catch(() => {})
+      .finally(() => {
+        if (active) setSessionChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
   const [homeTicket, setHomeTicket] = useState<{
@@ -81,10 +100,42 @@ function AppContent() {
     };
   }, [user, screen, homeTicket]);
 
+  // 서버가 쿠키를 지운 뒤에 로그인 화면으로 보낸다. 먼저 보내면 그 사이 앱을 다시 켰을 때
+  // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
+  const handleLogout = () => {
+    clearDisplayPhotoCache();
+    void logout()
+      .catch(() => {})
+      .finally(() => {
+        setScreen("home");
+        setGroups([]);
+        setUser(null);
+      });
+  };
+
   const openGroups = () => {
     setHomeTicket(null);
     setScreen("group");
   };
+
+  if (!sessionChecked) {
+    // 확인하는 동안 로그인 화면이 잠깐 보였다 사라지지 않게 한다
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#FFFFFF",
+        }}
+      >
+        <ActivityIndicator
+          accessibilityLabel="로그인 상태를 확인하는 중이에요."
+          color="#174BE8"
+        />
+      </View>
+    );
+  }
 
   if (!user) {
     return <LoginScreen onLoggedIn={setUser} />;
@@ -131,6 +182,7 @@ function AppContent() {
         onOpenGroup={openGroups}
         savedProfile={profile}
         onSaveProfile={setProfile}
+        onLogout={handleLogout}
       />
     );
   }
@@ -148,12 +200,7 @@ function AppContent() {
       onOpenStore={openStore}
       onOpenMy={() => setScreen("my")}
       onOpenGroup={openGroups}
-      onLogout={() => {
-        void logout().catch(() => {});
-        setScreen("home");
-        setGroups([]);
-        setUser(null);
-      }}
+      onLogout={handleLogout}
     />
   );
 }

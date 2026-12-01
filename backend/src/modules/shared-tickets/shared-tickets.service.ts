@@ -391,6 +391,13 @@ export const removeSharedTicketInvitee = async (
     throw new NotSharedTicketEditorError();
   }
 
+  if (
+    inviteeUserId === detail.creatorId &&
+    detail.currentMemberIds.includes(inviteeUserId)
+  ) {
+    throw new CreatorInviteeRequiredError();
+  }
+
   const result = await repository.removeInvitee({
     sharedTicketId,
     inviteeUserId,
