@@ -60,17 +60,26 @@ export const DESIGN_LAYOUTS: Record<
 // 사진 수별 판
 export const DESIGN_PHOTO_COUNTS = ["1", "2", "3", "4"] as const;
 
-// 앱에 들어 있는 글꼴 (임시값, 11/16). 피그마 글꼴 이름 → 형식의 글꼴 id
+// 글꼴 id → 피그마 글꼴 이름 (플러그인이 이 이름으로 id를 찾는다).
+// 위 4개는 기기 기본 글꼴로 그리는 예전 임시값(11/16)이고, 아래 6개는 앱에 글꼴 파일을 넣은 글꼴이다 (12/2 확정,
+// 상업적 사용 가능, 라이선스는 frontend/assets/fonts/LICENSES.md). 이미 저장된 값이 깨지지 않게 지우지 않고 늘리기만 한다
 export const DESIGN_FONTS = {
   sans: "Noto Sans KR",
   serif: "Noto Serif KR",
   script: "Nanum Pen Script",
   display: "Black Han Sans",
+  paperlogy: "Paperlogy",
+  chai_hwaljjak: "Chai Hwaljjak TTF",
+  incheon_himchan: "iceHimchan",
+  tteokbokki: "Hakgyoansim TTeokbokki B",
+  ownglyph_daisy: "Ownglyph daisy",
+  ownglyph_okticon: "Ownglyph okticon",
 } as const;
 export const DESIGN_FONT_IDS = Object.keys(DESIGN_FONTS) as [
   keyof typeof DESIGN_FONTS,
   ...(keyof typeof DESIGN_FONTS)[],
 ];
+export type DesignFontId = keyof typeof DESIGN_FONTS;
 
 // 글자 칸에 넣는 값. static이면 디자인에 적힌 고정 문구.
 // participants는 공동 티켓 초대자 이름 목록 (초대자를 고르면 자동으로 채워짐)
