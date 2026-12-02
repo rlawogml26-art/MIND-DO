@@ -25,7 +25,10 @@ import {
   getSharedTicketDetail,
 } from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
-import TicketFlipPreview, { PersonalPhotoTicket } from "./TicketFlipPreview";
+import TicketFlipPreview, {
+  PersonalPhotoTicket,
+  TicketPortraitModal,
+} from "./TicketFlipPreview";
 
 import logo from "../../assets/memo-re-wordmark-transparent.png";
 
@@ -428,7 +431,7 @@ export default function HomeScreen({
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
   );
-  const [showingBack, setShowingBack] = useState(false);
+  const [ticketExpanded, setTicketExpanded] = useState(false);
   const [ownGroupTickets, setOwnGroupTickets] = useState<
     Record<string, HomeGroupTicket | null>
   >({});
@@ -541,7 +544,6 @@ export default function HomeScreen({
     if (date > todayDateKey()) return;
     setSelectedDate(date);
     setShowAllTickets(false);
-    setShowingBack(false);
   };
   const todayKey = todayDateKey();
 
@@ -569,7 +571,6 @@ export default function HomeScreen({
     try {
       await deletePersonalTicket(ticketId);
       setPreviewTicket(null);
-      setShowingBack(false);
       reload();
       setSharedTicketsRetry((value) => value + 1);
     } catch {
@@ -618,9 +619,7 @@ export default function HomeScreen({
       } else {
         if (
           !ticketCaptureView.current ||
-          (!showingBack &&
-            ticket.photos.length > 0 &&
-            !ticketPhotosLoaded.current)
+          (ticket.photos.length > 0 && !ticketPhotosLoaded.current)
         ) {
           Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
           return;
@@ -680,10 +679,10 @@ export default function HomeScreen({
                 ticket={groupTicketPage}
                 values={previewTicket.values}
                 width={previewWidth}
-                showingBack={showingBack}
-                onFlip={() => {
-                  if (!ticketActionPending)
-                    setShowingBack((current) => !current);
+                showingBack={false}
+                opensPortrait
+                onPress={() => {
+                  if (!ticketActionPending) setTicketExpanded(true);
                 }}
                 snapshotRef={ticketSnapshot}
                 captureViewRef={ticketCaptureView}
@@ -692,6 +691,13 @@ export default function HomeScreen({
                 }}
               />
             </View>
+            {ticketExpanded && (
+              <TicketPortraitModal
+                ticket={groupTicketPage}
+                values={previewTicket.values}
+                onClose={() => setTicketExpanded(false)}
+              />
+            )}
             {ticketMenuOpen && (
               <View
                 accessibilityViewIsModal
@@ -776,7 +782,6 @@ export default function HomeScreen({
                         accessibilityRole="button"
                         accessibilityLabel={`${group.name} 내 티켓 보기`}
                         onPress={() => {
-                          setShowingBack(false);
                           ticketPhotosLoaded.current = false;
                           setPreviewTicket(ownTicket);
                         }}

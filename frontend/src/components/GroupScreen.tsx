@@ -45,7 +45,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import TicketRenderer from "./TicketRenderer";
-import TicketFlipPreview from "./TicketFlipPreview";
+import { TicketPortraitModal } from "./TicketFlipPreview";
 import SharedTicketEditor from "./SharedTicketEditor";
 import {
   ApiError,
@@ -114,7 +114,6 @@ type Page =
   | "newJoint"
   | "jointDone"
   | "ticketMembers"
-  | "ticketDetail"
   | "personalTicket"
   | "duplicate"
   | "firstTicket"
@@ -748,7 +747,6 @@ export default function GroupScreen({
   const [selectedSlotUserId, setSelectedSlotUserId] = useState<number | null>(
     null,
   );
-  const [ticketDetailShowingBack, setTicketDetailShowingBack] = useState(false);
   const [selectedJointMembers, setSelectedJointMembers] = useState<string[]>(
     [],
   );
@@ -1420,6 +1418,7 @@ export default function GroupScreen({
       const detail = await getSharedTicketDetail(sharedTicketId);
       if (version !== requestVersion.current) return;
       setTicketDetail(detail);
+      setSelectedSlotUserId(null);
       setJointDate(fmtDate(detail.ticketDate));
       setJointTitle(detail.title ?? "");
       setPage("ticketMembers");
@@ -1697,6 +1696,9 @@ export default function GroupScreen({
   }
 
   if (page === "ticketMembers" && ticketDetail) {
+    const selectedTicket = ticketDetail.slots.find(
+      (slot) => slot.userId === selectedSlotUserId,
+    )?.ticket;
     const ticketWidth = Math.min(360, windowWidth - 24);
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -1731,24 +1733,16 @@ export default function GroupScreen({
             <View key={slot.userId} style={styles.memberTicketRow}>
               <Text>{slot.userId === currentUserId ? "나" : slot.name}</Text>
               {slot.ticket ? (
-                homeTicket ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${slot.name} 티켓 보기`}
-                    style={styles.memberTicketPreview}
-                    onPress={() => {
-                      setSelectedSlotUserId(slot.userId);
-                      setTicketDetailShowingBack(false);
-                      setPage("ticketDetail");
-                    }}
-                  >
-                    {renderTicket(slot, ticketWidth)}
-                  </Pressable>
-                ) : (
-                  <View style={styles.memberTicketPreview}>
-                    {renderTicket(slot, ticketWidth)}
-                  </View>
-                )
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${slot.name} ?? ??`}
+                  style={styles.memberTicketPreview}
+                  onPress={() => {
+                    setSelectedSlotUserId(slot.userId);
+                  }}
+                >
+                  {renderTicket(slot, ticketWidth)}
+                </Pressable>
               ) : slot.userId === currentUserId && slot.isCurrentMember ? (
                 <Pressable
                   accessibilityRole="button"
@@ -1777,68 +1771,18 @@ export default function GroupScreen({
             </View>
           ))}
         </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  const selectedSlot = ticketDetail?.slots.find(
-    (slot) => slot.userId === selectedSlotUserId,
-  );
-
-  if (
-    homeTicket &&
-    page === "ticketDetail" &&
-    selectedSlot?.ticket &&
-    ticketDetail
-  ) {
-    const ticketCardWidth = Math.min(390, windowWidth - 48);
-    return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="멤버 티켓 목록으로 돌아가기"
-            onPress={() => setPage("ticketMembers")}
-            style={styles.backBox}
-          >
-            <Text style={styles.backLabel}>‹</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={styles.detailHeaderTitle}>
-            티켓 미리보기
-          </Text>
-          <View style={styles.ellipsisBox} />
-        </View>
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.ticketDetailContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.ticketCreator}>
-            <Text style={styles.ticketCreatorLabel}>생성자</Text>
-            <Text style={styles.ticketCreatorName}>{selectedSlot.name}</Text>
-          </View>
-          <View style={styles.ticketDetailStage}>
-            <TicketFlipPreview
-              ticket={{
-                ...selectedSlot.ticket,
-                visitDate: ticketDetail.ticketDate,
-              }}
-              values={{
-                title: ticketDetail.title,
-                date: ticketDetail.ticketDate,
-                groupName: ticketDetail.groupName,
-                participants: ticketDetail.slots.map((slot) => slot.name),
-              }}
-              width={ticketCardWidth}
-              showingBack={ticketDetailShowingBack}
-              onFlip={() => setTicketDetailShowingBack((showing) => !showing)}
-            />
-          </View>
-          <Text style={styles.ticketFlipHint}>
-            티켓을 누르면 {ticketDetailShowingBack ? "앞면" : "뒷면"}을 볼 수
-            있어요
-          </Text>
-        </ScrollView>
+        {selectedTicket && (
+          <TicketPortraitModal
+            ticket={{ ...selectedTicket, visitDate: ticketDetail.ticketDate }}
+            values={{
+              title: ticketDetail.title,
+              date: ticketDetail.ticketDate,
+              groupName: ticketDetail.groupName,
+              participants: ticketDetail.slots.map((slot) => slot.name),
+            }}
+            onClose={() => setSelectedSlotUserId(null)}
+          />
+        )}
       </SafeAreaView>
     );
   }
@@ -4262,32 +4206,6 @@ const styles = StyleSheet.create({
   },
   emptyMemberTicketPlus: { color: C.muted, fontSize: 23, lineHeight: 28 },
   emptyMemberTicketText: { color: C.detailMuted, fontSize: 12 },
-  ticketDetailContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 28,
-  },
-  ticketCreator: { alignSelf: "flex-start", gap: 3, marginBottom: 10 },
-  ticketCreatorLabel: { color: C.detailMuted, fontSize: 11, lineHeight: 16 },
-  ticketCreatorName: {
-    color: C.primary,
-    fontSize: 15,
-    lineHeight: 21,
-    fontWeight: "700",
-  },
-  ticketDetailStage: {
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "flex-start",
-  },
-  ticketFlipHint: {
-    color: C.detailMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: "center",
-    paddingTop: 10,
-  },
   ticketSidesContent: {
     flexGrow: 1,
     alignItems: "center",
