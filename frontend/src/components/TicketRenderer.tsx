@@ -24,7 +24,6 @@ import {
   Skia,
   TextAlign,
   TextDecoration,
-  loadData,
   useCanvasRef,
   type SkImage,
   type SkPath,
@@ -41,6 +40,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
+import { loadImage } from "../lib/skia-image";
 import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
 // 개인 티켓 한 장(공동 쪽 + 개인 쪽)을 디자인 파일대로 그린다 (AGENTS.md "티켓 디자인").
@@ -76,14 +76,6 @@ type TicketRendererProps = {
 // 그룹 카드가 다시 열릴 때 바로 그릴 수 있도록 공동 쪽 그림만 공유한다.
 const stubImages = new Map<number, SkImage>();
 const pendingStubImages = new Map<number, Promise<SkImage | null>>();
-
-function loadImage(source: string | number) {
-  return Promise.resolve()
-    .then(() =>
-      loadData(source, (data) => Skia.Image.MakeImageFromEncoded(data)),
-    )
-    .catch(() => null);
-}
 
 function loadStubImage(source: number) {
   const cached = stubImages.get(source);
@@ -337,12 +329,13 @@ export default function TicketRenderer({
   // 부르는 쪽이 매번 새 values 객체를 넘겨도 내용이 같으면 다시 계산하지 않는다 (일괄 보기에서 여러 장을 그림)
   const valuesKey = JSON.stringify(values);
   const stickersKey = JSON.stringify(
-    stickers?.map(({ stickerId, x, y, scale, rotation }) => ({
+    stickers?.map(({ stickerId, x, y, scale, rotation, inkBounds }) => ({
       stickerId,
       x,
       y,
       scale,
       rotation,
+      inkBounds,
     })) ?? [],
   );
   const memoStyleKey = JSON.stringify(memoStyle ?? null);

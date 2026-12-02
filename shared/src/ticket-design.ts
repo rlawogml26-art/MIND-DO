@@ -11,18 +11,33 @@ import { memoStyleSchema } from "./designs/schema.js";
 // 그 형식으로 저장된 예전 티켓은 조회 때 design이 null로 내려간다 (shared-ticket.ts).
 export const TICKET_DESIGN_VERSION = 2;
 export const TICKET_STICKER_MAX = 10;
+export const TICKET_STICKER_SCALE_MIN = 0.1;
+export const TICKET_STICKER_SCALE_MAX = 1;
+export const TICKET_STICKER_SCALE_DEFAULT = 0.25;
 export const stickerIdSchema = z
   .number()
   .int()
   .positive()
   .max(Number.MAX_SAFE_INTEGER);
 
+const stickerInkBoundsSchema = z
+  .object({
+    left: z.number().min(0).max(1),
+    top: z.number().min(0).max(1),
+    right: z.number().min(0).max(1),
+    bottom: z.number().min(0).max(1),
+  })
+  .refine(({ left, top, right, bottom }) => left < right && top < bottom);
+
+export type StickerInkBounds = z.infer<typeof stickerInkBoundsSchema>;
+
 const stickerPlacementSchema = z.object({
   stickerId: stickerIdSchema,
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
-  scale: z.number().positive().max(1),
+  scale: z.number().min(TICKET_STICKER_SCALE_MIN).max(TICKET_STICKER_SCALE_MAX),
   rotation: z.number().min(0).lt(360),
+  inkBounds: stickerInkBoundsSchema.optional(),
 });
 
 export const ticketDesignSchema = z.object({

@@ -1,4 +1,9 @@
-import { TICKET_STICKER_MAX, type TicketDesign } from "@mind-do/shared";
+import {
+  TICKET_STICKER_MAX,
+  TICKET_STICKER_SCALE_DEFAULT,
+  stickerGeometry,
+  type TicketDesign,
+} from "@mind-do/shared";
 import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,6 +18,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { checkStickerPermissions, getStickerProducts } from "../lib/api";
+import { readStickerInkBounds } from "../lib/ticket-stickers";
 
 type StickerProduct = Awaited<
   ReturnType<typeof getStickerProducts>
@@ -33,6 +39,8 @@ const packLabels = new Map([
   ["retro-tech-frames-v1", "레트로 테크 프레임"],
 ]);
 const columns = 3;
+export const coralAccent = "#FF7868";
+export const ticketTabBorderColor = "#E7E8EC";
 
 function stickerPack(product: StickerProduct) {
   const separator = product.name.indexOf("/");
@@ -45,12 +53,14 @@ export function TicketEditorTab({
   disabled,
   onPress,
   style,
+  coral = false,
 }: {
   label: string;
   selected?: boolean;
   disabled?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
+  coral?: boolean;
 }) {
   return (
     <Pressable
@@ -58,12 +68,17 @@ export function TicketEditorTab({
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.tab, style]}
+      style={[styles.tab, coral && styles.coralTab, style]}
     >
-      <Text style={[styles.tabLabel, selected && styles.tabActiveLabel]}>
+      <Text
+        style={[
+          styles.tabLabel,
+          selected && (coral ? styles.coralTabSelected : styles.tabActiveLabel),
+        ]}
+      >
         {label}
       </Text>
-      {selected && <View style={styles.underline} />}
+      {selected && !coral && <View style={styles.underline} />}
     </Pressable>
   );
 }
@@ -73,11 +88,13 @@ export default function TicketStickerEditor({
   recentIds,
   onAdd,
   disabled,
+  scrollEnabled,
 }: {
   stickers: StickerDraft[];
   recentIds: number[];
   onAdd: (sticker: StickerDraft) => void;
   disabled: boolean;
+  scrollEnabled: boolean;
 }) {
   const [category, setCategory] = useState<(typeof categories)[number]>(() =>
     recentIds.length > 0 ? "최근" : "소품",
@@ -153,14 +170,17 @@ export default function TicketStickerEditor({
         Alert.alert("이 스티커를 사용할 수 없어요.");
         return;
       }
+      const inkBounds = await readStickerInkBounds(product.previewUrl);
+      if (!mounted.current) return;
       onAdd({
         stickerId: product.id,
         name: product.name,
         previewUrl: product.previewUrl,
         x: 0.5,
         y: 0.5,
-        scale: 0.25,
+        scale: TICKET_STICKER_SCALE_DEFAULT,
         rotation: 0,
+        inkBounds,
       });
     } catch {
       if (mounted.current) Alert.alert("스티커 사용 권한을 확인하지 못했어요.");
@@ -177,6 +197,7 @@ export default function TicketStickerEditor({
           <TicketEditorTab
             key={item}
             label={item}
+            coral
             selected={category === item}
             onPress={() => {
               setCategory(item);
@@ -185,89 +206,96 @@ export default function TicketStickerEditor({
           />
         ))}
       </View>
-      {(category === "소품" || category === "캐릭터") && packs.size > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filters}
-        >
-          {[null, ...packs].map((pack) => (
-            <Pressable
-              key={pack ?? "all"}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selectedPack === pack }}
-              onPress={() => setSelectedPack(pack)}
-              style={[
-                styles.filter,
-                selectedPack === pack && styles.filterActive,
-              ]}
-            >
-              <Text
+      <ScrollView
+        key={category}
+        style={styles.stickerList}
+        contentContainerStyle={styles.stickerListContent}
+        scrollEnabled={scrollEnabled}
+      >
+        {(category === "소품" || category === "캐릭터") && packs.size > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filters}
+          >
+            {[null, ...packs].map((pack) => (
+              <Pressable
+                key={pack ?? "all"}
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedPack === pack }}
+                onPress={() => setSelectedPack(pack)}
                 style={[
-                  styles.filterLabel,
-                  selectedPack === pack && styles.tabActiveLabel,
+                  styles.filter,
+                  selectedPack === pack && styles.filterActive,
                 ]}
               >
-                {pack
-                  ? (packLabels.get(pack) ??
-                    pack.replace(/-v\d+$/, "").replaceAll("-", " "))
-                  : "전체"}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
-      {failed ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setFailed(false);
-            setAttempt((count) => count + 1);
-          }}
-        >
-          <Text style={styles.message}>스티커를 다시 불러오기</Text>
-        </Pressable>
-      ) : !products ? (
-        <ActivityIndicator
-          accessibilityLabel="스티커를 불러오는 중"
-          color="#0750ED"
-        />
-      ) : visible.length ? (
-        <View style={styles.tiles}>
-          {rows.map((row) => (
-            <View key={row[0].id} style={styles.tileRow}>
-              {row.map((item) => (
-                <View key={item.id} style={styles.tileColumn}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.name} 스티커 추가`}
-                    disabled={
-                      disabled ||
-                      checking ||
-                      stickers.length >= TICKET_STICKER_MAX
-                    }
-                    onPress={() => void addSticker(item)}
-                    style={styles.tile}
-                  >
-                    <Image
-                      source={item.previewUrl}
-                      cachePolicy="memory"
-                      contentFit="contain"
-                      style={styles.sticker}
-                    />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.message}>
-          {category === "최근"
-            ? "최근에 사용한 스티커가 없어요."
-            : "이 분류에 등록된 스티커가 없어요."}
-        </Text>
-      )}
+                <Text
+                  style={[
+                    styles.filterLabel,
+                    selectedPack === pack && styles.tabActiveLabel,
+                  ]}
+                >
+                  {pack
+                    ? (packLabels.get(pack) ??
+                      pack.replace(/-v\d+$/, "").replaceAll("-", " "))
+                    : "전체"}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+        {failed ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setFailed(false);
+              setAttempt((count) => count + 1);
+            }}
+          >
+            <Text style={styles.message}>스티커를 다시 불러오기</Text>
+          </Pressable>
+        ) : !products ? (
+          <ActivityIndicator
+            accessibilityLabel="스티커를 불러오는 중"
+            color="#0750ED"
+          />
+        ) : visible.length ? (
+          <View style={styles.tiles}>
+            {rows.map((row) => (
+              <View key={row[0].id} style={styles.tileRow}>
+                {row.map((item) => (
+                  <View key={item.id} style={styles.tileColumn}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name} 스티커 추가`}
+                      disabled={
+                        disabled ||
+                        checking ||
+                        stickers.length >= TICKET_STICKER_MAX
+                      }
+                      onPress={() => void addSticker(item)}
+                      style={styles.tile}
+                    >
+                      <Image
+                        source={item.previewUrl}
+                        cachePolicy="memory"
+                        contentFit="contain"
+                        style={styles.sticker}
+                      />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.message}>
+            {category === "최근"
+              ? "최근에 사용한 스티커가 없어요."
+              : "이 분류에 등록된 스티커가 없어요."}
+          </Text>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -276,12 +304,16 @@ export function StickerPlacementHandles({
   stickers,
   width,
   height,
+  selectedIndex,
+  onSelect,
   onDragChange,
   onChange,
 }: {
   stickers: StickerDraft[];
   width: number;
   height: number;
+  selectedIndex: number | undefined;
+  onSelect: (index: number) => void;
   onDragChange: (dragging: boolean) => void;
   onChange: (
     index: number,
@@ -294,7 +326,6 @@ export function StickerPlacementHandles({
     x: number;
     y: number;
   } | null>(null);
-  const [active, setActive] = useState<number>();
 
   useEffect(() => {
     return () => {
@@ -310,18 +341,24 @@ export function StickerPlacementHandles({
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {stickers.map((sticker, index) => {
-        const size = Math.min(width, height) * sticker.scale;
-        const travelX = width - size;
-        const travelY = height - size;
+        const { size, x, y, travelX, travelY } = stickerGeometry(
+          width,
+          height,
+          sticker,
+        );
         return (
           <View
             key={index}
             accessible
             accessibilityLabel={`${sticker.name} 스티커`}
-            accessibilityActions={[{ name: "delete", label: "스티커 삭제" }]}
-            onAccessibilityAction={() => {
-              onChange(index, null);
-              setActive(undefined);
+            accessibilityState={{ selected: selectedIndex === index }}
+            accessibilityActions={[
+              { name: "activate" },
+              { name: "delete", label: "스티커 삭제" },
+            ]}
+            onAccessibilityAction={({ nativeEvent }) => {
+              if (nativeEvent.actionName === "activate") onSelect(index);
+              if (nativeEvent.actionName === "delete") onChange(index, null);
             }}
             onStartShouldSetResponder={() => true}
             onResponderTerminationRequest={() => false}
@@ -333,7 +370,7 @@ export function StickerPlacementHandles({
                 y: sticker.y,
               };
               onDragChange(true);
-              setActive(index);
+              onSelect(index);
             }}
             onResponderMove={({ nativeEvent }) => {
               const start = drag.current;
@@ -343,14 +380,18 @@ export function StickerPlacementHandles({
                   0,
                   Math.min(
                     1,
-                    start.x + (nativeEvent.pageX - start.pageX) / travelX,
+                    travelX > 0
+                      ? start.x + (nativeEvent.pageX - start.pageX) / travelX
+                      : start.x,
                   ),
                 ),
                 y: Math.max(
                   0,
                   Math.min(
                     1,
-                    start.y + (nativeEvent.pageY - start.pageY) / travelY,
+                    travelY > 0
+                      ? start.y + (nativeEvent.pageY - start.pageY) / travelY
+                      : start.y,
                   ),
                 ),
               });
@@ -359,24 +400,22 @@ export function StickerPlacementHandles({
             onResponderTerminate={endDrag}
             style={[
               styles.placement,
-              active === index && styles.selected,
+              selectedIndex === index && styles.selected,
               {
-                left: sticker.x * travelX,
-                top: sticker.y * travelY,
+                left: x,
+                top: y,
                 width: size,
                 height: size,
+                transform: [{ rotate: `${sticker.rotation}deg` }],
               },
             ]}
           >
-            {active === index && (
+            {selectedIndex === index && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="스티커 삭제"
                 hitSlop={8}
-                onPress={() => {
-                  onChange(index, null);
-                  setActive(undefined);
-                }}
+                onPress={() => onChange(index, null)}
                 style={styles.remove}
               >
                 <Text style={styles.removeText}>×</Text>
@@ -404,17 +443,30 @@ const styles = StyleSheet.create({
     color: "#767A85",
   },
   tabActiveLabel: { color: "#282B33" },
+  coralTab: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 4,
+  },
+  coralTabSelected: { color: coralAccent, fontWeight: "700" },
   underline: {
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: "#FF7868",
+    backgroundColor: coralAccent,
     position: "absolute",
     bottom: 0,
     left: 12,
     right: 12,
   },
-  catalog: { gap: 16 },
-  categories: { flexDirection: "row", gap: 12 },
+  catalog: { flex: 1, gap: 16 },
+  stickerList: { flex: 1 },
+  stickerListContent: { gap: 16 },
+  categories: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderColor: ticketTabBorderColor,
+    borderRadius: 12,
+  },
   filters: { flexDirection: "row", gap: 8 },
   filter: {
     minHeight: 36,
@@ -439,6 +491,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   tile: {
+    backgroundColor: "#697386",
     width: "100%",
     maxWidth: 100,
     aspectRatio: 1,

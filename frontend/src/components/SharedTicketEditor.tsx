@@ -6,6 +6,8 @@ import {
   MOOD_PROMPT_MAX,
   PHOTO_UPLOAD_MAX_COUNT,
   TICKET_STICKER_MAX,
+  TICKET_STICKER_SCALE_MAX,
+  TICKET_STICKER_SCALE_MIN,
   type AiDraft,
   type DesignOrientation,
   type IssuedTicketResponse,
@@ -42,7 +44,9 @@ import {
 } from "../lib/photo-upload";
 import TicketRenderer from "./TicketRenderer";
 import TicketMemoEditor from "./TicketMemoEditor";
+import TicketEditorSlider from "./TicketEditorSlider";
 import TicketStickerEditor, {
+  ticketTabBorderColor,
   StickerPlacementHandles,
   TicketEditorTab,
   type StickerDraft,
@@ -97,6 +101,13 @@ export default function SharedTicketEditor({
   const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
   const [stickerDragging, setStickerDragging] = useState(false);
   const [stickers, setStickers] = useState<StickerDraft[]>([]);
+  const [activeStickerIndex, setActiveStickerIndex] = useState<number>();
+  const selectedStickerIndex =
+    activeStickerIndex ?? (stickers.length ? stickers.length - 1 : undefined);
+  const selectedSticker =
+    selectedStickerIndex === undefined
+      ? undefined
+      : stickers[selectedStickerIndex];
   const [recentStickerIds, setRecentStickerIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
@@ -107,6 +118,18 @@ export default function SharedTicketEditor({
   const [issued, setIssued] = useState<IssuedTicketResponse | null>(null);
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
+
+  function updateSticker(
+    index: number,
+    changes: Partial<Pick<StickerDraft, "x" | "y" | "scale" | "rotation">>,
+  ) {
+    setStickers((current) =>
+      current.map((sticker, i) =>
+        i === index ? { ...sticker, ...changes } : sticker,
+      ),
+    );
+  }
+
   const step = drafts.length ? 2 : 1;
   const orientationLocked =
     busy || editingUnavailable || draftLimitReached || drafts.length > 0;
@@ -302,13 +325,16 @@ export default function SharedTicketEditor({
           ...selected.design,
           memoStyle: memoAppearance,
           ...(stickers.length > 0 && {
-            stickers: stickers.map(({ stickerId, x, y, scale, rotation }) => ({
-              stickerId,
-              x,
-              y,
-              scale,
-              rotation,
-            })),
+            stickers: stickers.map(
+              ({ stickerId, x, y, scale, rotation, inkBounds }) => ({
+                stickerId,
+                x,
+                y,
+                scale,
+                rotation,
+                inkBounds,
+              }),
+            ),
           }),
         },
       });
@@ -323,7 +349,7 @@ export default function SharedTicketEditor({
       ].body;
     const previewWidth = Math.min(
       dispenserWidth,
-      (Math.min(dispenserWidth, height / 2) * body.w) / body.h,
+      (Math.min(dispenserWidth, height / 3) * body.w) / body.h,
     );
     const previewHeight = (previewWidth * body.h) / body.w;
     const editorDisabled = busy || editingUnavailable;
@@ -403,7 +429,13 @@ export default function SharedTicketEditor({
                 style={styles.memoTab}
               />
             </View>
-            <View style={[styles.assemblyPreview, { width: previewWidth }]}>
+            <View
+              style={[
+                styles.assemblyPreview,
+                frontTool === "스티커" && styles.stickerPreviewSpacing,
+                { width: previewWidth },
+              ]}
+            >
               <View style={{ width: previewWidth, height: previewHeight }}>
                 <TicketRenderer
                   designId={selected.design.designId}
@@ -419,45 +451,83 @@ export default function SharedTicketEditor({
                     stickers={stickers}
                     width={previewWidth}
                     height={previewHeight}
+                    selectedIndex={selectedStickerIndex}
+                    onSelect={setActiveStickerIndex}
                     onDragChange={setStickerDragging}
-                    onChange={(index, position) =>
-                      setStickers((current) =>
-                        position
-                          ? current.map((sticker, i) =>
-                              i === index
-                                ? { ...sticker, ...position }
-                                : sticker,
-                            )
-                          : current.filter((_, i) => i !== index),
-                      )
-                    }
+                    onChange={(index, position) => {
+                      if (position) {
+                        updateSticker(index, position);
+                      } else {
+                        setStickers((current) =>
+                          current.filter((_, i) => i !== index),
+                        );
+                        setActiveStickerIndex(undefined);
+                      }
+                    }}
                   />
                 )}
               </View>
             </View>
           </View>
-          <ScrollView
-            style={styles.decorateScroll}
-            contentContainerStyle={[styles.assembly, styles.decorateTools]}
-            scrollEnabled={!stickerDragging}
+          <View
+            style={[
+              styles.assembly,
+              styles.decorateTools,
+              frontTool === "스티커" && styles.stickerTools,
+            ]}
           >
-            <View style={styles.frontTools}>
+            <View
+              style={[
+                styles.frontTools,
+                frontTool === "스티커" && styles.stickerFrontTools,
+              ]}
+            >
               {(["사진", "스티커"] as const).map((tool) => (
                 <TicketEditorTab
                   key={tool}
                   label={tool}
+                  coral
                   selected={frontTool === tool}
                   disabled={editorDisabled}
                   onPress={() => setFrontTool(tool)}
                 />
               ))}
             </View>
+            {frontTool === "스티커" &&
+              !editorDisabled &&
+              selectedSticker &&
+              selectedStickerIndex !== undefined && (
+                <View>
+                  <TicketEditorSlider
+                    label="크기"
+                    value={selectedSticker.scale}
+                    min={TICKET_STICKER_SCALE_MIN}
+                    max={TICKET_STICKER_SCALE_MAX}
+                    onChange={(scale) =>
+                      updateSticker(selectedStickerIndex, { scale })
+                    }
+                  />
+                  <TicketEditorSlider
+                    label="회전"
+                    value={selectedSticker.rotation}
+                    min={0}
+                    max={359}
+                    onChange={(rotation) =>
+                      updateSticker(selectedStickerIndex, {
+                        rotation: Math.round(rotation),
+                      })
+                    }
+                  />
+                </View>
+              )}
             {frontTool === "스티커" ? (
               <TicketStickerEditor
                 stickers={stickers}
                 recentIds={recentStickerIds}
                 disabled={editorDisabled}
+                scrollEnabled={!stickerDragging}
                 onAdd={(sticker) => {
+                  setActiveStickerIndex(undefined);
                   setStickers((current) =>
                     current.length < TICKET_STICKER_MAX
                       ? [...current, sticker]
@@ -470,7 +540,7 @@ export default function SharedTicketEditor({
                 }}
               />
             ) : (
-              <View style={styles.photos}>
+              <ScrollView contentContainerStyle={styles.photos}>
                 {photos.map((uri, index) => (
                   <Pressable
                     key={index}
@@ -484,9 +554,9 @@ export default function SharedTicketEditor({
                     <Text style={styles.photoChangeBadge}>변경</Text>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
             )}
-          </ScrollView>
+          </View>
         </SafeAreaView>
       );
     }
@@ -912,8 +982,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   decorateHeader: { paddingBottom: 0 },
-  decorateScroll: { flex: 1 },
-  decorateTools: { paddingTop: 16 },
+  decorateTools: { flex: 1, paddingTop: 16 },
+  stickerTools: { gap: 8, paddingTop: 8, paddingBottom: 12 },
   memoAssembly: { flexGrow: 1, paddingHorizontal: 0, paddingBottom: 0, gap: 0 },
   memoHeader: { marginHorizontal: 24 },
   editorBackIcon: { marginLeft: 8, width: 7.8, height: 13.8 },
@@ -957,10 +1027,13 @@ const styles = StyleSheet.create({
   frontTools: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    minHeight: 48,
+    borderWidth: 1,
+    borderColor: ticketTabBorderColor,
+    borderRadius: 12,
     marginTop: 8,
   },
+  stickerPreviewSpacing: { marginTop: 16 },
+  stickerFrontTools: { marginTop: 0 },
   photoChangeBadge: {
     position: "absolute",
     bottom: 4,
