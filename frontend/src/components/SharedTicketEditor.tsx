@@ -512,6 +512,7 @@ export default function SharedTicketEditor({
                     value={selectedSticker.rotation}
                     min={0}
                     max={359}
+                    degreeStep={1}
                     onChange={(rotation) =>
                       updateSticker(selectedStickerIndex, {
                         rotation: Math.round(rotation),
@@ -561,137 +562,132 @@ export default function SharedTicketEditor({
       );
     }
 
+    if (stage === "memo") {
+      return (
+        <SafeAreaView style={styles.screen}>
+          <TicketMemoEditor
+            header={header}
+            designId={selected.design.designId}
+            previewWidth={ticketPreviewWidth(
+              selected.design.designId,
+              dispenserWidth,
+            )}
+            values={values}
+            date={detail.ticketDate}
+            memo={memo}
+            onMemo={setMemo}
+            appearance={memoAppearance}
+            onAppearance={setMemoAppearance}
+            disabled={editorDisabled}
+          />
+        </SafeAreaView>
+      );
+    }
+
     return (
       <SafeAreaView style={styles.screen}>
-        <ScrollView
-          key={stage}
-          contentContainerStyle={[
-            styles.assembly,
-            stage === "memo" && styles.memoAssembly,
-          ]}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView contentContainerStyle={styles.assembly}>
           {header}
-          {stage === "memo" ? (
-            <TicketMemoEditor
-              designId={selected.design.designId}
-              previewWidth={ticketPreviewWidth(
-                selected.design.designId,
-                dispenserWidth,
-              )}
-              values={values}
-              date={detail.ticketDate}
-              memo={memo}
-              onMemo={setMemo}
-              appearance={memoAppearance}
-              onAppearance={setMemoAppearance}
-              disabled={editorDisabled}
-            />
-          ) : (
-            <View style={styles.dispenserScreen}>
-              <View style={[styles.dispenser, { width: dispenserWidth }]}>
-                <View
+          <View style={styles.dispenserScreen}>
+            <View style={[styles.dispenser, { width: dispenserWidth }]}>
+              <View
+                style={[
+                  styles.dispenserSlot,
+                  { left: (dispenserWidth - 183) / 2 },
+                ]}
+              />
+              <View
+                style={[
+                  styles.dispenserOutput,
+                  {
+                    left: (dispenserWidth - dispenserOutputWidth) / 2,
+                    width: dispenserOutputWidth,
+                    height: dispenserOutputHeight,
+                  },
+                ]}
+              >
+                <Animated.View
                   style={[
-                    styles.dispenserSlot,
-                    { left: (dispenserWidth - 183) / 2 },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.dispenserOutput,
+                    styles.dispenserTicketViewport,
                     {
-                      left: (dispenserWidth - dispenserOutputWidth) / 2,
-                      width: dispenserOutputWidth,
-                      height: dispenserOutputHeight,
+                      opacity: issued ? 1 : 0,
+                      transform: [
+                        {
+                          translateY: issued
+                            ? printProgress.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [
+                                  -dispenserWidth + dispenserOutputPadding + 4,
+                                  0,
+                                ],
+                              })
+                            : -dispenserWidth + dispenserOutputPadding + 4,
+                        },
+                      ],
                     },
                   ]}
                 >
-                  <Animated.View
-                    style={[
-                      styles.dispenserTicketViewport,
-                      {
-                        opacity: issued ? 1 : 0,
-                        transform: [
-                          {
-                            translateY: issued
-                              ? printProgress.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [
-                                    -dispenserWidth +
-                                      dispenserOutputPadding +
-                                      4,
-                                    0,
-                                  ],
-                                })
-                              : -dispenserWidth + dispenserOutputPadding + 4,
-                          },
-                        ],
-                      },
-                    ]}
-                  >
-                    {findDesign(dispenserDesignId)?.orientation ===
-                    "vertical" ? (
+                  {findDesign(dispenserDesignId)?.orientation === "vertical" ? (
+                    <TicketRenderer
+                      designId={dispenserDesignId}
+                      stickers={stickers}
+                      photoUris={photos}
+                      values={values}
+                      width={dispenserTicketHeight}
+                      showPhotoLoading
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: dispenserWidth,
+                        height: dispenserTicketHeight,
+                        transform: [{ rotate: "-90deg" }],
+                      }}
+                    >
                       <TicketRenderer
                         designId={dispenserDesignId}
                         stickers={stickers}
                         photoUris={photos}
                         values={values}
-                        width={dispenserTicketHeight}
+                        width={dispenserWidth}
                         showPhotoLoading
                       />
-                    ) : (
-                      <View
-                        style={{
-                          width: dispenserWidth,
-                          height: dispenserTicketHeight,
-                          transform: [{ rotate: "-90deg" }],
-                        }}
-                      >
-                        <TicketRenderer
-                          designId={dispenserDesignId}
-                          stickers={stickers}
-                          photoUris={photos}
-                          values={values}
-                          width={dispenserWidth}
-                          showPhotoLoading
-                        />
-                      </View>
-                    )}
-                  </Animated.View>
-                </View>
-                <Image
-                  source={dispenserMori}
-                  accessibilityLabel="메모리 마스코트"
-                  resizeMode="contain"
-                  style={styles.dispenserMascot}
-                />
+                    </View>
+                  )}
+                </Animated.View>
               </View>
-              <View style={[styles.dispenserAction, { width: dispenserWidth }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy || printing }}
-                  disabled={busy || printing || (!issued && editingUnavailable)}
-                  onPress={issued ? onOpenTodaysTickets : () => void save()}
-                  style={[
-                    styles.issueButton,
-                    issued && styles.issueCompleteButton,
-                    (busy || printing) && styles.issueButtonPending,
-                    !issued && editingUnavailable && styles.actionDisabled,
-                  ]}
-                >
-                  <Text style={styles.actionText}>
-                    {issued
-                      ? printing
-                        ? "발권 중"
-                        : "오늘의 티켓 보러가기"
-                      : busy
-                        ? "발권 중"
-                        : "발권하기"}
-                  </Text>
-                </Pressable>
-              </View>
+              <Image
+                source={dispenserMori}
+                accessibilityLabel="메모리 마스코트"
+                resizeMode="contain"
+                style={styles.dispenserMascot}
+              />
             </View>
-          )}
+            <View style={[styles.dispenserAction, { width: dispenserWidth }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy || printing }}
+                disabled={busy || printing || (!issued && editingUnavailable)}
+                onPress={issued ? onOpenTodaysTickets : () => void save()}
+                style={[
+                  styles.issueButton,
+                  issued && styles.issueCompleteButton,
+                  (busy || printing) && styles.issueButtonPending,
+                  !issued && editingUnavailable && styles.actionDisabled,
+                ]}
+              >
+                <Text style={styles.actionText}>
+                  {issued
+                    ? printing
+                      ? "발권 중"
+                      : "오늘의 티켓 보러가기"
+                    : busy
+                      ? "발권 중"
+                      : "발권하기"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -984,7 +980,6 @@ const styles = StyleSheet.create({
   decorateHeader: { paddingBottom: 0 },
   decorateTools: { flex: 1, paddingTop: 16 },
   stickerTools: { gap: 8, paddingTop: 8, paddingBottom: 12 },
-  memoAssembly: { flexGrow: 1, paddingHorizontal: 0, paddingBottom: 0, gap: 0 },
   memoHeader: { marginHorizontal: 24 },
   editorBackIcon: { marginLeft: 8, width: 7.8, height: 13.8 },
   assemblyHeader: {
