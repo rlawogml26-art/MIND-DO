@@ -201,7 +201,7 @@ export const findGroupDetailForMember = async (
   });
   if (!membership) return null;
 
-  return getPrismaClient().group.findUnique({
+  const group = await getPrismaClient().group.findUnique({
     where: { id: groupId },
     select: {
       id: true,
@@ -220,6 +220,20 @@ export const findGroupDetailForMember = async (
       },
     },
   });
+  if (!group) return null;
+  const formerMembers =
+    group.leaderId === userId
+      ? await getPrismaClient().groupMember.findMany({
+          where: {
+            groupId,
+            leftAt: { not: null },
+            group: { leaderId: userId, deletedAt: null },
+          },
+          orderBy: { leftAt: "desc" },
+          select: { userId: true, user: { select: { nickname: true } } },
+        })
+      : [];
+  return { ...group, formerMembers };
 };
 
 // 초대 링크 조회: 만료 전·무효 아님·그룹 삭제 안 됨인 링크만
@@ -426,6 +440,78 @@ async function cleanDepartingMemberTickets(
     unlinkedCount: keepTickets ? 0 : unlinked.count,
   };
 }
+
+export const unlinkFormerMemberTickets = (
+  groupId: number,
+  requesterId: number,
+  formerUserId: number,
+  sharedTicketId?: number,
+) =>
+  getPrismaClient().$transaction(async (transaction) => {
+    const group = await lockActiveGroup(transaction, groupId);
+    if (!group) return { status: "group_not_found" as const };
+
+    const memberships = await transaction.groupMember.findMany({
+      where: {
+        groupId,
+        userId: { in: [requesterId, formerUserId] },
+      },
+      select: { userId: true, leftAt: true },
+    });
+    const requester = memberships.find(({ userId }) => userId === requesterId);
+    if (!requester || requester.leftAt !== null) {
+      return { status: "group_not_found" as const };
+    }
+    if (sharedTicketId !== undefined) {
+      const sharedTicket = await transaction.sharedTicket.findFirst({
+        where: { id: sharedTicketId, groupId },
+        select: { id: true },
+      });
+      if (!sharedTicket) return { status: "shared_ticket_not_found" as const };
+    }
+    if (Number(group.leaderId) !== requesterId) {
+      return { status: "not_group_leader" as const };
+    }
+    const formerMember = memberships.find(
+      ({ userId }) => userId === formerUserId,
+    );
+    if (!formerMember) return { status: "member_not_found" as const };
+    if (formerMember.leftAt === null)
+      return { status: "current_member" as const };
+
+    const where =
+      sharedTicketId === undefined
+        ? { userId: formerUserId, sharedTicket: { groupId } }
+        : { userId: formerUserId, sharedTicketId };
+    const slots = await transaction.sharedTicketInvitee.deleteMany({ where });
+    // 원본 삭제와 겹쳐도 실제 연결을 끊은 티켓만 결과에 담는다.
+    const linked =
+      sharedTicketId === undefined
+        ? []
+        : await transaction.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM tickets
+      WHERE shared_ticket_id = ${sharedTicketId} AND user_id = ${formerUserId} AND deleted_at IS NULL
+      ORDER BY id FOR UPDATE
+    `;
+    const unlinkedTicketIds = linked.map(({ id }) => Number(id));
+    const { count } = await transaction.ticket.updateMany({
+      where:
+        sharedTicketId === undefined
+          ? { ...where, deletedAt: null }
+          : { ...where, id: { in: unlinkedTicketIds } },
+      data: { sharedTicketId: null },
+    });
+    await transaction.ticket.updateMany({
+      where: { ...where, deletedAt: { not: null } },
+      data: { sharedTicketId: null },
+    });
+    return {
+      status: "unlinked" as const,
+      unlinkedCount: count,
+      unlinkedTicketIds,
+      slotRemoved: slots.count > 0,
+    };
+  });
 
 // 그룹 나가기. 개인 티켓 원본은 지우지 않는다 (원본 삭제와 다른 동작).
 // 나간 사람의 티켓·슬롯 정리는 나가기와 같은 잠금 안에서 해야 해서, 그룹 기능 안에서 티켓·초대자 표를 함께 고친다.

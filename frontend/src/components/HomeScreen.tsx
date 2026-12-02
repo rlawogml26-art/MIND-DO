@@ -1,5 +1,6 @@
 import {
   SLOT_STATUS_COMPLETED,
+  SLOT_STATUS_EMPTY,
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
@@ -19,7 +20,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMyTickets } from "../hooks/use-my-tickets";
-import { getGroupSharedTickets, getSharedTicketDetail } from "../lib/api";
+import {
+  deletePersonalTicket,
+  getGroupSharedTickets,
+  getSharedTicketDetail,
+} from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
 import TicketFlipPreview, { PersonalPhotoTicket } from "./TicketFlipPreview";
 
@@ -294,10 +299,10 @@ const bottomNavStyles = StyleSheet.create({
 });
 
 type HomeScreenProps = {
-  initialShowAllTickets?: boolean;
+  isActive: boolean;
+  issuedTickets?: { date: string };
   currentUserId: number;
   groups: readonly { id: string; name: string; isDefault: boolean }[];
-  initialDate?: string;
   onOpenGroupSlot: (
     groupId: string,
     date: string,
@@ -345,6 +350,7 @@ function dateLongTitle(date: string) {
 }
 
 type HomeGroupTicket = {
+  sharedTicketId: number;
   ticket: MyTicket;
   values: {
     title: string | null;
@@ -355,43 +361,41 @@ type HomeGroupTicket = {
 };
 
 export default function HomeScreen({
-  initialShowAllTickets = false,
+  isActive,
+  issuedTickets,
   currentUserId,
   groups,
-  initialDate,
   onOpenGroupSlot,
   onOpenMy,
   onOpenGroup,
   onOpenStore,
 }: HomeScreenProps) {
-  const [monthDate, setMonthDate] = useState(() =>
-    initialDate
-      ? new Date(
-          Number(initialDate.slice(0, 4)),
-          Number(initialDate.slice(5, 7)) - 1,
-          1,
-        )
-      : currentMonth(),
+  const [monthDate, setMonthDate] = useState(currentMonth);
+  const [selectedDate, setSelectedDate] = useState(todayDateKey);
+  const selectedMonth = selectedDate.slice(0, 7);
+  const monthScope = `${currentUserId}:${selectedMonth}`;
+  const dateScope = `${currentUserId}:${selectedDate}`;
+  const [sharedTicketList, setSharedTicketList] = useState<{
+    scope: string;
+    byGroup: Record<string, SharedTicketSummary[]>;
+  }>();
+  const sharedTicketsByGroup = useMemo(
+    () =>
+      sharedTicketList?.scope === monthScope ? sharedTicketList.byGroup : {},
+    [sharedTicketList, monthScope],
   );
-  const [selectedDate, setSelectedDate] = useState(
-    () => initialDate ?? todayDateKey(),
-  );
-  const [sharedTicketsByGroup, setSharedTicketsByGroup] = useState<
-    Record<string, SharedTicketSummary[]>
-  >({});
   const [sharedTicketsFailed, setSharedTicketsFailed] = useState(false);
   const [sharedTicketsLoading, setSharedTicketsLoading] = useState(
     groups.length > 0,
   );
   const [sharedTicketsRetry, setSharedTicketsRetry] = useState(0);
-  const selectedMonth = selectedDate.slice(0, 7);
   const orderedGroups = useMemo(
     () => [...groups].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
     [groups],
   );
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
-    setSharedTicketsByGroup({});
     setSharedTicketsFailed(false);
     setSharedTicketsLoading(orderedGroups.length > 0);
     void Promise.allSettled(
@@ -404,13 +408,14 @@ export default function HomeScreen({
       }),
     ).then((results) => {
       if (!active) return;
-      setSharedTicketsByGroup(
-        Object.fromEntries(
+      setSharedTicketList({
+        scope: monthScope,
+        byGroup: Object.fromEntries(
           results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           ),
         ),
-      );
+      });
       setSharedTicketsFailed(
         results.some((result) => result.status === "rejected"),
       );
@@ -419,42 +424,53 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [orderedGroups, selectedMonth, sharedTicketsRetry]);
-  const [showAllTickets, setShowAllTickets] = useState(initialShowAllTickets);
+  }, [isActive, orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
+  const [showAllTickets, setShowAllTickets] = useState(false);
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
   );
   const [showingBack, setShowingBack] = useState(false);
-  const [ownGroupTickets, setOwnGroupTickets] = useState<
-    Record<string, HomeGroupTicket | null>
-  >({});
+  useEffect(() => {
+    if (!issuedTickets) return;
+    const { date } = issuedTickets;
+    setSelectedDate(date);
+    setMonthDate(
+      new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, 1),
+    );
+    setPreviewTicket(null);
+    setShowingBack(false);
+    setShowAllTickets(true);
+  }, [issuedTickets]);
+  const [ownGroupTickets, setOwnGroupTickets] = useState<{
+    scope: string;
+    bySharedTicketId: Record<number, HomeGroupTicket | null>;
+  }>();
   const [detailFailed, setDetailFailed] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
-    setOwnGroupTickets({});
     setDetailFailed(false);
-    const lookups = Object.entries(sharedTicketsByGroup).flatMap(
-      ([groupId, entries]) => {
-        const summary = entries.find(
-          (entry) => entry.ticketDate === selectedDate,
-        );
-        return summary?.myStatus === SLOT_STATUS_COMPLETED
-          ? [{ groupId, summary }]
-          : [];
-      },
-    );
+    const lookups = Object.values(sharedTicketsByGroup).flatMap((entries) => {
+      const summary = entries.find(
+        (entry) => entry.ticketDate === selectedDate,
+      );
+      return summary?.myStatus === SLOT_STATUS_COMPLETED
+        ? [summary.sharedTicketId]
+        : [];
+    });
     void Promise.allSettled(
-      lookups.map(async ({ groupId, summary }) => {
-        const detail = await getSharedTicketDetail(summary.sharedTicketId);
+      lookups.map(async (sharedTicketId) => {
+        const detail = await getSharedTicketDetail(sharedTicketId);
         const ownSlot = detail.slots.find(
           (slot) => slot.userId === currentUserId,
         );
         const ticket = ownSlot?.ticket;
         return [
-          groupId,
+          sharedTicketId,
           ticket
             ? {
+                sharedTicketId,
                 ticket: { ...ticket, visitDate: detail.ticketDate },
                 values: {
                   title: detail.title,
@@ -468,25 +484,43 @@ export default function HomeScreen({
       }),
     ).then((results) => {
       if (!active) return;
-      setOwnGroupTickets(
-        Object.fromEntries(
+      setOwnGroupTickets({
+        scope: dateScope,
+        bySharedTicketId: Object.fromEntries(
           results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           ),
         ),
-      );
+      });
       setDetailFailed(results.some((result) => result.status === "rejected"));
     });
     return () => {
       active = false;
     };
-  }, [sharedTicketsByGroup, selectedDate, currentUserId, detailRetry]);
+  }, [
+    isActive,
+    sharedTicketsByGroup,
+    selectedDate,
+    currentUserId,
+    dateScope,
+    detailRetry,
+  ]);
+
+  function ownTicketFor(summary?: SharedTicketSummary) {
+    if (
+      ownGroupTickets?.scope !== dateScope ||
+      summary?.myStatus !== SLOT_STATUS_COMPLETED
+    ) {
+      return undefined;
+    }
+    return ownGroupTickets.bySharedTicketId[summary.sharedTicketId];
+  }
   const {
     tickets,
     loading: listLoading,
     failed: ticketLoadFailed,
     reload,
-  } = useMyTickets();
+  } = useMyTickets(isActive);
   const groupTicketPage = previewTicket?.ticket;
   const [ticketActionPending, setTicketActionPending] = useState(false);
   const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
@@ -546,6 +580,50 @@ export default function HomeScreen({
       (previous) =>
         new Date(previous.getFullYear(), previous.getMonth() + amount, 1),
     );
+  }
+
+  function confirmTicketDeletion(ticket: MyTicket) {
+    setTicketMenuOpen(false);
+    Alert.alert("티켓을 삭제할까요?", "내 보관함과 그룹에서 티켓이 삭제돼요.", [
+      { text: "취소", style: "cancel" },
+      {
+        text: "삭제",
+        style: "destructive",
+        onPress: () => void removeTicket(ticket.ticketId),
+      },
+    ]);
+  }
+
+  async function removeTicket(ticketId: number) {
+    setTicketActionPending(true);
+    try {
+      await deletePersonalTicket(ticketId);
+      const sharedTicketId = previewTicket?.sharedTicketId;
+      setSharedTicketList(
+        (list) =>
+          list && {
+            ...list,
+            byGroup: Object.fromEntries(
+              Object.entries(list.byGroup).map(([groupId, entries]) => [
+                groupId,
+                entries.map((entry) =>
+                  entry.sharedTicketId === sharedTicketId
+                    ? { ...entry, myStatus: SLOT_STATUS_EMPTY }
+                    : entry,
+                ),
+              ]),
+            ),
+          },
+      );
+      setPreviewTicket(null);
+      setShowingBack(false);
+      reload();
+      setSharedTicketsRetry((value) => value + 1);
+    } catch {
+      Alert.alert("티켓을 삭제하지 못했어요.", "다시 시도해 주세요.");
+    } finally {
+      setTicketActionPending(false);
+    }
   }
 
   async function saveTicketImage(ticket: MyTicket) {
@@ -686,6 +764,23 @@ export default function HomeScreen({
                   >
                     <Text style={styles.ticketActionLabel}>이미지 저장</Text>
                   </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => confirmTicketDeletion(groupTicketPage)}
+                    style={({ pressed }) => [
+                      styles.ticketActionRow,
+                      pressed && styles.ticketActionPressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.ticketActionLabel,
+                        styles.ticketDeleteLabel,
+                      ]}
+                    >
+                      삭제
+                    </Text>
+                  </Pressable>
                 </View>
               </View>
             )}
@@ -713,7 +808,7 @@ export default function HomeScreen({
                 const summary = entries?.find(
                   (entry) => entry.ticketDate === selectedDate,
                 );
-                const ownTicket = ownGroupTickets[group.id];
+                const ownTicket = ownTicketFor(summary);
                 const waitingForDetail =
                   summary?.myStatus === SLOT_STATUS_COMPLETED &&
                   ownTicket === undefined;
@@ -870,7 +965,10 @@ export default function HomeScreen({
                                 accessibilityRole="button"
                                 accessibilityLabel={`${year}년 ${month + 1}월 ${day}일 ${isFutureDate ? "미래 날짜, 선택 불가" : issued ? "발권한 티켓 목록" : "발권된 티켓 없음"}`}
                                 accessibilityState={{ disabled: isFutureDate }}
-                                disabled={isFutureDate || listLoading}
+                                disabled={
+                                  isFutureDate ||
+                                  (listLoading && tickets.length === 0)
+                                }
                                 onPress={() => void openCalendarDate(date)}
                                 style={[
                                   styles.dateButton,
@@ -930,12 +1028,8 @@ export default function HomeScreen({
                     const ticket = groupTickets?.find(
                       (entry) => entry.ticketDate === selectedDate,
                     );
-                    const ownTicket = ownGroupTickets[group.id];
-                    const design =
-                      ticket?.myStatus === SLOT_STATUS_COMPLETED &&
-                      ownTicket?.values.date === selectedDate
-                        ? ownTicket.ticket.design
-                        : null;
+                    const ownTicket = ownTicketFor(ticket);
+                    const design = ownTicket?.ticket.design;
                     return (
                       <Pressable
                         key={group.id}
@@ -1338,6 +1432,7 @@ const styles = StyleSheet.create({
   },
   ticketActionPressed: { backgroundColor: "#F2F4FC" },
   ticketActionLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  ticketDeleteLabel: { color: "#B42318" },
   groupTicketPreviewArea: {
     flex: 1,
     alignItems: "center",

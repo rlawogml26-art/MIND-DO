@@ -9,6 +9,20 @@ import { findDesign } from "./designs/registry.js";
 // 중간 발표 때의 템플릿·팔레트 형식(version 1, method "composite")은 11/24에 없앴다.
 // 그 형식으로 저장된 예전 티켓은 조회 때 design이 null로 내려간다 (shared-ticket.ts).
 export const TICKET_DESIGN_VERSION = 2;
+export const TICKET_STICKER_MAX = 10;
+export const stickerIdSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(Number.MAX_SAFE_INTEGER);
+
+const stickerPlacementSchema = z.object({
+  stickerId: stickerIdSchema,
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  scale: z.number().positive().max(1),
+  rotation: z.number().min(0).lt(360),
+});
 
 export const ticketDesignSchema = z.object({
   version: z.literal(TICKET_DESIGN_VERSION),
@@ -17,6 +31,7 @@ export const ticketDesignSchema = z.object({
     .string()
     .min(1)
     .refine((designId) => findDesign(designId) !== undefined),
+  stickers: z.array(stickerPlacementSchema).max(TICKET_STICKER_MAX).optional(),
 });
 
 export type TicketDesign = z.infer<typeof ticketDesignSchema>;
