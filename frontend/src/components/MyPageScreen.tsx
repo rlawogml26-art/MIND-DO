@@ -386,7 +386,7 @@ function ArchiveTicketDetail({
                 }}
                 width={width}
                 showingBack={showingBack}
-                onFlip={() => setShowingBack((previous) => !previous)}
+                onPress={() => setShowingBack((previous) => !previous)}
               />
             ) : error === "notFound" ? (
               <Text style={styles.ticketListEmpty}>티켓을 찾을 수 없어요.</Text>
