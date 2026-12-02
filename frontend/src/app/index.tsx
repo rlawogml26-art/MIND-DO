@@ -50,12 +50,7 @@ function AppContent() {
     date: string;
     sharedTicketId: number | null;
   } | null>(null);
-  const [homeReturnDate, setHomeReturnDate] = useState<string>();
-  const [showIssuedTickets, setShowIssuedTickets] = useState(false);
-  const [homeVisit, setHomeVisit] = useState(0);
-  useEffect(() => {
-    if (screen === "home" && showIssuedTickets) setShowIssuedTickets(false);
-  }, [screen, showIssuedTickets]);
+  const [issuedTickets, setIssuedTickets] = useState<{ date: string }>();
   const [profile, setProfile] = useState<Profile>({
     nickname: "닉네임 입력",
     introduction: "나를 소개해보세요.",
@@ -83,13 +78,15 @@ function AppContent() {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setGroups([]);
         if (
           error instanceof ApiError &&
           (error.code === ErrorCode.UNAUTHORIZED ||
             error.code === ErrorCode.ACCESS_TOKEN_EXPIRED)
         ) {
           setScreen("home");
+          setGroups([]);
+          setHomeTicket(null);
+          setIssuedTickets(undefined);
           setUser(null);
           Alert.alert("로그인 만료", "다시 로그인해 주세요.");
           return;
@@ -110,6 +107,8 @@ function AppContent() {
       .finally(() => {
         setScreen("home");
         setGroups([]);
+        setHomeTicket(null);
+        setIssuedTickets(undefined);
         setUser(null);
       });
   };
@@ -144,65 +143,57 @@ function AppContent() {
 
   const openStore = () => setScreen("store");
 
-  if (screen === "store") {
-    return (
-      <StoreScreen
-        onOpenHome={() => setScreen("home")}
-        onOpenGroup={openGroups}
-        onOpenMy={() => setScreen("my")}
-      />
-    );
-  }
-  if (screen === "my") {
-    return (
-      <MyPageScreen
-        onOpenStore={openStore}
-        onOpenHome={() => setScreen("home")}
-        onOpenGroup={openGroups}
-        savedProfile={profile}
-        onSaveProfile={setProfile}
-        onLogout={handleLogout}
-      />
-    );
-  }
+  const homeOpen = screen === "home";
   const groupOpen = screen === "group";
   const groupOpenedFromHome = groupOpen && homeTicket !== null;
   return (
     <View style={styles.screen}>
-      {(!groupOpen || groupOpenedFromHome) && (
-        <View
-          style={styles.screen}
-          pointerEvents={groupOpenedFromHome ? "none" : "auto"}
-          importantForAccessibility={
-            groupOpenedFromHome ? "no-hide-descendants" : "auto"
-          }
-          accessibilityElementsHidden={groupOpenedFromHome}
-        >
-          <HomeScreen
-            key={homeVisit}
-            initialShowAllTickets={showIssuedTickets}
-            groups={groups}
-            currentUserId={user.userId}
-            initialDate={homeReturnDate}
-            onOpenGroupSlot={(groupId, date, sharedTicketId) => {
-              setHomeReturnDate(date);
-              setHomeTicket({ groupId, date, sharedTicketId });
-              setScreen("group");
-            }}
-            onOpenStore={openStore}
-            onOpenMy={() => setScreen("my")}
-            onOpenGroup={openGroups}
-            onLogout={handleLogout}
-          />
-        </View>
+      <View
+        style={
+          !homeOpen && !groupOpenedFromHome ? styles.hidden : styles.screen
+        }
+        pointerEvents={homeOpen ? "auto" : "none"}
+        importantForAccessibility={homeOpen ? "auto" : "no-hide-descendants"}
+        accessibilityElementsHidden={!homeOpen}
+      >
+        <HomeScreen
+          key={user.userId}
+          isActive={homeOpen}
+          issuedTickets={issuedTickets}
+          groups={groups}
+          currentUserId={user.userId}
+          onOpenGroupSlot={(groupId, date, sharedTicketId) => {
+            setHomeTicket({ groupId, date, sharedTicketId });
+            setScreen("group");
+          }}
+          onOpenStore={openStore}
+          onOpenMy={() => setScreen("my")}
+          onOpenGroup={openGroups}
+          onLogout={handleLogout}
+        />
+      </View>
+      {screen === "store" && (
+        <StoreScreen
+          onOpenHome={() => setScreen("home")}
+          onOpenGroup={openGroups}
+          onOpenMy={() => setScreen("my")}
+        />
+      )}
+      {screen === "my" && (
+        <MyPageScreen
+          onOpenStore={openStore}
+          onOpenHome={() => setScreen("home")}
+          onOpenGroup={openGroups}
+          savedProfile={profile}
+          onSaveProfile={setProfile}
+          onLogout={handleLogout}
+        />
       )}
       {groupOpen && (
-        <View style={styles.groupLayer}>
+        <View style={groupOpenedFromHome ? styles.groupLayer : styles.screen}>
           <GroupScreen
             onOpenTodaysTickets={(date) => {
-              setHomeReturnDate(date);
-              setShowIssuedTickets(true);
-              setHomeVisit((visit) => visit + 1);
+              setIssuedTickets({ date });
               setHomeTicket(null);
               setScreen("home");
             }}
@@ -225,5 +216,6 @@ function AppContent() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  hidden: { display: "none" },
   groupLayer: { ...StyleSheet.absoluteFill, backgroundColor: "#FFFFFF" },
 });

@@ -1,14 +1,15 @@
 import type { MyTicket } from "@mind-do/shared";
 import { useEffect, useState } from "react";
-import { getMyTickets } from "../lib/api";
+import { ApiError, getMyTickets } from "../lib/api";
 
-export function useMyTickets() {
+export function useMyTickets(enabled = true) {
   const [tickets, setTickets] = useState<MyTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setLoading(true);
     setFailed(false);
@@ -16,9 +17,9 @@ export function useMyTickets() {
       .then((result) => {
         if (active) setTickets(result.tickets);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (active) {
-          setTickets([]);
+          if (error instanceof ApiError && error.status === 401) setTickets([]);
           setFailed(true);
         }
       })
@@ -28,7 +29,7 @@ export function useMyTickets() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
 
   return {
     tickets,

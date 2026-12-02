@@ -299,10 +299,10 @@ const bottomNavStyles = StyleSheet.create({
 });
 
 type HomeScreenProps = {
-  initialShowAllTickets?: boolean;
+  isActive: boolean;
+  issuedTickets?: { date: string };
   currentUserId: number;
   groups: readonly { id: string; name: string; isDefault: boolean }[];
-  initialDate?: string;
   onOpenGroupSlot: (
     groupId: string,
     date: string,
@@ -361,27 +361,17 @@ type HomeGroupTicket = {
 };
 
 export default function HomeScreen({
-  initialShowAllTickets = false,
+  isActive,
+  issuedTickets,
   currentUserId,
   groups,
-  initialDate,
   onOpenGroupSlot,
   onOpenMy,
   onOpenGroup,
   onOpenStore,
 }: HomeScreenProps) {
-  const [monthDate, setMonthDate] = useState(() =>
-    initialDate
-      ? new Date(
-          Number(initialDate.slice(0, 4)),
-          Number(initialDate.slice(5, 7)) - 1,
-          1,
-        )
-      : currentMonth(),
-  );
-  const [selectedDate, setSelectedDate] = useState(
-    () => initialDate ?? todayDateKey(),
-  );
+  const [monthDate, setMonthDate] = useState(currentMonth);
+  const [selectedDate, setSelectedDate] = useState(todayDateKey);
   const selectedMonth = selectedDate.slice(0, 7);
   const monthScope = `${currentUserId}:${selectedMonth}`;
   const dateScope = `${currentUserId}:${selectedDate}`;
@@ -404,6 +394,7 @@ export default function HomeScreen({
     [groups],
   );
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     setSharedTicketsFailed(false);
     setSharedTicketsLoading(orderedGroups.length > 0);
@@ -433,12 +424,23 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
-  const [showAllTickets, setShowAllTickets] = useState(initialShowAllTickets);
+  }, [isActive, orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
+  const [showAllTickets, setShowAllTickets] = useState(false);
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
   );
   const [showingBack, setShowingBack] = useState(false);
+  useEffect(() => {
+    if (!issuedTickets) return;
+    const { date } = issuedTickets;
+    setSelectedDate(date);
+    setMonthDate(
+      new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, 1),
+    );
+    setPreviewTicket(null);
+    setShowingBack(false);
+    setShowAllTickets(true);
+  }, [issuedTickets]);
   const [ownGroupTickets, setOwnGroupTickets] = useState<{
     scope: string;
     bySharedTicketId: Record<number, HomeGroupTicket | null>;
@@ -446,6 +448,7 @@ export default function HomeScreen({
   const [detailFailed, setDetailFailed] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     setDetailFailed(false);
     const lookups = Object.values(sharedTicketsByGroup).flatMap((entries) => {
@@ -495,6 +498,7 @@ export default function HomeScreen({
       active = false;
     };
   }, [
+    isActive,
     sharedTicketsByGroup,
     selectedDate,
     currentUserId,
@@ -516,7 +520,7 @@ export default function HomeScreen({
     loading: listLoading,
     failed: ticketLoadFailed,
     reload,
-  } = useMyTickets();
+  } = useMyTickets(isActive);
   const groupTicketPage = previewTicket?.ticket;
   const [ticketActionPending, setTicketActionPending] = useState(false);
   const [ticketMenuOpen, setTicketMenuOpen] = useState(false);
@@ -961,7 +965,10 @@ export default function HomeScreen({
                                 accessibilityRole="button"
                                 accessibilityLabel={`${year}년 ${month + 1}월 ${day}일 ${isFutureDate ? "미래 날짜, 선택 불가" : issued ? "발권한 티켓 목록" : "발권된 티켓 없음"}`}
                                 accessibilityState={{ disabled: isFutureDate }}
-                                disabled={isFutureDate || listLoading}
+                                disabled={
+                                  isFutureDate ||
+                                  (listLoading && tickets.length === 0)
+                                }
                                 onPress={() => void openCalendarDate(date)}
                                 style={[
                                   styles.dateButton,
