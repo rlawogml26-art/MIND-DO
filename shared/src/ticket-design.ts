@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { findDesign } from "./designs/registry.js";
+import { memoStyleSchema } from "./designs/schema.js";
 
 // 개인 티켓 디자인 (TicketDesign)
 // AI 초안 응답, 개인 티켓 저장(발권) 요청, tickets.design 칸이 모두 이 형식을 쓴다.
@@ -32,6 +33,8 @@ export const ticketDesignSchema = z.object({
     .min(1)
     .refine((designId) => findDesign(designId) !== undefined),
   stickers: z.array(stickerPlacementSchema).max(TICKET_STICKER_MAX).optional(),
+  // 꾸미기에서 사용자가 바꾼 뒷면 메모 글꼴·크기 (12/2). 없으면 디자인 값 그대로
+  memoStyle: memoStyleSchema.optional(),
 });
 
 export type TicketDesign = z.infer<typeof ticketDesignSchema>;
