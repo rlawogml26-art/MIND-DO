@@ -8,10 +8,13 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -169,6 +172,7 @@ type RangeKey =
   | "lineSpacing";
 
 export default function TicketMemoEditor({
+  header,
   designId,
   previewWidth,
   values,
@@ -179,6 +183,7 @@ export default function TicketMemoEditor({
   onAppearance,
   disabled,
 }: {
+  header: ReactNode;
   designId: string;
   previewWidth: number;
   values: TicketTextValues;
@@ -191,8 +196,26 @@ export default function TicketMemoEditor({
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
+  const memoInput = useRef<TextInput>(null);
+  const editorScroll = useRef<ScrollView>(null);
+
+  function revealMemoInput() {
+    if (memoInput.current?.isFocused()) {
+      editorScroll.current?.scrollToEnd({ animated: false });
+    }
+  }
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      "keyboardDidShow",
+      revealMemoInput,
+    );
+    return () => subscription.remove();
+  }, []);
+
   const back = findDesign(designId)?.back;
   const selectedFont = appearance.font ?? back?.memo.font ?? "sans";
+  const fontTab = tab === "폰트";
   const update = (patch: MemoStyle) =>
     onAppearance({ ...appearance, ...patch });
   const slider = (
@@ -229,9 +252,25 @@ export default function TicketMemoEditor({
           ? "backgroundColor"
           : "color";
 
-  return (
+  function selectColor(color: string) {
+    if (colorKey !== "color" && appearance[colorKey] === color) {
+      update({
+        [colorKey]: undefined,
+        ...(colorKey === "outlineColor" && { outlineWidth: 0 }),
+      });
+      return;
+    }
+    update({
+      [colorKey]: color,
+      ...(colorKey === "outlineColor" &&
+        !appearance.outlineWidth && { outlineWidth: 1 }),
+    });
+  }
+
+  const content = (
     <>
-      <View style={styles.stage}>
+      {header}
+      <View style={[styles.stage, fontTab && styles.fontStage]}>
         {back ? (
           <TicketRenderer
             designId={designId}
@@ -247,7 +286,10 @@ export default function TicketMemoEditor({
           <MemoPreview date={date} memo={memo} appearance={appearance} />
         )}
       </View>
-      <View style={styles.dock} pointerEvents={disabled ? "none" : "auto"}>
+      <View
+        style={[styles.dock, fontTab && styles.fontDock]}
+        pointerEvents={disabled ? "none" : "auto"}
+      >
         <View style={styles.tabs}>
           {tabs.map((item) => (
             <Pressable
@@ -281,35 +323,26 @@ export default function TicketMemoEditor({
             ))}
           </View>
         )}
-        <View style={styles.panel}>
-          {tab === "입력" ? (
-            <>
-              <Text style={styles.label}>메모</Text>
-              <TextInput
-                accessibilityLabel="뒷면 메모"
-                multiline
-                editable={!disabled}
-                maxLength={PERSONAL_TICKET_MEMO_MAX}
-                placeholder="기억하고 싶은 순간을 적어 주세요"
-                placeholderTextColor="#767A85"
-                value={memo}
-                onChangeText={onMemo}
-                style={styles.input}
-              />
-              <Text style={styles.caption}>
-                {memo.length} / {PERSONAL_TICKET_MEMO_MAX}
-              </Text>
-            </>
-          ) : tab === "폰트" ? (
-            <>
+        {fontTab ? (
+          <>
+            <View style={styles.fontSizeControl}>
+              {slider(
+                "글자 크기",
+                "size",
+                MEMO_STYLE_LIMITS.size,
+                MEMO_STYLE_BASE_SIZE,
+              )}
+            </View>
+            <ScrollView
+              style={styles.fontList}
+              contentContainerStyle={styles.panel}
+            >
               <View style={styles.options}>
                 {MEMO_FONT_IDS.map((font) => (
                   <Pressable
                     key={font}
                     accessibilityRole="button"
-                    accessibilityState={{
-                      selected: selectedFont === font,
-                    }}
+                    accessibilityState={{ selected: selectedFont === font }}
                     onPress={() => update({ font })}
                     style={[
                       styles.font,
@@ -327,136 +360,165 @@ export default function TicketMemoEditor({
                   </Pressable>
                 ))}
               </View>
-              {slider(
-                "글자 크기",
-                "size",
-                MEMO_STYLE_LIMITS.size,
-                MEMO_STYLE_BASE_SIZE,
-              )}
-              <View style={styles.options}>
-                {[12, 14, 16].map((size) =>
-                  option(
-                    String(size),
-                    Math.round(appearance.size ?? MEMO_STYLE_BASE_SIZE) ===
-                      size,
-                    () => update({ size }),
-                  ),
-                )}
-              </View>
-            </>
-          ) : tool === "형식" ? (
-            <>
-              <View style={styles.formatRow}>
-                {formatButtons.map(({ symbol, key, label }) => (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    accessibilityState={{ selected: !!appearance[key] }}
-                    onPress={() => update({ [key]: !appearance[key] })}
-                    style={[
-                      styles.formatButton,
-                      appearance[key] && styles.formatActive,
-                    ]}
-                  >
-                    <Text style={[styles.formatGlyph, styles[key]]}>
-                      {symbol}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          ) : tool === "정렬" ? (
-            <>
-              {slider(
-                "글자 간격",
-                "letterSpacing",
-                MEMO_STYLE_LIMITS.letterSpacing,
-                0,
-              )}
-              {slider(
-                "줄 간격",
-                "lineSpacing",
-                MEMO_STYLE_LIMITS.lineSpacing,
-                22 / MEMO_STYLE_BASE_SIZE,
-              )}
-              <View style={styles.options}>
-                {(
-                  [
-                    ["왼쪽", "left"],
-                    ["가운데", "center"],
-                    ["오른쪽", "right"],
-                  ] as const
-                ).map(([label, align]) =>
-                  option(label, (appearance.align ?? "left") === align, () =>
-                    update({ align }),
-                  ),
-                )}
-              </View>
-            </>
-          ) : (
-            <>
-              {palettes.map((colors, index) => (
-                <View key={index} style={styles.paletteGroup}>
-                  <Text style={styles.caption}>
-                    {index === 0
-                      ? tool === "색상"
-                        ? "추천 컬러"
-                        : `${tool} 컬러`
-                      : "기본 컬러"}
-                  </Text>
-                  <View style={styles.palette}>
-                    {colors.map((color) => (
-                      <Pressable
-                        key={color}
-                        accessibilityRole="button"
-                        accessibilityLabel={color}
-                        accessibilityState={{
-                          selected: appearance[colorKey] === color,
-                        }}
-                        onPress={() =>
-                          update({
-                            [colorKey]: color,
-                            ...(tool === "외곽선" && !appearance.outlineWidth
-                              ? { outlineWidth: 1 }
-                              : {}),
-                          })
-                        }
-                        style={[
-                          styles.swatch,
-                          { backgroundColor: color },
-                          appearance[colorKey] === color &&
-                            styles.selectedSwatch,
-                        ]}
-                      />
-                    ))}
-                  </View>
+            </ScrollView>
+          </>
+        ) : (
+          <View style={styles.panel}>
+            {tab === "입력" ? (
+              <>
+                <Text style={styles.label}>메모</Text>
+                <TextInput
+                  ref={memoInput}
+                  accessibilityLabel="뒷면 메모"
+                  multiline
+                  editable={!disabled}
+                  maxLength={PERSONAL_TICKET_MEMO_MAX}
+                  placeholder="기억하고 싶은 순간을 적어 주세요"
+                  placeholderTextColor="#767A85"
+                  value={memo}
+                  onChangeText={onMemo}
+                  style={styles.input}
+                />
+                <Text style={styles.caption}>
+                  {memo.length} / {PERSONAL_TICKET_MEMO_MAX}
+                </Text>
+              </>
+            ) : tool === "형식" ? (
+              <>
+                <View style={styles.formatRow}>
+                  {formatButtons.map(({ symbol, key, label }) => (
+                    <Pressable
+                      key={key}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: !!appearance[key] }}
+                      onPress={() => update({ [key]: !appearance[key] })}
+                      style={[
+                        styles.formatButton,
+                        appearance[key] && styles.formatActive,
+                      ]}
+                    >
+                      <Text style={[styles.formatGlyph, styles[key]]}>
+                        {symbol}
+                      </Text>
+                    </Pressable>
+                  ))}
                 </View>
-              ))}
-              {tool === "색상" &&
-                slider("불투명도", "opacity", { min: 0, max: 1 }, 1)}
-              {tool === "외곽선" &&
-                slider(
-                  "두께",
-                  "outlineWidth",
-                  MEMO_STYLE_LIMITS.outlineWidth,
+              </>
+            ) : tool === "정렬" ? (
+              <>
+                {slider(
+                  "글자 간격",
+                  "letterSpacing",
+                  MEMO_STYLE_LIMITS.letterSpacing,
                   0,
                 )}
-              {tool === "배경" &&
-                slider("불투명도", "backgroundOpacity", { min: 0, max: 1 }, 1)}
-              {tool === "그림자" &&
-                slider("불투명도", "shadowOpacity", { min: 0, max: 1 }, 1)}
-              {tool === "그림자" &&
-                slider("각도", "shadowAngle", { min: 0, max: 360 }, 45)}
-            </>
-          )}
-        </View>
+                {slider(
+                  "줄 간격",
+                  "lineSpacing",
+                  MEMO_STYLE_LIMITS.lineSpacing,
+                  22 / MEMO_STYLE_BASE_SIZE,
+                )}
+                <View style={styles.options}>
+                  {(
+                    [
+                      ["왼쪽", "left"],
+                      ["가운데", "center"],
+                      ["오른쪽", "right"],
+                    ] as const
+                  ).map(([label, align]) =>
+                    option(label, (appearance.align ?? "left") === align, () =>
+                      update({ align }),
+                    ),
+                  )}
+                </View>
+              </>
+            ) : (
+              <>
+                {palettes.map((colors, index) => (
+                  <View key={index} style={styles.paletteGroup}>
+                    <Text style={styles.caption}>
+                      {index === 0
+                        ? tool === "색상"
+                          ? "추천 컬러"
+                          : `${tool} 컬러`
+                        : "기본 컬러"}
+                    </Text>
+                    <View style={styles.palette}>
+                      {colors.map((color) => (
+                        <Pressable
+                          key={color}
+                          accessibilityRole="button"
+                          accessibilityLabel={color}
+                          accessibilityState={{
+                            selected: appearance[colorKey] === color,
+                          }}
+                          onPress={() => selectColor(color)}
+                          style={[
+                            styles.swatch,
+                            { backgroundColor: color },
+                            appearance[colorKey] === color &&
+                              styles.selectedSwatch,
+                          ]}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))}
+                {tool === "색상" &&
+                  slider("불투명도", "opacity", { min: 0, max: 1 }, 1)}
+                {tool === "외곽선" &&
+                  slider(
+                    "두께",
+                    "outlineWidth",
+                    MEMO_STYLE_LIMITS.outlineWidth,
+                    0,
+                  )}
+                {tool === "배경" &&
+                  slider(
+                    "불투명도",
+                    "backgroundOpacity",
+                    { min: 0, max: 1 },
+                    1,
+                  )}
+                {tool === "그림자" &&
+                  slider("불투명도", "shadowOpacity", { min: 0, max: 1 }, 1)}
+                {tool === "그림자" &&
+                  slider("각도", "shadowAngle", { min: 0, max: 360 }, 45)}
+              </>
+            )}
+          </View>
+        )}
       </View>
     </>
+  );
+  return fontTab ? (
+    <View style={styles.fontLayout}>{content}</View>
+  ) : (
+    <KeyboardAvoidingView
+      style={styles.fill}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        ref={editorScroll}
+        contentContainerStyle={styles.scrollLayout}
+        keyboardShouldPersistTaps="handled"
+        onLayout={revealMemoInput}
+      >
+        {content}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  fontLayout: { flex: 1, paddingTop: 12 },
+  scrollLayout: { flexGrow: 1, paddingTop: 12 },
+  fontStage: { flexGrow: 0, minHeight: 190, paddingVertical: 8 },
+  fontDock: { flex: 1, minHeight: 0 },
+  fontSizeControl: { paddingHorizontal: 23, paddingTop: 8 },
+  fontList: { flex: 1 },
   previewPlaceholder: { color: "#767A85", fontSize: 14, lineHeight: 22 },
   stage: {
     flexGrow: 1,

@@ -1,7 +1,13 @@
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import sliderThumb from "../../assets/images/ticket-memo-thumb.svg";
+
+const thumbRadius = 11;
+
+function clampTrackX(trackX: number, width: number) {
+  return Math.min(width, Math.max(0, trackX));
+}
 
 export default function TicketEditorSlider({
   label,
@@ -9,51 +15,86 @@ export default function TicketEditorSlider({
   min,
   max,
   onChange,
+  degreeStep,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
   onChange: (value: number) => void;
+  degreeStep?: number;
 }) {
   const [width, setWidth] = useState(0);
+  const drag = useRef<{ pageX: number; trackX: number } | null>(null);
   const fraction = (value - min) / (max - min);
   const update = (next: number) =>
     onChange(min + Math.min(1, Math.max(0, next)) * (max - min));
   return (
     <View style={styles.slider}>
-      <Text style={styles.sliderLabel}>{label}</Text>
+      <View style={styles.sliderLabel}>
+        <Text style={styles.labelText}>{label}</Text>
+        {degreeStep !== undefined && <Text style={styles.value}>{value}°</Text>}
+      </View>
       <View
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={label}
         accessibilityValue={{
-          min: 0,
-          max: 100,
-          now: Math.round(fraction * 100),
+          min: degreeStep === undefined ? 0 : min,
+          max: degreeStep === undefined ? 100 : max,
+          now: degreeStep === undefined ? Math.round(fraction * 100) : value,
         }}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={({ nativeEvent }) =>
           update(
-            fraction + (nativeEvent.actionName === "increment" ? 0.05 : -0.05),
+            fraction +
+              (nativeEvent.actionName === "increment" ? 1 : -1) *
+                (degreeStep === undefined ? 0.05 : degreeStep / (max - min)),
           )
         }
         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={({ nativeEvent }) =>
-          update(nativeEvent.locationX / Math.max(1, width))
-        }
-        onResponderMove={({ nativeEvent }) =>
-          update(nativeEvent.locationX / Math.max(1, width))
-        }
+        onResponderGrant={({ nativeEvent }) => {
+          if (width <= 0) return;
+          const { pageX, locationX } = nativeEvent;
+          const thumbX = fraction * width;
+          const startAtCurrentValue =
+            degreeStep !== undefined ||
+            Math.abs(locationX - thumbX) <= thumbRadius;
+          const trackX = startAtCurrentValue
+            ? thumbX
+            : clampTrackX(locationX, width);
+          drag.current = {
+            pageX,
+            trackX,
+          };
+          if (!startAtCurrentValue) update(trackX / width);
+        }}
+        onResponderMove={({ nativeEvent }) => {
+          const previous = drag.current;
+          if (!previous || width <= 0) return;
+          const { pageX } = nativeEvent;
+          const trackX = clampTrackX(
+            previous.trackX + (pageX - previous.pageX),
+            width,
+          );
+          drag.current = { pageX, trackX };
+          update(trackX / width);
+        }}
+        onResponderRelease={() => {
+          drag.current = null;
+        }}
+        onResponderTerminate={() => {
+          drag.current = null;
+        }}
         style={styles.sliderTouch}
       >
         <View pointerEvents="none" style={styles.track}>
           <View style={[styles.activeTrack, { width: width * fraction }]} />
           <Image
             source={sliderThumb}
-            style={[styles.thumb, { left: width * fraction - 11 }]}
+            style={[styles.thumb, { left: width * fraction - thumbRadius }]}
           />
         </View>
       </View>
@@ -63,7 +104,9 @@ export default function TicketEditorSlider({
 
 const styles = StyleSheet.create({
   slider: { flexDirection: "row", minHeight: 42, gap: 12, paddingRight: 30 },
-  sliderLabel: { width: 76, color: "#767A85", fontSize: 12, fontWeight: "500" },
+  sliderLabel: { width: 76, alignSelf: "center" },
+  labelText: { color: "#767A85", fontSize: 12, fontWeight: "500" },
+  value: { color: "#282B33", fontSize: 12, fontVariant: ["tabular-nums"] },
   sliderTouch: { flex: 1, height: 42, justifyContent: "center" },
   track: { height: 3, borderRadius: 1.5, backgroundColor: "#E7E8EC" },
   activeTrack: { height: 3, borderRadius: 1.5, backgroundColor: "#0750ED" },

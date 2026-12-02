@@ -5,7 +5,7 @@ import {
   type TicketDesign,
 } from "@mind-do/shared";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -83,14 +83,14 @@ export function TicketEditorTab({
   );
 }
 
-export default function TicketStickerEditor({
-  stickers,
+const TicketStickerEditor = memo(function TicketStickerEditor({
+  stickerCount,
   recentIds,
   onAdd,
   disabled,
   scrollEnabled,
 }: {
-  stickers: StickerDraft[];
+  stickerCount: number;
   recentIds: number[];
   onAdd: (sticker: StickerDraft) => void;
   disabled: boolean;
@@ -158,7 +158,7 @@ export default function TicketStickerEditor({
     if (
       disabled ||
       checkingPermission.current ||
-      stickers.length >= TICKET_STICKER_MAX
+      stickerCount >= TICKET_STICKER_MAX
     )
       return;
     checkingPermission.current = true;
@@ -271,7 +271,7 @@ export default function TicketStickerEditor({
                       disabled={
                         disabled ||
                         checking ||
-                        stickers.length >= TICKET_STICKER_MAX
+                        stickerCount >= TICKET_STICKER_MAX
                       }
                       onPress={() => void addSticker(item)}
                       style={styles.tile}
@@ -298,7 +298,9 @@ export default function TicketStickerEditor({
       </ScrollView>
     </View>
   );
-}
+});
+
+export default TicketStickerEditor;
 
 export function StickerPlacementHandles({
   stickers,
