@@ -17,7 +17,11 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 
-export default function VipSubscriptionActions() {
+export default function VipSubscriptionActions({
+  onSubscriptionChanged,
+}: {
+  onSubscriptionChanged?: () => void;
+}) {
   const [status, setStatus] = useState<
     Awaited<ReturnType<typeof getMyVipStatus>> | "error" | null
   >(null);
@@ -54,6 +58,7 @@ export default function VipSubscriptionActions() {
         ? await subscribeToVip(plan)
         : await cancelMyVipSubscription();
       setStatus({ ...status, subscription });
+      onSubscriptionChanged?.();
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
       if (

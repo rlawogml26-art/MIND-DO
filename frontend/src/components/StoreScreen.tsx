@@ -140,15 +140,14 @@ export default function StoreScreen({
     selection && "id" in selection
       ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
       : selection;
+  function reloadCatalog() {
+    setCatalog(null);
+    setCatalogAttempt((attempt) => attempt + 1);
+  }
+
   const catalogFeedback =
     catalog === "error" ? (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setCatalog(null);
-          setCatalogAttempt((attempt) => attempt + 1);
-        }}
-      >
+      <Pressable accessibilityRole="button" onPress={reloadCatalog}>
         <Text style={styles.catalogEmpty}>
           스티커를 불러오지 못했어요. 다시 시도
         </Text>
@@ -447,7 +446,10 @@ export default function StoreScreen({
           onVip={openVip}
         />
       ) : (
-        <VipDetails onBack={() => setPage(vipReturnPage)} />
+        <VipDetails
+          onBack={() => setPage(vipReturnPage)}
+          onSubscriptionChanged={reloadCatalog}
+        />
       )}
     </SafeAreaView>
   );
@@ -1125,7 +1127,13 @@ function ProductDetails({
   );
 }
 
-function VipDetails({ onBack }: { onBack: () => void }) {
+function VipDetails({
+  onBack,
+  onSubscriptionChanged,
+}: {
+  onBack: () => void;
+  onSubscriptionChanged: () => void;
+}) {
   return (
     <View style={styles.detailScreen}>
       <View style={styles.detailHeader}>
@@ -1156,7 +1164,7 @@ function VipDetails({ onBack }: { onBack: () => void }) {
         </View>
       </View>
       <View style={styles.vipBottom}>
-        <VipSubscriptionActions />
+        <VipSubscriptionActions onSubscriptionChanged={onSubscriptionChanged} />
       </View>
     </View>
   );
