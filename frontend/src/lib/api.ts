@@ -19,6 +19,7 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   removeGroupMemberResponseSchema,
@@ -158,6 +159,9 @@ export const signup = (input: SignupRequest) =>
 // 서버 응답과 관계없이 앱은 로그인 화면으로 보낸다 (노션 명세 "로그아웃")
 export const logout = () =>
   request("/api/auth/logout", z.object({}), { method: "POST" });
+
+export const getMyPurchaseHistory = () =>
+  request("/api/users/me/purchases", purchaseHistoryResponseSchema);
 
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>

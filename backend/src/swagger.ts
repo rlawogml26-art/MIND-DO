@@ -13,6 +13,7 @@ import {
   createVipSubscriptionRequestSchema,
   vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
   personalTicketDetailResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
@@ -111,6 +112,10 @@ const options: swaggerJsdoc.Options = {
           io: "input",
         }),
         LoginResponse: z.toJSONSchema(loginResponseSchema, {
+          target: "openapi-3.0",
+          io: "output",
+        }),
+        PurchaseHistoryResponse: z.toJSONSchema(purchaseHistoryResponseSchema, {
           target: "openapi-3.0",
           io: "output",
         }),
