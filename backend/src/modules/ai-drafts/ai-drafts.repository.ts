@@ -228,6 +228,28 @@ export async function reserveAiDraft(
   return result.count === 1;
 }
 
+export async function saveAiDraftResult(
+  sharedTicketId: number,
+  userId: number,
+  result: Prisma.InputJsonValue,
+): Promise<void> {
+  await getPrismaClient().sharedTicketInvitee.updateMany({
+    where: { sharedTicketId, userId, aiDraftCount: { gt: 0 } },
+    data: { aiDraftResult: result },
+  });
+}
+
+export async function findAiDraftResult(
+  sharedTicketId: number,
+  userId: number,
+): Promise<unknown> {
+  const slot = await getPrismaClient().sharedTicketInvitee.findFirst({
+    where: { sharedTicketId, userId, aiDraftCount: { gt: 0 } },
+    select: { aiDraftResult: true },
+  });
+  return slot?.aiDraftResult ?? null;
+}
+
 export async function releaseAiDraft(
   sharedTicketId: number,
   userId: number,

@@ -13,6 +13,8 @@ import {
   createVipSubscriptionRequestSchema,
   vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
   purchaseHistoryResponseSchema,
   personalTicketDetailResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
@@ -42,6 +44,8 @@ import {
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
 } from "@mind-do/shared";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
@@ -63,6 +67,22 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        UpdateProfileRequest: z.toJSONSchema(updateProfileRequestSchema, {
+          target: "openapi-3.0",
+          io: "input",
+        }),
+        UpdateProfileResponse: z.toJSONSchema(updateProfileResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        ProfilePhotoUploadRequest: z.toJSONSchema(
+          profilePhotoUploadRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        ProfilePhotoUploadResponse: z.toJSONSchema(
+          profilePhotoUploadResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+
         PersonalTicketDetailResponse: z.toJSONSchema(
           personalTicketDetailResponseSchema,
           { target: "openapi-3.0" },
