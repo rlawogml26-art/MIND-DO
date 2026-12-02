@@ -3,6 +3,7 @@ import {
   SLOT_STATUS_EMPTY,
   ticketDesignSchema,
   type CreateSharedTicketRequest,
+  type TicketDesign,
   type IssueTicketRequest,
   type SharedTicketListResponse,
   type SharedTicketSummary,
@@ -20,6 +21,7 @@ import {
 } from "../../lib/photo-storage.js";
 import * as repository from "./shared-tickets.repository.js";
 import {
+  getStickerImageUrls,
   getVipSubscriptionStatus,
   requireStickerPermissions,
 } from "../store/store.service.js";
@@ -97,6 +99,22 @@ const toStoredDesign = (design: unknown) => {
   return parsed.success ? parsed.data : null;
 };
 
+const stickerIdsOf = (design: TicketDesign | null) =>
+  design?.stickers?.map(({ stickerId }) => stickerId) ?? [];
+
+// 여러 티켓에 붙은 스티커의 그림 링크를 한꺼번에 받는다 (티켓 수만큼 조회하지 않게)
+const loadStickerUrls = (designs: (TicketDesign | null)[]) =>
+  getStickerImageUrls(designs.flatMap(stickerIdsOf));
+
+const stickerImagesFor = (
+  design: TicketDesign | null,
+  urls: Map<number, string>,
+) =>
+  [...new Set(stickerIdsOf(design))].flatMap((stickerId) => {
+    const url = urls.get(stickerId);
+    return url ? [{ stickerId, url }] : [];
+  });
+
 // 공동 티켓 제목 수정·초대자 추가·제외 권한. 요청자가 그룹의 현재 멤버로 확인된 뒤에만 부르므로
 // "생성자이면서 현재 멤버"는 creatorId 비교만으로 충분하다 (생성자가 나가면 그룹장만 남는다)
 const canEditSharedTicket = (
@@ -107,13 +125,19 @@ const canEditSharedTicket = (
 export async function getMyTickets(cookieHeader: string | undefined) {
   const userId = getRequesterId(cookieHeader);
   const tickets = await repository.findOwnedCompletedTickets(userId);
+  const designs = tickets.map((ticket) => toStoredDesign(ticket.design));
+  const stickerUrls = await loadStickerUrls(designs);
   return {
     tickets: await Promise.all(
-      tickets.map(async (ticket) => ({
-        ...ticket,
-        design: toStoredDesign(ticket.design),
-        photos: await toPhotoResponses(ticket.photos),
-      })),
+      tickets.map(async (ticket, index) => {
+        const design = designs[index] ?? null;
+        return {
+          ...ticket,
+          design,
+          photos: await toPhotoResponses(ticket.photos),
+          stickerImages: stickerImagesFor(design, stickerUrls),
+        };
+      }),
     ),
   };
 }
@@ -130,11 +154,14 @@ export async function getPersonalTicketDetail(
     toPhotoResponses(ticket.photos),
     getVipSubscriptionStatus(userId, now),
   ]);
+  const design = toStoredDesign(ticket.design);
+  const stickerUrls = await loadStickerUrls([design]);
   return {
     ...ticket,
+    design,
+    stickerImages: stickerImagesFor(design, stickerUrls),
     status: SLOT_STATUS_COMPLETED,
     completedAt: ticket.completedAt?.toISOString() ?? null,
-    design: toStoredDesign(ticket.design),
     photos,
     subscriptionStatus,
   };
@@ -185,9 +212,14 @@ async function toSharedTicketDetail(
     detail.tickets.map((ticket) => [ticket.userId, ticket]),
   );
 
+  const stickerUrls = await loadStickerUrls(
+    detail.tickets.map((ticket) => toStoredDesign(ticket.design)),
+  );
+
   const slots = await Promise.all(
     detail.invitees.map(async (invitee) => {
       const ticket = ticketByUserId.get(invitee.userId);
+      const design = ticket ? toStoredDesign(ticket.design) : null;
       return {
         userId: invitee.userId,
         name: invitee.nickname,
@@ -198,7 +230,8 @@ async function toSharedTicketDetail(
               ticketId: ticket.ticketId,
               photos: await toPhotoResponses(ticket.photos),
               memo: ticket.memo,
-              design: toStoredDesign(ticket.design),
+              design,
+              stickerImages: stickerImagesFor(design, stickerUrls),
               createdAt: ticket.createdAt.toISOString(),
             }
           : null,
@@ -333,6 +366,10 @@ export const issueTicket = async (
     ),
     memo: input.memo,
     design: design.data,
+    stickerImages: stickerImagesFor(
+      design.data,
+      await loadStickerUrls([design.data]),
+    ),
     createdAt: result.createdAt.toISOString(),
   };
 };
