@@ -28,6 +28,7 @@ import {
   useCanvasRef,
   type SkImage,
   type SkPath,
+  type SkTypefaceFontProvider,
 } from "@shopify/react-native-skia";
 import {
   useEffect,
@@ -40,6 +41,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
+import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
 // 개인 티켓 한 장(공동 쪽 + 개인 쪽)을 디자인 파일대로 그린다 (AGENTS.md "티켓 디자인").
 // 무엇을 어디에 그릴지는 shared의 buildDrawList가 정하고, 여기서는 그 목록대로 칠하기만 한다.
@@ -118,14 +120,16 @@ function useTicketImage(source: string | number | null, cacheStub = false) {
   return cached ?? (loaded?.source === source ? loaded.image : undefined);
 }
 
-// 글꼴 id → 기기 글꼴 이름.
-// 후속 Issue #99: 앱에 넣을 글꼴 목록이 정해지면 useFonts로 글꼴 파일을 넣고 이 표를 바꾼다.
-// 그 전까지는 기기 기본 글꼴로 그린다 (한글은 기기 글꼴이 자동으로 대신함)
-const FONT_FAMILIES: Record<DrawText["style"]["font"], string[]> = {
-  sans: ["sans-serif"],
+// 글꼴 파일이 없는 예전 임시 글꼴 id → 기기 글꼴 이름 (한글은 기기 글꼴이 자동으로 대신함).
+// 파일을 넣은 글꼴(lib/ticket-fonts)은 등록한 이름으로 그린다
+const SYSTEM_FONT_FAMILIES: Partial<
+  Record<DrawText["style"]["font"], string[]>
+> = {
   serif: ["serif"],
-  script: ["sans-serif"],
-  display: ["sans-serif"],
+};
+const fontFamilies = (font: DrawText["style"]["font"]) => {
+  const bundled = bundledFontFamily(font);
+  return bundled ? [bundled] : (SYSTEM_FONT_FAMILIES[font] ?? ["sans-serif"]);
 };
 
 const TEXT_ALIGN: Record<DrawText["style"]["align"], TextAlign> = {
@@ -177,19 +181,28 @@ function withOpacity(hex: string, opacity = 1) {
   return color;
 }
 
-function buildParagraph(op: DrawText, stroke: boolean) {
+function buildParagraph(
+  op: DrawText,
+  stroke: boolean,
+  fonts: SkTypefaceFontProvider | null,
+) {
   const s = op.style;
-  const builder = Skia.ParagraphBuilder.Make({
+  const paragraphStyle = {
     maxLines: s.maxLines,
     ellipsis: "…",
     textAlign: TEXT_ALIGN[s.align],
-  });
+  };
+  // 파일로 넣은 글꼴만 등록한 글꼴 묶음에서 찾고, 나머지는 기기 글꼴로 그린다
+  const builder =
+    fonts && bundledFontFamily(s.font)
+      ? Skia.ParagraphBuilder.Make(paragraphStyle, fonts)
+      : Skia.ParagraphBuilder.Make(paragraphStyle);
   const color = withOpacity(s.color, s.opacity);
   // 외곽선이 있으면 외곽선 글자를 먼저 그리므로, 바탕은 먼저 그리는 쪽에만 깔아 외곽선을 덮지 않게 한다
   const drawsBackground = !!s.background && stroke === !!s.stroke;
   const textStyle = {
     color,
-    fontFamilies: FONT_FAMILIES[s.font],
+    fontFamilies: fontFamilies(s.font),
     fontSize: s.size,
     fontStyle: {
       weight: s.weight === "bold" ? FontWeight.Bold : FontWeight.Normal,
@@ -238,12 +251,18 @@ function buildParagraph(op: DrawText, stroke: boolean) {
   return paragraph;
 }
 
-function TextOp({ op }: { op: DrawText }) {
+function TextOp({
+  op,
+  fonts,
+}: {
+  op: DrawText;
+  fonts: SkTypefaceFontProvider | null;
+}) {
   const s = op.style;
-  const fill = useMemo(() => buildParagraph(op, false), [op]);
+  const fill = useMemo(() => buildParagraph(op, false, fonts), [op, fonts]);
   const outline = useMemo(
-    () => (s.stroke ? buildParagraph(op, true) : null),
-    [op, s.stroke],
+    () => (s.stroke ? buildParagraph(op, true, fonts) : null),
+    [op, s.stroke, fonts],
   );
   // 칸(x·y·w·h)은 돌리기 전 상자이고, 칸 가운데를 기준으로 돌린다 (피그마 플러그인과 같은 기준).
   // 테두리·그림자가 칸 밖으로 조금 나가도 잘리지 않게 자르지 않는다. 줄 수는 maxLines가 막는다
@@ -366,6 +385,13 @@ export default function TicketRenderer({
   const p3 = useTicketImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
+  const fonts = useTicketFonts();
+  // 글꼴 파일이 필요한 글자가 있으면 글꼴을 다 읽을 때까지 그리지 않는다 (기본 글꼴로 그렸다가 바뀌지 않게)
+  const fontsPending =
+    !fonts &&
+    !!list?.ops.some(
+      (op) => op.kind === "text" && bundledFontFamily(op.style.font),
+    );
   const canvasRef = useCanvasRef();
   const photoImages = [p0, p1, p2, p3];
   const imageByFile = new Map<string, SkImage>();
@@ -379,7 +405,7 @@ export default function TicketRenderer({
       if (op.kind === "photo") return photoImages[op.photoIndex] != null;
       return true;
     });
-    if (!ready) return null;
+    if (!ready || fontsPending) return null;
     const image = await canvasRef.current.makeImageSnapshotAsync();
     return image.encodeToBytes();
   });
@@ -410,7 +436,7 @@ export default function TicketRenderer({
     expectedImages.push(overSource === null ? null : overImg);
   }
   const failed = expectedImages.includes(null);
-  if (failed || expectedImages.includes(undefined)) {
+  if (failed || fontsPending || expectedImages.includes(undefined)) {
     return (
       <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
         {!failed && (
@@ -456,7 +482,7 @@ export default function TicketRenderer({
           />
         );
       case "text":
-        return <TextOp key={i} op={op} />;
+        return <TextOp key={i} op={op} fonts={fonts} />;
     }
   };
 
