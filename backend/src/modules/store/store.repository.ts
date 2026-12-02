@@ -27,6 +27,12 @@ export const findProducts = (userId: number, assetIds?: readonly number[]) =>
     },
   });
 
+export const findStickerKeys = (ids: readonly number[]) =>
+  getPrismaClient().asset.findMany({
+    where: { type: "STICKER", id: { in: [...ids] } },
+    select: { id: true, s3Key: true },
+  });
+
 export const findAsset = (id: number) =>
   getPrismaClient().asset.findFirst({
     where: { id, type: "STICKER" },

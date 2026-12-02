@@ -49,6 +49,24 @@ export async function getProducts(userId: number) {
   return { isVip, items };
 }
 
+// 티켓에 붙은 스티커의 그림 링크 (12/2). 사진과 같은 서명 링크 함수로 만든다.
+// 티켓을 볼 수 있는지는 부르는 쪽(티켓 service)이 이미 확인했다. 스티커 사용 권한은 붙일 때 검사했으므로
+// 여기서는 다시 보지 않는다 (구독이 끝나도 붙인 스티커는 보인다, 12/1 결정)
+export async function getStickerImageUrls(
+  stickerIds: readonly number[],
+): Promise<Map<number, string>> {
+  const ids = [...new Set(stickerIds)];
+  if (ids.length === 0) return new Map();
+  const assets = await repository.findStickerKeys(ids);
+  return new Map(
+    await Promise.all(
+      assets.map(
+        async ({ id, s3Key }) => [id, await createPhotoViewUrl(s3Key)] as const,
+      ),
+    ),
+  );
+}
+
 export async function getVipSubscriptionStatus(
   userId: number,
   now = new Date(),

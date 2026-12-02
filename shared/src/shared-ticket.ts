@@ -4,7 +4,7 @@ import {
   PHOTO_UPLOAD_MAX_COUNT,
   PHOTO_UPLOAD_MIN_COUNT,
 } from "./photo-upload.js";
-import { ticketDesignSchema } from "./ticket-design.js";
+import { stickerIdSchema, ticketDesignSchema } from "./ticket-design.js";
 
 export const JOINT_TITLE_MAX = 12;
 
@@ -102,6 +102,13 @@ export const ticketPhotoResponseSchema = z.object({
   sortOrder: z.number().int().positive(),
 });
 
+// 티켓에 붙은 스티커의 그림 링크 (12/2). design.stickers의 스티커마다 하나. 사진처럼 시간 제한 링크라
+// 앱은 저장하지 않고, 만료되면 티켓을 다시 받는다. 지워진 스티커는 빠질 수 있다
+export const ticketStickerImageSchema = z.object({
+  stickerId: stickerIdSchema,
+  url: z.url(),
+});
+
 export const myTicketListResponseSchema = z.object({
   tickets: z.array(
     z.object({
@@ -110,6 +117,7 @@ export const myTicketListResponseSchema = z.object({
       photos: z.array(ticketPhotoResponseSchema),
       memo: z.string().nullable(),
       design: ticketDesignSchema.nullable(),
+      stickerImages: z.array(ticketStickerImageSchema),
     }),
   ),
 });
@@ -135,6 +143,7 @@ export const issuedTicketResponseSchema = z.object({
   photos: z.array(ticketPhotoResponseSchema),
   memo: z.string().nullable(),
   design: ticketDesignSchema,
+  stickerImages: z.array(ticketStickerImageSchema),
   createdAt: z.iso.datetime(),
 });
 
@@ -151,6 +160,7 @@ export const sharedTicketSlotResponseSchema = z.object({
       // 저장된 디자인이 지금 형식과 맞지 않으면(디자인 형식이 바뀐 뒤의 예전 티켓) null.
       // 티켓 하나 때문에 공동 티켓 전체 조회가 실패하지 않게 한다
       design: ticketDesignSchema.nullable(),
+      stickerImages: z.array(ticketStickerImageSchema),
       createdAt: z.iso.datetime(),
     })
     .nullable(),
