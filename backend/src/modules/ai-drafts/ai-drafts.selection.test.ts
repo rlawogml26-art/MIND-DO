@@ -9,6 +9,7 @@ import {
 } from "@mind-do/shared";
 import {
   createFallbackDrafts,
+  designsForOrientation,
   eligibleCategories,
   fromSavedResult,
   normalizeAiDraftSelection,
@@ -39,6 +40,19 @@ const designs: DesignFile[] = [
 
 test("only categories with three or more designs are eligible", () => {
   assert.deepEqual(eligibleCategories(designs), ["film"]);
+});
+
+test("only offers designs in the requested orientation and defaults to horizontal", () => {
+  for (const orientation of ["horizontal", "vertical", undefined] as const) {
+    const candidates = designsForOrientation(orientation);
+    const expected = orientation ?? "horizontal";
+    assert.ok(candidates.length > 0);
+    assert.ok(candidates.every((design) => design.orientation === expected));
+    const result = createFallbackDrafts([], candidates);
+    for (const { design } of result.drafts) {
+      assert.ok(candidates.some(({ id }) => id === design.designId));
+    }
+  }
 });
 
 test("rejects a category the AI was not offered", () => {
