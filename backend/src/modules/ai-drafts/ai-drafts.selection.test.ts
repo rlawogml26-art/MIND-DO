@@ -9,10 +9,13 @@ import {
 } from "@mind-do/shared";
 import {
   createFallbackDrafts,
+  designsForOrientation,
   eligibleCategories,
+  fromSavedResult,
   normalizeAiDraftSelection,
   rankDesigns,
   selectionToDrafts,
+  toSavedResult,
 } from "./ai-drafts.selection.js";
 
 // 레포의 실제 디자인을 카테고리·태그·대표 색만 바꿔 쓴다.
@@ -37,6 +40,19 @@ const designs: DesignFile[] = [
 
 test("only categories with three or more designs are eligible", () => {
   assert.deepEqual(eligibleCategories(designs), ["film"]);
+});
+
+test("only offers designs in the requested orientation and defaults to horizontal", () => {
+  for (const orientation of ["horizontal", "vertical", undefined] as const) {
+    const candidates = designsForOrientation(orientation);
+    const expected = orientation ?? "horizontal";
+    assert.ok(candidates.length > 0);
+    assert.ok(candidates.every((design) => design.orientation === expected));
+    const result = createFallbackDrafts([], candidates);
+    for (const { design } of result.drafts) {
+      assert.ok(candidates.some(({ id }) => id === design.designId));
+    }
+  }
 });
 
 test("rejects a category the AI was not offered", () => {
@@ -153,5 +169,26 @@ test("validates photo key count and uniqueness and normalizes blank prompts", ()
   assert.equal(
     aiDraftsRequestSchema.safeParse({ photoKeys: [] }).success,
     false,
+  );
+});
+
+test("a saved draft result is returned as the same drafts", () => {
+  const response = createFallbackDrafts(["#202840"], designs);
+  const again = fromSavedResult(toSavedResult(response));
+  assert.deepEqual(again, response);
+});
+
+test("an invalid or outdated saved result gives no drafts", () => {
+  assert.equal(fromSavedResult(null), undefined);
+  assert.equal(
+    fromSavedResult({ source: "ai", designIds: ["a", "b"] }),
+    undefined,
+  );
+  assert.equal(
+    fromSavedResult({
+      source: "ai",
+      designIds: ["gone_1", "gone_2", "gone_3"],
+    }),
+    undefined,
   );
 });

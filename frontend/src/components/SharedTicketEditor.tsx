@@ -1,10 +1,13 @@
 import {
+  DESIGN_LAYOUTS,
+  DESIGN_ORIENTATIONS,
   ErrorCode,
   findDesign,
   MOOD_PROMPT_MAX,
   PERSONAL_TICKET_MEMO_MAX,
   PHOTO_UPLOAD_MAX_COUNT,
   type AiDraft,
+  type DesignOrientation,
   type IssuedTicketResponse,
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
@@ -38,6 +41,13 @@ import {
 import TicketRenderer from "./TicketRenderer";
 import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
 const dispenserOutputPadding = 8;
+const verticalTicket = DESIGN_LAYOUTS.vertical.ticket;
+
+function ticketPreviewWidth(designId: string, width: number) {
+  return findDesign(designId)?.orientation === "vertical"
+    ? (width * verticalTicket.w) / verticalTicket.h
+    : width;
+}
 
 type Props = {
   detail: SharedTicketDetailResponse;
@@ -63,6 +73,8 @@ export default function SharedTicketEditor({
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<AiDraft[]>([]);
+  const [orientation, setOrientation] =
+    useState<DesignOrientation>("horizontal");
   const [highlightedDraftNo, setHighlightedDraftNo] = useState<number>();
   const [regenerationRemaining, setRegenerationRemaining] = useState<
     number | null | undefined
@@ -80,6 +92,8 @@ export default function SharedTicketEditor({
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
   const step = drafts.length ? 2 : 1;
+  const orientationLocked =
+    busy || editingUnavailable || draftLimitReached || drafts.length > 0;
   const highlightedDraft =
     drafts.find((draft) => draft.draftNo === highlightedDraftNo) ?? drafts[0];
   const canRegenerate =
@@ -219,6 +233,7 @@ export default function SharedTicketEditor({
       const result = await createAiDrafts(detail.sharedTicketId, {
         photoKeys: keys,
         moodPrompt: mood,
+        orientation,
         ...(regenerate
           ? { regenerateFrom: drafts.map((draft) => draft.design.designId) }
           : {}),
@@ -381,8 +396,10 @@ export default function SharedTicketEditor({
                   designId={selected.design.designId}
                   photoUris={photos}
                   values={values}
-                  width={previewWidth}
-                  lieDown
+                  width={ticketPreviewWidth(
+                    selected.design.designId,
+                    previewWidth,
+                  )}
                   showPhotoLoading
                 />
               </View>
@@ -627,22 +644,33 @@ export default function SharedTicketEditor({
               style={styles.orientationChoices}
               accessibilityLabel="티켓 형식"
             >
-              <View
-                style={[styles.orientationCard, styles.orientationCardSelected]}
-                accessibilityLabel="가로형 선택됨"
-              >
-                <OrientationThumbnail vertical={false} />
-                <Text style={styles.orientationLabel}>● 가로형</Text>
-              </View>
-              <View
-                style={styles.orientationCard}
-                accessibilityLabel="세로형 준비 중"
-              >
-                <OrientationThumbnail vertical />
-                <Text style={styles.orientationUnavailable}>
-                  ○ 세로형 · 준비 중
-                </Text>
-              </View>
+              {DESIGN_ORIENTATIONS.map((option) => {
+                const active = option === orientation;
+                const vertical = option === "vertical";
+                const label = vertical ? "세로형" : "가로형";
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="radio"
+                    accessibilityLabel={label}
+                    accessibilityState={{
+                      checked: active,
+                      disabled: orientationLocked,
+                    }}
+                    disabled={orientationLocked}
+                    onPress={() => setOrientation(option)}
+                    style={[
+                      styles.orientationCard,
+                      active && styles.orientationCardSelected,
+                    ]}
+                  >
+                    <OrientationThumbnail vertical={vertical} />
+                    <Text style={styles.orientationLabel}>
+                      {active ? "●" : "○"} {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <View style={styles.fieldHeading}>
               <Text style={styles.label}>티켓 분위기</Text>
@@ -679,9 +707,11 @@ export default function SharedTicketEditor({
               <TicketRenderer
                 designId={highlightedDraft.design.designId}
                 photoUris={photos}
-                width={draftPreviewWidth}
+                width={ticketPreviewWidth(
+                  highlightedDraft.design.designId,
+                  draftPreviewWidth,
+                )}
                 values={values}
-                lieDown
                 showPhotoLoading
               />
             </View>
@@ -705,9 +735,11 @@ export default function SharedTicketEditor({
                       <TicketRenderer
                         designId={draft.design.designId}
                         photoUris={photos}
-                        width={draftThumbnailWidth}
+                        width={ticketPreviewWidth(
+                          draft.design.designId,
+                          draftThumbnailWidth,
+                        )}
                         values={values}
-                        lieDown
                       />
                     </View>
                     <Text style={styles.draftCandidateLabel}>
@@ -989,7 +1021,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#34416F",
   },
   orientationLabel: { color: ink, fontSize: 14, fontWeight: "500" },
-  orientationUnavailable: { color: "#767A85", fontSize: 12 },
   fieldHeading: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1042,7 +1073,7 @@ const styles = StyleSheet.create({
   actionDisabled: { backgroundColor: "#DDE1F7" },
   actionText: { color: "#FFFFFF", fontSize: 14, fontWeight: "500" },
   draft: { gap: 12, alignSelf: "center" },
-  draftPreview: { borderRadius: 11, overflow: "hidden" },
+  draftPreview: { alignSelf: "center", borderRadius: 11, overflow: "hidden" },
   draftCandidates: { flexDirection: "row", gap: 12, marginBottom: 4 },
   draftCandidate: {
     flex: 1,
