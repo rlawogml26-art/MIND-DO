@@ -259,18 +259,31 @@ export function buildDrawList(
   // 4. 글자
   ops.push(...textOps(design.stub.texts, values, stub));
   ops.push(...textOps(variant.texts, values, body));
-  // 5. 스티커: 사용자가 붙인 순서대로 맨 위에 그린다
-  for (const sticker of stickers)
-    ops.push(stickerOp(design.orientation, sticker));
+  return withStickerOps(
+    {
+      orientation: design.orientation,
+      width: layout.ticket.w,
+      height: layout.ticket.h,
+      cornerRadius: design.shape.cornerRadius,
+      notchRadius: design.shape.notchRadius,
+      notches: layout.notches,
+      ops,
+    },
+    stickers,
+  );
+}
 
+export function withStickerOps(
+  list: DrawList,
+  stickers: readonly StickerPlacement[],
+): DrawList {
+  if (stickers.length === 0) return list;
   return {
-    orientation: design.orientation,
-    width: layout.ticket.w,
-    height: layout.ticket.h,
-    cornerRadius: design.shape.cornerRadius,
-    notchRadius: design.shape.notchRadius,
-    notches: layout.notches,
-    ops,
+    ...list,
+    ops: [
+      ...list.ops,
+      ...stickers.map((sticker) => stickerOp(list.orientation, sticker)),
+    ],
   };
 }
 

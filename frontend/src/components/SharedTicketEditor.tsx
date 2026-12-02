@@ -16,7 +16,7 @@ import {
 } from "@mind-do/shared";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -119,15 +119,36 @@ export default function SharedTicketEditor({
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
 
+  const addSticker = useCallback((sticker: StickerDraft) => {
+    setActiveStickerIndex(undefined);
+    setStickers((current) =>
+      current.length < TICKET_STICKER_MAX ? [...current, sticker] : current,
+    );
+    setRecentStickerIds((current) => [
+      sticker.stickerId,
+      ...current.filter((id) => id !== sticker.stickerId),
+    ]);
+  }, []);
+
   function updateSticker(
     index: number,
     changes: Partial<Pick<StickerDraft, "x" | "y" | "scale" | "rotation">>,
   ) {
-    setStickers((current) =>
-      current.map((sticker, i) =>
-        i === index ? { ...sticker, ...changes } : sticker,
-      ),
-    );
+    setStickers((current) => {
+      const sticker = current[index];
+      if (
+        !sticker ||
+        ((changes.x ?? sticker.x) === sticker.x &&
+          (changes.y ?? sticker.y) === sticker.y &&
+          (changes.scale ?? sticker.scale) === sticker.scale &&
+          (changes.rotation ?? sticker.rotation) === sticker.rotation)
+      ) {
+        return current;
+      }
+      const next = current.slice();
+      next[index] = { ...sticker, ...changes };
+      return next;
+    });
   }
 
   const step = drafts.length ? 2 : 1;
@@ -523,22 +544,11 @@ export default function SharedTicketEditor({
               )}
             {frontTool === "스티커" ? (
               <TicketStickerEditor
-                stickers={stickers}
+                stickerCount={stickers.length}
                 recentIds={recentStickerIds}
                 disabled={editorDisabled}
                 scrollEnabled={!stickerDragging}
-                onAdd={(sticker) => {
-                  setActiveStickerIndex(undefined);
-                  setStickers((current) =>
-                    current.length < TICKET_STICKER_MAX
-                      ? [...current, sticker]
-                      : current,
-                  );
-                  setRecentStickerIds((current) => [
-                    sticker.stickerId,
-                    ...current.filter((id) => id !== sticker.stickerId),
-                  ]);
-                }}
+                onAdd={addSticker}
               />
             ) : (
               <ScrollView contentContainerStyle={styles.photos}>

@@ -4,6 +4,7 @@ import {
   buildBackDrawList,
   buildDrawList,
   findDesign,
+  withStickerOps,
   type DrawList,
   type DrawOp,
   type DrawText,
@@ -30,6 +31,7 @@ import {
   type SkTypefaceFontProvider,
 } from "@shopify/react-native-skia";
 import {
+  memo,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -245,7 +247,7 @@ function buildParagraph(
   return paragraph;
 }
 
-function TextOp({
+const TextOp = memo(function TextOp({
   op,
   fonts,
 }: {
@@ -269,9 +271,9 @@ function TextOp({
       <Paragraph paragraph={fill} x={s.x} y={s.y} width={s.w} />
     </Group>
   );
-}
+});
 
-function PhotoOp({
+const PhotoOp = memo(function PhotoOp({
   slot,
   image,
 }: {
@@ -297,7 +299,7 @@ function PhotoOp({
       )}
     </Group>
   );
-}
+});
 
 // 앱 그림은 숫자(번들 모듈)로 들어온다. 다른 형태면 그리지 않는다
 const assetSource = (designId: string, file: string | undefined) => {
@@ -340,14 +342,24 @@ export default function TicketRenderer({
   );
   const memoStyleKey = JSON.stringify(memoStyle ?? null);
   const back = side === "back";
-  const list = useMemo(() => {
+  const baseList = useMemo(() => {
     if (!design) return null;
     return back
       ? buildBackDrawList(design, memo, memoStyle)
-      : buildDrawList(design, photoCount, values, stickers);
-    // memoStyle·stickers는 객체라 내용으로 비교한다
-  }, [design, back, memo, memoStyleKey, photoCount, valuesKey, stickersKey]);
-  const images = list?.ops.filter((o) => o.kind === "image") ?? [];
+      : buildDrawList(design, photoCount, values);
+    // memoStyle은 객체라 내용으로 비교한다
+  }, [design, back, memo, memoStyleKey, photoCount, valuesKey]);
+  const list = useMemo(
+    () =>
+      baseList && !back && stickers
+        ? withStickerOps(baseList, stickers)
+        : baseList,
+    [baseList, back, stickersKey],
+  );
+  const images = useMemo(
+    () => baseList?.ops.filter((op) => op.kind === "image") ?? [],
+    [baseList],
+  );
 
   // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.
   // 뒷면은 그림이 하나(뒷면 그림)라 첫 칸만 쓰고 사진은 부르지 않는다
@@ -402,7 +414,10 @@ export default function TicketRenderer({
   const p2 = useTicketImage(shownPhotos[2] ?? null);
   const p3 = useTicketImage(shownPhotos[3] ?? null);
 
-  const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
+  const clip = useMemo(
+    () => (baseList ? ticketClip(baseList) : null),
+    [baseList],
+  );
   const fonts = useTicketFonts();
   // 글꼴 파일이 필요한 글자가 있으면 글꼴을 다 읽을 때까지 그리지 않는다 (기본 글꼴로 그렸다가 바뀌지 않게)
   const fontsPending =

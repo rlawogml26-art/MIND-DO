@@ -8,9 +8,11 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -194,6 +196,23 @@ export default function TicketMemoEditor({
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
+  const memoInput = useRef<TextInput>(null);
+  const editorScroll = useRef<ScrollView>(null);
+
+  function revealMemoInput() {
+    if (memoInput.current?.isFocused()) {
+      editorScroll.current?.scrollToEnd({ animated: false });
+    }
+  }
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      "keyboardDidShow",
+      revealMemoInput,
+    );
+    return () => subscription.remove();
+  }, []);
+
   const back = findDesign(designId)?.back;
   const selectedFont = appearance.font ?? back?.memo.font ?? "sans";
   const fontTab = tab === "폰트";
@@ -349,6 +368,7 @@ export default function TicketMemoEditor({
               <>
                 <Text style={styles.label}>메모</Text>
                 <TextInput
+                  ref={memoInput}
                   accessibilityLabel="뒷면 메모"
                   multiline
                   editable={!disabled}
@@ -475,16 +495,24 @@ export default function TicketMemoEditor({
   return fontTab ? (
     <View style={styles.fontLayout}>{content}</View>
   ) : (
-    <ScrollView
-      contentContainerStyle={styles.scrollLayout}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      style={styles.fill}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      {content}
-    </ScrollView>
+      <ScrollView
+        ref={editorScroll}
+        contentContainerStyle={styles.scrollLayout}
+        keyboardShouldPersistTaps="handled"
+        onLayout={revealMemoInput}
+      >
+        {content}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   fontLayout: { flex: 1, paddingTop: 12 },
   scrollLayout: { flexGrow: 1, paddingTop: 12 },
   fontStage: { flexGrow: 0, minHeight: 190, paddingVertical: 8 },
