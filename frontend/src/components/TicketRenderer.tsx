@@ -8,6 +8,7 @@ import {
   type DrawOp,
   type DrawText,
   type DesignPhotoSlot,
+  type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
 import {
@@ -54,6 +55,8 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  // 꾸미기에서 사용자가 바꾼 뒷면 메모 글꼴·크기 (티켓 디자인 정보의 memoStyle). side="back"일 때만 쓴다
+  memoStyle?: MemoStyle;
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
@@ -265,6 +268,7 @@ export default function TicketRenderer({
   part,
   side = "front",
   memo,
+  memoStyle,
   showPhotoLoading = false,
   preparedPhotoUris,
   snapshotRef,
@@ -276,13 +280,15 @@ export default function TicketRenderer({
   );
   // 부르는 쪽이 매번 새 values 객체를 넘겨도 내용이 같으면 다시 계산하지 않는다 (일괄 보기에서 여러 장을 그림)
   const valuesKey = JSON.stringify(values);
+  const memoStyleKey = JSON.stringify(memoStyle ?? null);
   const back = side === "back";
   const list = useMemo(() => {
     if (!design) return null;
     return back
-      ? buildBackDrawList(design, memo)
+      ? buildBackDrawList(design, memo, memoStyle)
       : buildDrawList(design, photoCount, values);
-  }, [design, back, memo, photoCount, valuesKey]);
+    // memoStyle은 객체라 내용으로 비교한다
+  }, [design, back, memo, memoStyleKey, photoCount, valuesKey]);
   const images = list?.ops.filter((o) => o.kind === "image") ?? [];
 
   // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.

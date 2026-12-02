@@ -4,6 +4,8 @@ import {
   DESIGN_CATEGORIES,
   DESIGN_FONT_IDS,
   DESIGN_LAYOUTS,
+  DESIGN_MEMO_SIZE_MAX,
+  DESIGN_MEMO_SIZE_MIN,
   DESIGN_ORIENTATIONS,
   DESIGN_PHOTO_COUNTS,
   DESIGN_PHOTO_SHAPES,
@@ -102,13 +104,24 @@ export const designTextSchema = z
 export const designMemoSchema = z.object({
   ...box,
   font: z.enum(DESIGN_FONT_IDS),
-  size: z.number().min(16).max(120),
+  size: z.number().min(DESIGN_MEMO_SIZE_MIN).max(DESIGN_MEMO_SIZE_MAX),
   weight: z.enum(["regular", "bold"]).default("regular"),
   color: hex,
   align: z.enum(["left", "center", "right"]).default("left"),
   // 글자 크기 대비 줄 높이
   lineHeight: z.number().min(1).max(3).default(1.4),
   letterSpacing: z.number().min(-20).max(60).default(0),
+});
+
+// 사용자가 꾸미기에서 바꾼 뒷면 메모 글꼴·크기 (12/2). 비어 있는 칸은 디자이너 값을 쓴다.
+// 위치·색·줄 간격은 디자인 그대로라, 크기를 키우면 칸에 들어가는 줄 수가 줄고 넘친 메모는 잘린다
+export const memoStyleSchema = z.object({
+  font: z.enum(DESIGN_FONT_IDS).optional(),
+  size: z
+    .number()
+    .min(DESIGN_MEMO_SIZE_MIN)
+    .max(DESIGN_MEMO_SIZE_MAX)
+    .optional(),
 });
 
 export const designBackSchema = z.object({
@@ -246,6 +259,7 @@ export type DesignPhotoSlot = z.infer<typeof designPhotoSlotSchema>;
 export type DesignText = z.infer<typeof designTextSchema>;
 export type DesignBodyVariant = z.infer<typeof designBodyVariantSchema>;
 export type DesignMemo = z.infer<typeof designMemoSchema>;
+export type MemoStyle = z.infer<typeof memoStyleSchema>;
 export type DesignBack = z.infer<typeof designBackSchema>;
 export type DesignBackFile = z.infer<typeof designBackFileSchema>;
 export type DesignFile = z.infer<typeof designFileSchema>;

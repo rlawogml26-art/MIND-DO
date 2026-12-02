@@ -7,6 +7,7 @@ import type {
   DesignFile,
   DesignMemo,
   DesignPhotoSlot,
+  MemoStyle,
   DesignText,
 } from "./schema.js";
 
@@ -171,7 +172,13 @@ export function buildDrawList(
   };
 }
 
-function memoOp(memo: DesignMemo, text: string): DrawText {
+function memoOp(
+  designMemo: DesignMemo,
+  text: string,
+  memoStyle: MemoStyle | undefined,
+): DrawText {
+  // 사용자가 꾸미기에서 바꾼 글꼴·크기만 덮어쓴다. 줄 수는 바뀐 크기로 다시 센다
+  const memo = { ...designMemo, ...memoStyle };
   return {
     kind: "text",
     text,
@@ -199,6 +206,7 @@ function memoOp(memo: DesignMemo, text: string): DrawText {
 export function buildBackDrawList(
   design: DesignFile,
   memo: string | null | undefined,
+  memoStyle?: MemoStyle,
 ): DrawList | null {
   if (!design.back) return null;
   const layout = DESIGN_LAYOUTS[design.orientation];
@@ -213,7 +221,7 @@ export function buildBackDrawList(
     },
   ];
   const text = (memo ?? "").trim();
-  if (text) ops.push(memoOp(design.back.memo, text));
+  if (text) ops.push(memoOp(design.back.memo, text, memoStyle));
   return {
     orientation: design.orientation,
     width: layout.ticket.w,
