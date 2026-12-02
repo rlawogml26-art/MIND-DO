@@ -1,5 +1,6 @@
 import {
   SLOT_STATUS_COMPLETED,
+  SLOT_STATUS_EMPTY,
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
@@ -349,6 +350,7 @@ function dateLongTitle(date: string) {
 }
 
 type HomeGroupTicket = {
+  sharedTicketId: number;
   ticket: MyTicket;
   values: {
     title: string | null;
@@ -380,22 +382,29 @@ export default function HomeScreen({
   const [selectedDate, setSelectedDate] = useState(
     () => initialDate ?? todayDateKey(),
   );
-  const [sharedTicketsByGroup, setSharedTicketsByGroup] = useState<
-    Record<string, SharedTicketSummary[]>
-  >({});
+  const selectedMonth = selectedDate.slice(0, 7);
+  const monthScope = `${currentUserId}:${selectedMonth}`;
+  const dateScope = `${currentUserId}:${selectedDate}`;
+  const [sharedTicketList, setSharedTicketList] = useState<{
+    scope: string;
+    byGroup: Record<string, SharedTicketSummary[]>;
+  }>();
+  const sharedTicketsByGroup = useMemo(
+    () =>
+      sharedTicketList?.scope === monthScope ? sharedTicketList.byGroup : {},
+    [sharedTicketList, monthScope],
+  );
   const [sharedTicketsFailed, setSharedTicketsFailed] = useState(false);
   const [sharedTicketsLoading, setSharedTicketsLoading] = useState(
     groups.length > 0,
   );
   const [sharedTicketsRetry, setSharedTicketsRetry] = useState(0);
-  const selectedMonth = selectedDate.slice(0, 7);
   const orderedGroups = useMemo(
     () => [...groups].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
     [groups],
   );
   useEffect(() => {
     let active = true;
-    setSharedTicketsByGroup({});
     setSharedTicketsFailed(false);
     setSharedTicketsLoading(orderedGroups.length > 0);
     void Promise.allSettled(
@@ -408,13 +417,14 @@ export default function HomeScreen({
       }),
     ).then((results) => {
       if (!active) return;
-      setSharedTicketsByGroup(
-        Object.fromEntries(
+      setSharedTicketList({
+        scope: monthScope,
+        byGroup: Object.fromEntries(
           results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           ),
         ),
-      );
+      });
       setSharedTicketsFailed(
         results.some((result) => result.status === "rejected"),
       );
@@ -423,42 +433,41 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [orderedGroups, selectedMonth, sharedTicketsRetry]);
+  }, [orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
   const [showAllTickets, setShowAllTickets] = useState(initialShowAllTickets);
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
   );
   const [showingBack, setShowingBack] = useState(false);
-  const [ownGroupTickets, setOwnGroupTickets] = useState<
-    Record<string, HomeGroupTicket | null>
-  >({});
+  const [ownGroupTickets, setOwnGroupTickets] = useState<{
+    scope: string;
+    bySharedTicketId: Record<number, HomeGroupTicket | null>;
+  }>();
   const [detailFailed, setDetailFailed] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   useEffect(() => {
     let active = true;
-    setOwnGroupTickets({});
     setDetailFailed(false);
-    const lookups = Object.entries(sharedTicketsByGroup).flatMap(
-      ([groupId, entries]) => {
-        const summary = entries.find(
-          (entry) => entry.ticketDate === selectedDate,
-        );
-        return summary?.myStatus === SLOT_STATUS_COMPLETED
-          ? [{ groupId, summary }]
-          : [];
-      },
-    );
+    const lookups = Object.values(sharedTicketsByGroup).flatMap((entries) => {
+      const summary = entries.find(
+        (entry) => entry.ticketDate === selectedDate,
+      );
+      return summary?.myStatus === SLOT_STATUS_COMPLETED
+        ? [summary.sharedTicketId]
+        : [];
+    });
     void Promise.allSettled(
-      lookups.map(async ({ groupId, summary }) => {
-        const detail = await getSharedTicketDetail(summary.sharedTicketId);
+      lookups.map(async (sharedTicketId) => {
+        const detail = await getSharedTicketDetail(sharedTicketId);
         const ownSlot = detail.slots.find(
           (slot) => slot.userId === currentUserId,
         );
         const ticket = ownSlot?.ticket;
         return [
-          groupId,
+          sharedTicketId,
           ticket
             ? {
+                sharedTicketId,
                 ticket: { ...ticket, visitDate: detail.ticketDate },
                 values: {
                   title: detail.title,
@@ -472,19 +481,36 @@ export default function HomeScreen({
       }),
     ).then((results) => {
       if (!active) return;
-      setOwnGroupTickets(
-        Object.fromEntries(
+      setOwnGroupTickets({
+        scope: dateScope,
+        bySharedTicketId: Object.fromEntries(
           results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           ),
         ),
-      );
+      });
       setDetailFailed(results.some((result) => result.status === "rejected"));
     });
     return () => {
       active = false;
     };
-  }, [sharedTicketsByGroup, selectedDate, currentUserId, detailRetry]);
+  }, [
+    sharedTicketsByGroup,
+    selectedDate,
+    currentUserId,
+    dateScope,
+    detailRetry,
+  ]);
+
+  function ownTicketFor(summary?: SharedTicketSummary) {
+    if (
+      ownGroupTickets?.scope !== dateScope ||
+      summary?.myStatus !== SLOT_STATUS_COMPLETED
+    ) {
+      return undefined;
+    }
+    return ownGroupTickets.bySharedTicketId[summary.sharedTicketId];
+  }
   const {
     tickets,
     loading: listLoading,
@@ -568,6 +594,23 @@ export default function HomeScreen({
     setTicketActionPending(true);
     try {
       await deletePersonalTicket(ticketId);
+      const sharedTicketId = previewTicket?.sharedTicketId;
+      setSharedTicketList(
+        (list) =>
+          list && {
+            ...list,
+            byGroup: Object.fromEntries(
+              Object.entries(list.byGroup).map(([groupId, entries]) => [
+                groupId,
+                entries.map((entry) =>
+                  entry.sharedTicketId === sharedTicketId
+                    ? { ...entry, myStatus: SLOT_STATUS_EMPTY }
+                    : entry,
+                ),
+              ]),
+            ),
+          },
+      );
       setPreviewTicket(null);
       setShowingBack(false);
       reload();
@@ -761,7 +804,7 @@ export default function HomeScreen({
                 const summary = entries?.find(
                   (entry) => entry.ticketDate === selectedDate,
                 );
-                const ownTicket = ownGroupTickets[group.id];
+                const ownTicket = ownTicketFor(summary);
                 const waitingForDetail =
                   summary?.myStatus === SLOT_STATUS_COMPLETED &&
                   ownTicket === undefined;
@@ -978,12 +1021,8 @@ export default function HomeScreen({
                     const ticket = groupTickets?.find(
                       (entry) => entry.ticketDate === selectedDate,
                     );
-                    const ownTicket = ownGroupTickets[group.id];
-                    const design =
-                      ticket?.myStatus === SLOT_STATUS_COMPLETED &&
-                      ownTicket?.values.date === selectedDate
-                        ? ownTicket.ticket.design
-                        : null;
+                    const ownTicket = ownTicketFor(ticket);
+                    const design = ownTicket?.ticket.design;
                     return (
                       <Pressable
                         key={group.id}

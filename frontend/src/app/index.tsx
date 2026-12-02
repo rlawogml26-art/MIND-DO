@@ -1,6 +1,6 @@
 import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import HomeScreen from "../components/HomeScreen";
 import MyPageScreen, { type Profile } from "../components/MyPageScreen";
@@ -52,6 +52,7 @@ function AppContent() {
   } | null>(null);
   const [homeReturnDate, setHomeReturnDate] = useState<string>();
   const [showIssuedTickets, setShowIssuedTickets] = useState(false);
+  const [homeVisit, setHomeVisit] = useState(0);
   useEffect(() => {
     if (screen === "home" && showIssuedTickets) setShowIssuedTickets(false);
   }, [screen, showIssuedTickets]);
@@ -152,28 +153,6 @@ function AppContent() {
       />
     );
   }
-  if (screen === "group") {
-    return (
-      <GroupScreen
-        onOpenTodaysTickets={(date) => {
-          setHomeReturnDate(date);
-          setShowIssuedTickets(true);
-          setHomeTicket(null);
-          setScreen("home");
-        }}
-        onOpenStore={openStore}
-        onOpenHome={() => {
-          setHomeTicket(null);
-          setScreen("home");
-        }}
-        onOpenMy={() => setScreen("my")}
-        groups={groups}
-        onGroupsChange={setGroups}
-        currentUserId={user.userId}
-        homeTicket={homeTicket}
-      />
-    );
-  }
   if (screen === "my") {
     return (
       <MyPageScreen
@@ -186,21 +165,65 @@ function AppContent() {
       />
     );
   }
+  const groupOpen = screen === "group";
+  const groupOpenedFromHome = groupOpen && homeTicket !== null;
   return (
-    <HomeScreen
-      initialShowAllTickets={showIssuedTickets}
-      groups={groups}
-      currentUserId={user.userId}
-      initialDate={homeReturnDate}
-      onOpenGroupSlot={(groupId, date, sharedTicketId) => {
-        setHomeReturnDate(date);
-        setHomeTicket({ groupId, date, sharedTicketId });
-        setScreen("group");
-      }}
-      onOpenStore={openStore}
-      onOpenMy={() => setScreen("my")}
-      onOpenGroup={openGroups}
-      onLogout={handleLogout}
-    />
+    <View style={styles.screen}>
+      {(!groupOpen || groupOpenedFromHome) && (
+        <View
+          style={styles.screen}
+          pointerEvents={groupOpenedFromHome ? "none" : "auto"}
+          importantForAccessibility={
+            groupOpenedFromHome ? "no-hide-descendants" : "auto"
+          }
+          accessibilityElementsHidden={groupOpenedFromHome}
+        >
+          <HomeScreen
+            key={homeVisit}
+            initialShowAllTickets={showIssuedTickets}
+            groups={groups}
+            currentUserId={user.userId}
+            initialDate={homeReturnDate}
+            onOpenGroupSlot={(groupId, date, sharedTicketId) => {
+              setHomeReturnDate(date);
+              setHomeTicket({ groupId, date, sharedTicketId });
+              setScreen("group");
+            }}
+            onOpenStore={openStore}
+            onOpenMy={() => setScreen("my")}
+            onOpenGroup={openGroups}
+            onLogout={handleLogout}
+          />
+        </View>
+      )}
+      {groupOpen && (
+        <View style={styles.groupLayer}>
+          <GroupScreen
+            onOpenTodaysTickets={(date) => {
+              setHomeReturnDate(date);
+              setShowIssuedTickets(true);
+              setHomeVisit((visit) => visit + 1);
+              setHomeTicket(null);
+              setScreen("home");
+            }}
+            onOpenStore={openStore}
+            onOpenHome={() => {
+              setHomeTicket(null);
+              setScreen("home");
+            }}
+            onOpenMy={() => setScreen("my")}
+            groups={groups}
+            onGroupsChange={setGroups}
+            currentUserId={user.userId}
+            homeTicket={homeTicket}
+          />
+        </View>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  groupLayer: { ...StyleSheet.absoluteFill, backgroundColor: "#FFFFFF" },
+});

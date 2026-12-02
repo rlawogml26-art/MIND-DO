@@ -803,9 +803,6 @@ function DesignStoreScreen({
         />
         {tab === "sticker" ? (
           <>
-            <Text style={styles.catalogTaxonomy}>
-              크롬 · 드로잉 · 젤리 · 픽셀 · 레트로
-            </Text>
             <View style={styles.filterGrid}>
               {stickerCategories.map((category) => (
                 <Pressable
@@ -1571,12 +1568,6 @@ const styles = StyleSheet.create({
     color: ink,
     fontSize: 12,
     marginBottom: 10,
-  },
-  catalogTaxonomy: {
-    color: muted,
-    fontSize: 10,
-    lineHeight: 16,
-    marginBottom: 8,
   },
   filterGrid: {
     flexDirection: "row",
