@@ -21,6 +21,7 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
@@ -168,6 +169,9 @@ export const getMyPurchaseHistory = () =>
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
+
+export const getPersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, personalTicketDetailResponseSchema);
 
 export const deletePersonalTicket = (ticketId: number) =>
   request(`/api/tickets/${ticketId}`, deleteTicketResponseSchema, {
