@@ -158,6 +158,9 @@ model SharedTicketInvitee {
   // 이 슬롯에서 AI 초안을 받은 횟수. 초안은 개인 티켓을 저장하기 전에 만들어서 티켓이 아니라 슬롯에 센다.
   // 일반 사용자는 슬롯당 1회. 초안을 돌려주지 못한 실패는 세지 않는다.
   aiDraftCount   Int      @default(0) @map("ai_draft_count")
+  // 이 슬롯에 마지막으로 돌려준 초안 { source, designIds } (12/2). 앱이 응답을 받기 전에 꺼지면
+  // 다시 요청했을 때 AI를 부르지 않고 같은 초안을 돌려주려고 둔다. 초안 내용·사진은 저장하지 않는다.
+  aiDraftResult  Json?    @map("ai_draft_result")
   invitedAt      DateTime @default(now()) @map("invited_at")
 
   sharedTicket SharedTicket @relation(fields: [sharedTicketId], references: [id])

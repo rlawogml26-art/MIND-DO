@@ -168,3 +168,34 @@ function toResponse(
     })),
   });
 }
+
+// 슬롯에 남기는 초안 결과 (12/2). 디자인 id와 출처만 두고, 다시 돌려줄 때 디자인 목록 기준으로 검증한다
+const savedResultSchema = z.object({
+  source: z.enum(AI_DRAFT_SOURCES),
+  designIds: z.array(z.string()).length(AI_DRAFT_COUNT),
+});
+
+export function toSavedResult(response: AiDraftsResponse) {
+  return {
+    source: response.drafts[0]?.source ?? AI_DRAFT_SOURCES[1],
+    designIds: response.drafts.map((draft) => draft.design.designId),
+  };
+}
+
+// 저장된 값이 형식에 맞지 않거나 그 사이 디자인이 빠졌으면 undefined (다시 줄 초안이 없음)
+export function fromSavedResult(value: unknown): AiDraftsResponse | undefined {
+  const saved = savedResultSchema.safeParse(value);
+  if (!saved.success) return undefined;
+  const response = aiDraftsResponseSchema.safeParse({
+    drafts: saved.data.designIds.map((designId, index) => ({
+      draftNo: index + 1,
+      source: saved.data.source,
+      design: {
+        version: TICKET_DESIGN_VERSION,
+        method: "design",
+        designId,
+      },
+    })),
+  });
+  return response.success ? response.data : undefined;
+}
