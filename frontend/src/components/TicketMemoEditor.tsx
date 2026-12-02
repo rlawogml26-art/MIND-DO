@@ -1,6 +1,6 @@
 import {
-  DESIGN_FONT_IDS,
-  DESIGN_FONTS,
+  DESIGN_FONT_LABELS,
+  MEMO_FONT_IDS,
   MEMO_STYLE_BASE_SIZE,
   MEMO_STYLE_LIMITS,
   PERSONAL_TICKET_MEMO_MAX,
@@ -361,7 +361,7 @@ export default function TicketMemoEditor({
           ) : tab === "폰트" ? (
             <>
               <View style={styles.options}>
-                {DESIGN_FONT_IDS.map((font) => (
+                {MEMO_FONT_IDS.map((font) => (
                   <Pressable
                     key={font}
                     accessibilityRole="button"
@@ -380,11 +380,7 @@ export default function TicketMemoEditor({
                       가나다 Aa
                     </Text>
                     <Text style={styles.caption}>
-                      {font === "serif"
-                        ? "명조"
-                        : font === "sans"
-                          ? "고딕"
-                          : DESIGN_FONTS[font]}
+                      {DESIGN_FONT_LABELS[font]}
                     </Text>
                   </Pressable>
                 ))}

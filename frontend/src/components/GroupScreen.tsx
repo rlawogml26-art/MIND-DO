@@ -46,6 +46,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import TicketRenderer from "./TicketRenderer";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import { TicketPortraitModal } from "./TicketFlipPreview";
 import SharedTicketEditor from "./SharedTicketEditor";
 import {
@@ -1959,6 +1960,8 @@ export default function GroupScreen({
       return (
         <TicketRenderer
           designId={ticket.design.designId}
+          stickers={ticket.design.stickers}
+          stickerUris={stickerUrisFromImages(ticket.stickerImages)}
           photoUris={photoUris}
           width={width}
           lieDown

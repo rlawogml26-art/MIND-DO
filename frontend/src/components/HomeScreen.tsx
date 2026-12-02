@@ -26,6 +26,7 @@ import {
   getSharedTicketDetail,
 } from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import TicketFlipPreview, {
   PersonalPhotoTicket,
   TicketPortraitModal,
@@ -836,6 +837,10 @@ export default function HomeScreen({
                         {ownTicket.ticket.design ? (
                           <TicketRenderer
                             designId={ownTicket.ticket.design.designId}
+                            stickers={ownTicket.ticket.design.stickers}
+                            stickerUris={stickerUrisFromImages(
+                              ownTicket.ticket.stickerImages,
+                            )}
                             photoUris={ownTicket.ticket.photos.map(
                               (photo) => photo.url,
                             )}
@@ -1064,6 +1069,10 @@ export default function HomeScreen({
                         {design && ownTicket ? (
                           <TicketRenderer
                             designId={design.designId}
+                            stickers={design.stickers}
+                            stickerUris={stickerUrisFromImages(
+                              ownTicket.ticket.stickerImages,
+                            )}
                             photoUris={ownTicket.ticket.photos.map(
                               (photo) => photo.url,
                             )}
