@@ -49,6 +49,7 @@ const blue = "#0750ED";
 const ink = "#282B33";
 const muted = "#767A85";
 const soft = "#F4F5F7";
+const stickerPreviewBackground = "#F7F7F8";
 /* eslint-disable @typescript-eslint/no-require-imports -- Metro bundles these static image paths. */
 const collaborationArt = {
   ad_1: require("../../assets/store/ad-1.webp"),
@@ -1415,7 +1416,7 @@ const styles = StyleSheet.create({
   stickerPreview: {
     height: 144,
     borderRadius: 16,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     flexDirection: "row",
     flexWrap: "wrap",
     padding: 7,
@@ -1620,7 +1621,7 @@ const styles = StyleSheet.create({
   catalogStickerPreview: {
     height: 120,
     borderRadius: 15,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     flexDirection: "row",
     flexWrap: "wrap",
     padding: 6,
@@ -2030,7 +2031,7 @@ const styles = StyleSheet.create({
   detailStickerGrid: {
     aspectRatio: 342 / 456,
     borderRadius: 16,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     padding: 9,
     flexDirection: "row",
     flexWrap: "wrap",
