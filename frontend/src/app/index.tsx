@@ -1,5 +1,5 @@
 import { ErrorCode, type LoginResponse } from "@mind-do/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import HomeScreen from "../components/HomeScreen";
@@ -58,13 +58,19 @@ function AppContent() {
     photoUri: null,
   });
 
+  const groupListRequestVersion = useRef(0);
+  const handleGroupLeft = (groupId: string) => {
+    groupListRequestVersion.current += 1;
+    setGroups((previous) => previous.filter((group) => group.id !== groupId));
+  };
+
   useEffect(() => {
     if (!user || (screen !== "home" && (screen !== "group" || homeTicket)))
       return;
-    let active = true;
+    const version = ++groupListRequestVersion.current;
     void getMyGroups()
       .then(({ groups: serverGroups }) => {
-        if (!active) return;
+        if (version !== groupListRequestVersion.current) return;
         const summaries = serverGroups.map((group) => ({
           id: String(group.groupId),
           name: group.name,
@@ -77,7 +83,7 @@ function AppContent() {
         setGroups(summaries);
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (version !== groupListRequestVersion.current) return;
         if (
           error instanceof ApiError &&
           (error.code === ErrorCode.UNAUTHORIZED ||
@@ -94,7 +100,7 @@ function AppContent() {
         Alert.alert("그룹 불러오기 오류", "그룹 목록을 불러오지 못했어요.");
       });
     return () => {
-      active = false;
+      groupListRequestVersion.current += 1;
     };
   }, [user, screen, homeTicket]);
 
@@ -205,6 +211,7 @@ function AppContent() {
             onOpenMy={() => setScreen("my")}
             groups={groups}
             onGroupsChange={setGroups}
+            onGroupLeft={handleGroupLeft}
             currentUserId={user.userId}
             homeTicket={homeTicket}
           />
