@@ -24,6 +24,12 @@ import {
   myTicketListResponseSchema,
   personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
+  type ProfilePhotoUploadRequest,
+  type UpdateProfileRequest,
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
@@ -171,6 +177,22 @@ export const getMyPurchaseHistory = () =>
   request("/api/users/me/purchases", purchaseHistoryResponseSchema);
 
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
+export const updateMyProfile = (input: UpdateProfileRequest) =>
+  request("/api/users/me/profile", updateProfileResponseSchema, {
+    method: "PATCH",
+    body: updateProfileRequestSchema.parse(input),
+  });
+
+export const getProfilePhotoUpload = (input: ProfilePhotoUploadRequest) =>
+  request(
+    "/api/users/me/profile/photo-upload",
+    profilePhotoUploadResponseSchema,
+    {
+      method: "POST",
+      body: profilePhotoUploadRequestSchema.parse(input),
+    },
+  );
+
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
 
