@@ -6,7 +6,7 @@ import {
   patchMeProfile,
   postMeProfilePhotoUpload,
 } from "./users.controller.js";
-import { deleteVip, postVip } from "./vip.controller.js";
+import { deleteVip, getVip, postVip } from "./vip.controller.js";
 
 const router = Router();
 
@@ -130,6 +130,20 @@ router.get("/me/tickets", getMyTicketList);
 /**
  * @swagger
  * /api/users/me/vip:
+ *   get:
+ *     summary: 내 VIP 이용권 상태 및 테스트 신청 가능 여부 조회
+ *     tags: [사용자]
+ *     security: [{ AccessTokenCookie: [] }]
+ *     responses:
+ *       '200':
+ *         description: 현재 이용권과 테스트 신청 가능 여부
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/VipStatusResponse' }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  *   post:
  *     summary: 테스트용 VIP 구독 신청
  *     tags: [사용자]
@@ -171,6 +185,7 @@ router.get("/me/tickets", getMyTicketList);
  *       '404': { description: 만료되지 않은 구독 없음 (ACTIVE_SUBSCRIPTION_NOT_FOUND) }
  *       '409': { description: 이미 해지함 (SUBSCRIPTION_ALREADY_CANCELED) }
  */
+router.get("/me/vip", getVip);
 router.post("/me/vip", postVip);
 router.delete("/me/vip", deleteVip);
 

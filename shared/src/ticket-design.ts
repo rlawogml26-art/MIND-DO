@@ -11,6 +11,8 @@ import { memoStyleSchema } from "./designs/schema.js";
 // 그 형식으로 저장된 예전 티켓은 조회 때 design이 null로 내려간다 (shared-ticket.ts).
 export const TICKET_DESIGN_VERSION = 2;
 export const TICKET_STICKER_MAX = 10;
+// 스티커 크기 = 개인 쪽 짧은 변 × scale (12/2 임시값). 꾸미기 화면 슬라이더와 서버 저장 검사가 같은 범위를 쓴다.
+// 하한은 손가락으로 다시 집을 수 있는 크기, 상한 1은 이미 저장된 값이 깨지지 않게 기존 상한을 그대로 둔 것이다
 export const TICKET_STICKER_SCALE_MIN = 0.1;
 export const TICKET_STICKER_SCALE_MAX = 1;
 export const TICKET_STICKER_SCALE_DEFAULT = 0.25;

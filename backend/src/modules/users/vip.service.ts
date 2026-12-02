@@ -36,6 +36,14 @@ function toResponse(subscription: {
   };
 }
 
+export async function getVipStatus(userId: number) {
+  const subscription = await repository.getCurrentSubscription(userId);
+  return {
+    canTestSubscribe: isTestGrantAllowed(userId) === true,
+    subscription: subscription ? toResponse(subscription) : null,
+  };
+}
+
 export async function subscribeToVip(userId: number, plan: VipPlan) {
   if (!isTestGrantAllowed(userId)) return ErrorCode.VIP_TEST_GRANT_NOT_ALLOWED;
   const result = await repository.createSubscription(

@@ -24,7 +24,19 @@ import {
   myTicketListResponseSchema,
   personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
+  createVipSubscriptionRequestSchema,
+  vipStatusResponseSchema,
+  vipSubscriptionResponseSchema,
+  type VipPlan,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
+  type ProfilePhotoUploadRequest,
+  type UpdateProfileRequest,
   storeProductsResponseSchema,
+  acquireAssetParamsSchema,
+  acquireAssetResponseSchema,
   stickerPermissionResponseSchema,
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketResponseSchema,
@@ -45,6 +57,14 @@ import { z } from "zod";
 export const getStickerProducts = () =>
   request("/api/store/products?type=STICKER", storeProductsResponseSchema);
 
+export const acquireStoreSticker = (assetId: number) => {
+  const params = acquireAssetParamsSchema.parse({ assetId: String(assetId) });
+  return request(
+    `/api/store/assets/${params.assetId}/acquire`,
+    acquireAssetResponseSchema,
+    { method: "POST" },
+  );
+};
 export const checkStickerPermissions = (stickerIds: number[]) =>
   request(
     "/api/store/stickers/permission-check",
@@ -182,10 +202,40 @@ export const signup = (input: SignupRequest) =>
 export const logout = () =>
   request("/api/auth/logout", z.object({}), { method: "POST" });
 
+export const getMyVipStatus = () =>
+  request("/api/users/me/vip", vipStatusResponseSchema);
+
+export const subscribeToVip = (plan: VipPlan) =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "POST",
+    body: createVipSubscriptionRequestSchema.parse({ plan }),
+  });
+
+export const cancelMyVipSubscription = () =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "DELETE",
+  });
+
 export const getMyPurchaseHistory = () =>
   request("/api/users/me/purchases", purchaseHistoryResponseSchema);
 
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
+export const updateMyProfile = (input: UpdateProfileRequest) =>
+  request("/api/users/me/profile", updateProfileResponseSchema, {
+    method: "PATCH",
+    body: updateProfileRequestSchema.parse(input),
+  });
+
+export const getProfilePhotoUpload = (input: ProfilePhotoUploadRequest) =>
+  request(
+    "/api/users/me/profile/photo-upload",
+    profilePhotoUploadResponseSchema,
+    {
+      method: "POST",
+      body: profilePhotoUploadRequestSchema.parse(input),
+    },
+  );
+
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
 
