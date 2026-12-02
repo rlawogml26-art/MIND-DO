@@ -13,6 +13,8 @@ import {
   createVipSubscriptionRequestSchema,
   vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
+  personalTicketDetailResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
@@ -34,6 +36,8 @@ import {
   signupRequestSchema,
   signupResponseSchema,
   storeProductsResponseSchema,
+  stickerPermissionRequestSchema,
+  stickerPermissionResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
@@ -59,6 +63,18 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        PersonalTicketDetailResponse: z.toJSONSchema(
+          personalTicketDetailResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        StickerPermissionRequest: z.toJSONSchema(
+          stickerPermissionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        StickerPermissionResponse: z.toJSONSchema(
+          stickerPermissionResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         UnlinkFormerMemberTicketResponse: z.toJSONSchema(
           unlinkFormerMemberTicketResponseSchema,
           { target: "openapi-3.0" },
@@ -96,6 +112,10 @@ const options: swaggerJsdoc.Options = {
           io: "input",
         }),
         LoginResponse: z.toJSONSchema(loginResponseSchema, {
+          target: "openapi-3.0",
+          io: "output",
+        }),
+        PurchaseHistoryResponse: z.toJSONSchema(purchaseHistoryResponseSchema, {
           target: "openapi-3.0",
           io: "output",
         }),
