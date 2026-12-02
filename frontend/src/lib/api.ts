@@ -23,6 +23,8 @@ import {
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   removeGroupMemberResponseSchema,
+  transferGroupLeaderRequestSchema,
+  transferGroupLeaderResponseSchema,
   type CreateGroupRequest,
   type CreateSharedTicketRequest,
   type LoginRequest,
@@ -196,6 +198,12 @@ export const removeGroupMember = (
     removeGroupMemberResponseSchema,
     { method: "DELETE", body: { removeTickets } },
   );
+
+export const transferGroupLeader = (groupId: number, userId: number) =>
+  request(`/api/groups/${groupId}/leader`, transferGroupLeaderResponseSchema, {
+    method: "PATCH",
+    body: transferGroupLeaderRequestSchema.parse({ userId }),
+  });
 
 export const createGroup = (input: CreateGroupRequest) =>
   request("/api/groups", groupResponseSchema, {
