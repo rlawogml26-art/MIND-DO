@@ -276,11 +276,13 @@ export function StickerPlacementHandles({
   stickers,
   width,
   height,
+  onDragChange,
   onChange,
 }: {
   stickers: StickerDraft[];
   width: number;
   height: number;
+  onDragChange: (dragging: boolean) => void;
   onChange: (
     index: number,
     position: Pick<StickerDraft, "x" | "y"> | null,
@@ -293,6 +295,18 @@ export function StickerPlacementHandles({
     y: number;
   } | null>(null);
   const [active, setActive] = useState<number>();
+
+  useEffect(() => {
+    return () => {
+      if (drag.current) onDragChange(false);
+    };
+  }, [onDragChange]);
+
+  const endDrag = () => {
+    drag.current = null;
+    onDragChange(false);
+  };
+
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {stickers.map((sticker, index) => {
@@ -318,6 +332,7 @@ export function StickerPlacementHandles({
                 x: sticker.x,
                 y: sticker.y,
               };
+              onDragChange(true);
               setActive(index);
             }}
             onResponderMove={({ nativeEvent }) => {
@@ -340,12 +355,8 @@ export function StickerPlacementHandles({
                 ),
               });
             }}
-            onResponderRelease={() => {
-              drag.current = null;
-            }}
-            onResponderTerminate={() => {
-              drag.current = null;
-            }}
+            onResponderRelease={endDrag}
+            onResponderTerminate={endDrag}
             style={[
               styles.placement,
               active === index && styles.selected,

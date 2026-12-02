@@ -423,32 +423,6 @@ export default function TicketMemoEditor({
                   </Pressable>
                 ))}
               </View>
-              <View style={styles.formatRow}>
-                {(
-                  [
-                    ["보통", false],
-                    ["굵게", true],
-                  ] as const
-                ).map(([label, bold]) => (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      selected: !!appearance.bold === bold,
-                    }}
-                    onPress={() => update({ bold })}
-                    style={[
-                      styles.formatButton,
-                      styles.weightButton,
-                      !!appearance.bold === bold && styles.formatActive,
-                    ]}
-                  >
-                    <Text style={[styles.label, bold && styles.bold]}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
             </>
           ) : tool === "정렬" ? (
             <>
