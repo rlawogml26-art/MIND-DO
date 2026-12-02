@@ -26,7 +26,11 @@ import {
   getSharedTicketDetail,
 } from "../lib/api";
 import TicketRenderer from "./TicketRenderer";
-import TicketFlipPreview, { PersonalPhotoTicket } from "./TicketFlipPreview";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
+import TicketFlipPreview, {
+  PersonalPhotoTicket,
+  TicketPortraitModal,
+} from "./TicketFlipPreview";
 
 import logo from "../../assets/memo-re-wordmark-transparent.png";
 
@@ -429,7 +433,7 @@ export default function HomeScreen({
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
   );
-  const [showingBack, setShowingBack] = useState(false);
+  const [ticketExpanded, setTicketExpanded] = useState(false);
   useEffect(() => {
     if (!issuedTickets) return;
     const { date } = issuedTickets;
@@ -438,7 +442,7 @@ export default function HomeScreen({
       new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, 1),
     );
     setPreviewTicket(null);
-    setShowingBack(false);
+    setTicketExpanded(false);
     setShowAllTickets(true);
   }, [issuedTickets]);
   const [ownGroupTickets, setOwnGroupTickets] = useState<{
@@ -571,7 +575,6 @@ export default function HomeScreen({
     if (date > todayDateKey()) return;
     setSelectedDate(date);
     setShowAllTickets(false);
-    setShowingBack(false);
   };
   const todayKey = todayDateKey();
 
@@ -616,7 +619,6 @@ export default function HomeScreen({
           },
       );
       setPreviewTicket(null);
-      setShowingBack(false);
       reload();
       setSharedTicketsRetry((value) => value + 1);
     } catch {
@@ -665,9 +667,7 @@ export default function HomeScreen({
       } else {
         if (
           !ticketCaptureView.current ||
-          (!showingBack &&
-            ticket.photos.length > 0 &&
-            !ticketPhotosLoaded.current)
+          (ticket.photos.length > 0 && !ticketPhotosLoaded.current)
         ) {
           Alert.alert("티켓 이미지가 아직 준비되지 않았어요.");
           return;
@@ -727,10 +727,10 @@ export default function HomeScreen({
                 ticket={groupTicketPage}
                 values={previewTicket.values}
                 width={previewWidth}
-                showingBack={showingBack}
-                onFlip={() => {
-                  if (!ticketActionPending)
-                    setShowingBack((current) => !current);
+                showingBack={false}
+                opensPortrait
+                onPress={() => {
+                  if (!ticketActionPending) setTicketExpanded(true);
                 }}
                 snapshotRef={ticketSnapshot}
                 captureViewRef={ticketCaptureView}
@@ -739,6 +739,13 @@ export default function HomeScreen({
                 }}
               />
             </View>
+            {ticketExpanded && (
+              <TicketPortraitModal
+                ticket={groupTicketPage}
+                values={previewTicket.values}
+                onClose={() => setTicketExpanded(false)}
+              />
+            )}
             {ticketMenuOpen && (
               <View
                 accessibilityViewIsModal
@@ -823,7 +830,6 @@ export default function HomeScreen({
                         accessibilityRole="button"
                         accessibilityLabel={`${group.name} 내 티켓 보기`}
                         onPress={() => {
-                          setShowingBack(false);
                           ticketPhotosLoaded.current = false;
                           setPreviewTicket(ownTicket);
                         }}
@@ -831,6 +837,10 @@ export default function HomeScreen({
                         {ownTicket.ticket.design ? (
                           <TicketRenderer
                             designId={ownTicket.ticket.design.designId}
+                            stickers={ownTicket.ticket.design.stickers}
+                            stickerUris={stickerUrisFromImages(
+                              ownTicket.ticket.stickerImages,
+                            )}
                             photoUris={ownTicket.ticket.photos.map(
                               (photo) => photo.url,
                             )}
@@ -1059,6 +1069,10 @@ export default function HomeScreen({
                         {design && ownTicket ? (
                           <TicketRenderer
                             designId={design.designId}
+                            stickers={design.stickers}
+                            stickerUris={stickerUrisFromImages(
+                              ownTicket.ticket.stickerImages,
+                            )}
                             photoUris={ownTicket.ticket.photos.map(
                               (photo) => photo.url,
                             )}

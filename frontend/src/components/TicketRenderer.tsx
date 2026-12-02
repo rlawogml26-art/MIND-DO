@@ -8,10 +8,13 @@ import {
   type DrawOp,
   type DrawText,
   type DesignPhotoSlot,
+  type StickerPlacement,
+  type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
 import {
   Canvas,
+  FontSlant,
   FontWeight,
   Group,
   Image,
@@ -20,10 +23,12 @@ import {
   PathOp,
   Skia,
   TextAlign,
+  TextDecoration,
   loadData,
   useCanvasRef,
   type SkImage,
   type SkPath,
+  type SkTypefaceFontProvider,
 } from "@shopify/react-native-skia";
 import {
   useEffect,
@@ -36,6 +41,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
+import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
 // 개인 티켓 한 장(공동 쪽 + 개인 쪽)을 디자인 파일대로 그린다 (AGENTS.md "티켓 디자인").
 // 무엇을 어디에 그릴지는 shared의 buildDrawList가 정하고, 여기서는 그 목록대로 칠하기만 한다.
@@ -47,6 +53,11 @@ type TicketRendererProps = {
   photoUris: string[];
   values: TicketTextValues;
   width: number;
+  // 꾸미기에서 붙인 스티커 배치 (티켓 디자인 정보의 stickers). 앞면에만 그린다.
+  // 그림 링크는 꾸미기 화면처럼 배치에 previewUrl을 같이 넘기거나, 조회 화면처럼 stickerUris(티켓 응답의
+  // stickerImages로 만든 스티커 id → 링크)로 넘긴다. 링크가 없거나 그림을 못 읽은 스티커는 건너뛴다
+  stickers?: readonly (StickerPlacement & { previewUrl?: string })[];
+  stickerUris?: Readonly<Partial<Record<number, string>>>;
   // 세로형을 시계 방향으로 90도 눕혀 공동 쪽이 왼쪽에 오게 그린다 (일괄 보기, 11/18). 가로형에는 영향 없음
   lieDown?: boolean;
   part?: "stub" | "body";
@@ -54,6 +65,8 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  // 꾸미기에서 사용자가 바꾼 뒷면 메모 글꼴·크기 (티켓 디자인 정보의 memoStyle). side="back"일 때만 쓴다
+  memoStyle?: MemoStyle;
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
@@ -109,14 +122,16 @@ function useTicketImage(source: string | number | null, cacheStub = false) {
   return cached ?? (loaded?.source === source ? loaded.image : undefined);
 }
 
-// 글꼴 id → 기기 글꼴 이름.
-// 후속 Issue #99: 앱에 넣을 글꼴 목록이 정해지면 useFonts로 글꼴 파일을 넣고 이 표를 바꾼다.
-// 그 전까지는 기기 기본 글꼴로 그린다 (한글은 기기 글꼴이 자동으로 대신함)
-const FONT_FAMILIES: Record<DrawText["style"]["font"], string[]> = {
-  sans: ["sans-serif"],
+// 글꼴 파일이 없는 예전 임시 글꼴 id → 기기 글꼴 이름 (한글은 기기 글꼴이 자동으로 대신함).
+// 파일을 넣은 글꼴(lib/ticket-fonts)은 등록한 이름으로 그린다
+const SYSTEM_FONT_FAMILIES: Partial<
+  Record<DrawText["style"]["font"], string[]>
+> = {
   serif: ["serif"],
-  script: ["sans-serif"],
-  display: ["sans-serif"],
+};
+const fontFamilies = (font: DrawText["style"]["font"]) => {
+  const bundled = bundledFontFamily(font);
+  return bundled ? [bundled] : (SYSTEM_FONT_FAMILIES[font] ?? ["sans-serif"]);
 };
 
 const TEXT_ALIGN: Record<DrawText["style"]["align"], TextAlign> = {
@@ -161,29 +176,65 @@ function photoClip(slot: DesignPhotoSlot): SkPath {
   return Skia.Path.RRect(Skia.RRectXY(box, slot.radius, slot.radius));
 }
 
-function buildParagraph(op: DrawText, stroke: boolean) {
+// "#RRGGBB" + 투명도(0~1) → Skia 색. 투명도가 없으면 불투명
+function withOpacity(hex: string, opacity = 1) {
+  const color = Skia.Color(hex);
+  color[3] = Math.min(Math.max(opacity, 0), 1);
+  return color;
+}
+
+function buildParagraph(
+  op: DrawText,
+  stroke: boolean,
+  fonts: SkTypefaceFontProvider | null,
+) {
   const s = op.style;
-  const builder = Skia.ParagraphBuilder.Make({
+  const paragraphStyle = {
     maxLines: s.maxLines,
     ellipsis: "…",
     textAlign: TEXT_ALIGN[s.align],
-  });
+  };
+  // 파일로 넣은 글꼴만 등록한 글꼴 묶음에서 찾고, 나머지는 기기 글꼴로 그린다
+  const builder =
+    fonts && bundledFontFamily(s.font)
+      ? Skia.ParagraphBuilder.Make(paragraphStyle, fonts)
+      : Skia.ParagraphBuilder.Make(paragraphStyle);
+  const color = withOpacity(s.color, s.opacity);
+  // 외곽선이 있으면 외곽선 글자를 먼저 그리므로, 바탕은 먼저 그리는 쪽에만 깔아 외곽선을 덮지 않게 한다
+  const drawsBackground = !!s.background && stroke === !!s.stroke;
   const textStyle = {
-    color: Skia.Color(s.color),
-    fontFamilies: FONT_FAMILIES[s.font],
+    color,
+    fontFamilies: fontFamilies(s.font),
     fontSize: s.size,
     fontStyle: {
       weight: s.weight === "bold" ? FontWeight.Bold : FontWeight.Normal,
+      slant: s.italic ? FontSlant.Italic : FontSlant.Upright,
     },
     letterSpacing: s.letterSpacing,
     ...(s.lineHeight ? { heightMultiplier: s.lineHeight } : {}),
+    ...(!stroke && (s.underline || s.strike)
+      ? {
+          decoration:
+            (s.underline ? TextDecoration.Underline : 0) |
+            (s.strike ? TextDecoration.LineThrough : 0),
+          decorationColor: color,
+        }
+      : {}),
+    ...(drawsBackground && s.background
+      ? {
+          backgroundColor: withOpacity(
+            s.background.color,
+            s.background.opacity,
+          ),
+        }
+      : {}),
     shadows:
       !stroke && s.shadow
         ? [
             {
-              color: Skia.Color(s.shadow.color),
+              color: withOpacity(s.shadow.color, s.shadowOpacity),
               offset: { x: s.shadow.dx, y: s.shadow.dy },
-              blurRadius: 0,
+              blurRadius: s.shadowBlur ?? 0,
             },
           ]
         : [],
@@ -192,7 +243,7 @@ function buildParagraph(op: DrawText, stroke: boolean) {
     const paint = Skia.Paint();
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(s.stroke.width * 2);
-    paint.setColor(Skia.Color(s.stroke.color));
+    paint.setColor(withOpacity(s.stroke.color, s.opacity));
     builder.pushStyle(textStyle, paint);
   } else {
     builder.pushStyle(textStyle);
@@ -202,12 +253,18 @@ function buildParagraph(op: DrawText, stroke: boolean) {
   return paragraph;
 }
 
-function TextOp({ op }: { op: DrawText }) {
+function TextOp({
+  op,
+  fonts,
+}: {
+  op: DrawText;
+  fonts: SkTypefaceFontProvider | null;
+}) {
   const s = op.style;
-  const fill = useMemo(() => buildParagraph(op, false), [op]);
+  const fill = useMemo(() => buildParagraph(op, false, fonts), [op, fonts]);
   const outline = useMemo(
-    () => (s.stroke ? buildParagraph(op, true) : null),
-    [op, s.stroke],
+    () => (s.stroke ? buildParagraph(op, true, fonts) : null),
+    [op, s.stroke, fonts],
   );
   // 칸(x·y·w·h)은 돌리기 전 상자이고, 칸 가운데를 기준으로 돌린다 (피그마 플러그인과 같은 기준).
   // 테두리·그림자가 칸 밖으로 조금 나가도 잘리지 않게 자르지 않는다. 줄 수는 maxLines가 막는다
@@ -261,10 +318,13 @@ export default function TicketRenderer({
   photoUris,
   values,
   width,
+  stickers,
+  stickerUris,
   lieDown = false,
   part,
   side = "front",
   memo,
+  memoStyle,
   showPhotoLoading = false,
   preparedPhotoUris,
   snapshotRef,
@@ -276,19 +336,62 @@ export default function TicketRenderer({
   );
   // 부르는 쪽이 매번 새 values 객체를 넘겨도 내용이 같으면 다시 계산하지 않는다 (일괄 보기에서 여러 장을 그림)
   const valuesKey = JSON.stringify(values);
+  const stickersKey = JSON.stringify(
+    stickers?.map(({ stickerId, x, y, scale, rotation }) => ({
+      stickerId,
+      x,
+      y,
+      scale,
+      rotation,
+    })) ?? [],
+  );
+  const memoStyleKey = JSON.stringify(memoStyle ?? null);
   const back = side === "back";
   const list = useMemo(() => {
     if (!design) return null;
     return back
-      ? buildBackDrawList(design, memo)
-      : buildDrawList(design, photoCount, values);
-  }, [design, back, memo, photoCount, valuesKey]);
+      ? buildBackDrawList(design, memo, memoStyle)
+      : buildDrawList(design, photoCount, values, stickers);
+    // memoStyle·stickers는 객체라 내용으로 비교한다
+  }, [design, back, memo, memoStyleKey, photoCount, valuesKey, stickersKey]);
   const images = list?.ops.filter((o) => o.kind === "image") ?? [];
 
   // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.
   // 뒷면은 그림이 하나(뒷면 그림)라 첫 칸만 쓰고 사진은 부르지 않는다
   const stubSource = assetSource(designId, images[0]?.file);
   const showBody = part !== "stub" && !back;
+  const stickerUrlById = new Map<number, string>();
+  for (const [id, url] of Object.entries(stickerUris ?? {}))
+    if (url) stickerUrlById.set(Number(id), url);
+  for (const { stickerId, previewUrl } of stickers ?? [])
+    if (previewUrl) stickerUrlById.set(stickerId, previewUrl);
+  const stickerUrls = JSON.stringify(
+    showBody
+      ? [
+          ...new Set(
+            (stickers ?? []).flatMap(
+              ({ stickerId }) => stickerUrlById.get(stickerId) ?? [],
+            ),
+          ),
+        ]
+      : [],
+  );
+  const [stickerImages, setStickerImages] =
+    useState<ReadonlyMap<string, SkImage | null>>();
+  useEffect(() => {
+    let active = true;
+    const urls: string[] = JSON.parse(stickerUrls);
+    if (urls.length > 0) {
+      void Promise.all(
+        urls.map(async (url) => [url, await loadImage(url)] as const),
+      ).then((images) => {
+        if (active) setStickerImages(new Map(images));
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [stickerUrls]);
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
   const stubImg = useTicketImage(stubSource, !back);
@@ -307,6 +410,13 @@ export default function TicketRenderer({
   const p3 = useTicketImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(() => (list ? ticketClip(list) : null), [list]);
+  const fonts = useTicketFonts();
+  // 글꼴 파일이 필요한 글자가 있으면 글꼴을 다 읽을 때까지 그리지 않는다 (기본 글꼴로 그렸다가 바뀌지 않게)
+  const fontsPending =
+    !fonts &&
+    !!list?.ops.some(
+      (op) => op.kind === "text" && bundledFontFamily(op.style.font),
+    );
   const canvasRef = useCanvasRef();
   const photoImages = [p0, p1, p2, p3];
   const imageByFile = new Map<string, SkImage>();
@@ -320,7 +430,7 @@ export default function TicketRenderer({
       if (op.kind === "photo") return photoImages[op.photoIndex] != null;
       return true;
     });
-    if (!ready) return null;
+    if (!ready || fontsPending) return null;
     const image = await canvasRef.current.makeImageSnapshotAsync();
     return image.encodeToBytes();
   });
@@ -351,7 +461,7 @@ export default function TicketRenderer({
     expectedImages.push(overSource === null ? null : overImg);
   }
   const failed = expectedImages.includes(null);
-  if (failed || expectedImages.includes(undefined)) {
+  if (failed || fontsPending || expectedImages.includes(undefined)) {
     return (
       <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
         {!failed && (
@@ -397,7 +507,28 @@ export default function TicketRenderer({
           />
         );
       case "text":
-        return <TextOp key={i} op={op} />;
+        return <TextOp key={i} op={op} fonts={fonts} />;
+      case "sticker": {
+        if (!showBody) return null;
+        const url = stickerUrlById.get(op.stickerId);
+        const image = url ? stickerImages?.get(url) : null;
+        return image ? (
+          <Group
+            key={i}
+            origin={{ x: op.x + op.size / 2, y: op.y + op.size / 2 }}
+            transform={[{ rotate: deg(op.rotate) }]}
+          >
+            <Image
+              image={image}
+              x={op.x}
+              y={op.y}
+              width={op.size}
+              height={op.size}
+              fit="contain"
+            />
+          </Group>
+        ) : null;
+      }
     }
   };
 

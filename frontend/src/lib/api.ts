@@ -3,6 +3,7 @@ import {
   createGroupInviteResponseSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
+  replaceSharedTicketInviteesRequestSchema,
   currentUserResponseSchema,
   groupResponseSchema,
   inviteInfoResponseSchema,
@@ -23,6 +24,8 @@ import {
   myTicketListResponseSchema,
   personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
+  storeProductsResponseSchema,
+  stickerPermissionResponseSchema,
   deleteTicketResponseSchema,
   unlinkFormerMemberTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
@@ -38,6 +41,19 @@ import {
   type TicketDesign,
 } from "@mind-do/shared";
 import { z } from "zod";
+
+export const getStickerProducts = () =>
+  request("/api/store/products?type=STICKER", storeProductsResponseSchema);
+
+export const checkStickerPermissions = (stickerIds: number[]) =>
+  request(
+    "/api/store/stickers/permission-check",
+    stickerPermissionResponseSchema,
+    {
+      method: "POST",
+      body: { stickerIds },
+    },
+  );
 
 // 앱의 공통 서버 호출 코드 (AGENTS.md "보안")
 // - 로그인 토큰은 서버가 httpOnly 쿠키로 주고받는다. 앱은 토큰을 읽거나 저장하지 않는다
@@ -270,6 +286,19 @@ export const createSharedTicket = (
     `/api/groups/${groupId}/shared-tickets`,
     sharedTicketDetailResponseSchema,
     { method: "POST", body: createSharedTicketRequestSchema.parse(input) },
+  );
+
+export const replaceSharedTicketInvitees = (
+  sharedTicketId: number,
+  inviteeIds: number[],
+) =>
+  request(
+    `/api/shared-tickets/${sharedTicketId}/invitees`,
+    sharedTicketDetailResponseSchema,
+    {
+      method: "PUT",
+      body: replaceSharedTicketInviteesRequestSchema.parse({ inviteeIds }),
+    },
   );
 
 export const getSharedTicketDetail = (sharedTicketId: number) =>

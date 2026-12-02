@@ -4,13 +4,15 @@ import {
   ErrorCode,
   findDesign,
   MOOD_PROMPT_MAX,
-  PERSONAL_TICKET_MEMO_MAX,
   PHOTO_UPLOAD_MAX_COUNT,
+  TICKET_STICKER_MAX,
   type AiDraft,
   type DesignOrientation,
   type IssuedTicketResponse,
+  type MemoStyle,
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
+import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -39,7 +41,14 @@ import {
   uploadTicketPhotos,
 } from "../lib/photo-upload";
 import TicketRenderer from "./TicketRenderer";
+import TicketMemoEditor from "./TicketMemoEditor";
+import TicketStickerEditor, {
+  StickerPlacementHandles,
+  TicketEditorTab,
+  type StickerDraft,
+} from "./TicketStickerEditor";
 import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
+import editorBackIcon from "../../assets/images/ticket-editor-back.svg";
 const dispenserOutputPadding = 8;
 const verticalTicket = DESIGN_LAYOUTS.vertical.ticket;
 
@@ -82,6 +91,12 @@ export default function SharedTicketEditor({
   const [selected, setSelected] = useState<AiDraft | null>(null);
   const [mood, setMood] = useState("");
   const [memo, setMemo] = useState("");
+  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>({});
+  const [memoAppearanceBeforeEdit, setMemoAppearanceBeforeEdit] =
+    useState(memoAppearance);
+  const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
+  const [stickers, setStickers] = useState<StickerDraft[]>([]);
+  const [recentStickerIds, setRecentStickerIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [editingUnavailable, setEditingUnavailable] = useState(false);
@@ -282,14 +297,35 @@ export default function SharedTicketEditor({
       const result = await issueTicket(detail.sharedTicketId, {
         photoKeys: keys,
         memo: memo.trim(),
-        design: selected.design,
+        design: {
+          ...selected.design,
+          memoStyle: memoAppearance,
+          ...(stickers.length > 0 && {
+            stickers: stickers.map(({ stickerId, x, y, scale, rotation }) => ({
+              stickerId,
+              x,
+              y,
+              scale,
+              rotation,
+            })),
+          }),
+        },
       });
       setPrinting(true);
       setIssued(result);
     }, "티켓을 저장하지 못했어요.");
 
   if (selected) {
-    const previewWidth = Math.max(1, Math.min(360, width - 48));
+    const body =
+      DESIGN_LAYOUTS[
+        findDesign(selected.design.designId)?.orientation ?? "horizontal"
+      ].body;
+    const previewWidth = Math.min(
+      dispenserWidth,
+      (dispenserWidth * body.w) / body.h,
+    );
+    const previewHeight = (previewWidth * body.h) / body.w;
+    const editorDisabled = busy || editingUnavailable;
     const dispenserDesignId =
       issued?.design.designId ?? selected.design.designId;
     const title = issued
@@ -303,26 +339,34 @@ export default function SharedTicketEditor({
           : "발권하기";
     const openMemo = () => {
       setMemoBeforeEdit(memo);
+      setMemoAppearanceBeforeEdit(memoAppearance);
       setStage("memo");
     };
     const back = () => {
       if (issued) onIssued();
       else if (stage === "memo") {
         setMemo(memoBeforeEdit);
+        setMemoAppearance(memoAppearanceBeforeEdit);
         setStage("decorate");
-      } else if (stage === "issue") openMemo();
+      } else if (stage === "issue") setStage("decorate");
       else setSelected(null);
     };
     return (
       <SafeAreaView style={styles.screen}>
         <ScrollView
+          key={stage}
           contentContainerStyle={[
             styles.assembly,
             stage === "memo" && styles.memoAssembly,
           ]}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.assemblyHeader}>
+          <View
+            style={[
+              styles.assemblyHeader,
+              stage === "memo" && styles.memoHeader,
+            ]}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -332,15 +376,14 @@ export default function SharedTicketEditor({
               disabled={busy || printing}
               style={styles.assemblyLeft}
             >
-              <Text
-                style={
-                  stage === "memo" && !issued
-                    ? styles.headerAction
-                    : styles.backIcon
-                }
-              >
-                {stage === "memo" && !issued ? "취소" : "‹"}
-              </Text>
+              {stage === "memo" && !issued ? (
+                <Text style={styles.headerAction}>취소</Text>
+              ) : (
+                <ExpoImage
+                  source={editorBackIcon}
+                  style={styles.editorBackIcon}
+                />
+              )}
             </Pressable>
             <Text accessibilityRole="header" style={styles.assemblyTitle}>
               {title}
@@ -348,9 +391,7 @@ export default function SharedTicketEditor({
             {!issued && stage !== "issue" && (
               <Pressable
                 accessibilityRole="button"
-                onPress={
-                  stage === "decorate" ? openMemo : () => setStage("issue")
-                }
+                onPress={() => setStage("issue")}
                 disabled={busy || editingUnavailable}
                 style={styles.assemblyRight}
               >
@@ -360,91 +401,113 @@ export default function SharedTicketEditor({
           </View>
           {stage === "decorate" && (
             <View style={styles.faceTabs}>
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: stage === "decorate" }}
-                disabled={busy}
+              <TicketEditorTab
+                label="앞면"
+                selected
                 onPress={() => setStage("decorate")}
-                style={[
-                  styles.faceTab,
-                  stage === "decorate" && styles.faceTabActive,
-                ]}
-              >
-                <Text
-                  style={
-                    stage === "decorate" ? styles.headerAction : styles.label
-                  }
-                >
-                  앞면
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: false }}
-                disabled={busy}
+              />
+              <TicketEditorTab
+                label="뒷면 메모"
+                disabled={editorDisabled}
                 onPress={openMemo}
-                style={styles.faceTab}
-              >
-                <Text style={styles.label}>뒷면 메모</Text>
-              </Pressable>
+                style={styles.memoTab}
+              />
             </View>
           )}
           {stage === "decorate" ? (
             <>
-              <View style={styles.assemblyPreview}>
-                <TicketRenderer
-                  designId={selected.design.designId}
-                  photoUris={photos}
-                  values={values}
-                  width={ticketPreviewWidth(
-                    selected.design.designId,
-                    previewWidth,
+              <View style={[styles.assemblyPreview, { width: previewWidth }]}>
+                <View style={{ width: previewWidth, height: previewHeight }}>
+                  <TicketRenderer
+                    designId={selected.design.designId}
+                    photoUris={photos}
+                    values={values}
+                    width={previewWidth}
+                    part="body"
+                    stickers={stickers}
+                    showPhotoLoading
+                  />
+                  {frontTool === "스티커" && !editorDisabled && (
+                    <StickerPlacementHandles
+                      stickers={stickers}
+                      width={previewWidth}
+                      height={previewHeight}
+                      onChange={(index, position) =>
+                        setStickers((current) =>
+                          position
+                            ? current.map((sticker, i) =>
+                                i === index
+                                  ? { ...sticker, ...position }
+                                  : sticker,
+                              )
+                            : current.filter((_, i) => i !== index),
+                        )
+                      }
+                    />
                   )}
-                  showPhotoLoading
-                />
+                </View>
               </View>
-              <Text accessibilityRole="header" style={styles.headerAction}>
-                사진 변경
-              </Text>
-              <View style={styles.photos}>
-                {photos.map((uri, index) => (
-                  <Pressable
-                    key={index}
-                    accessibilityRole="button"
-                    accessibilityLabel={`사진 ${index + 1} 변경`}
-                    disabled={busy || editingUnavailable}
-                    onPress={() => void replacePhotoAt(index)}
-                    style={styles.slot}
-                  >
-                    <Image source={{ uri }} style={styles.photo} />
-                    <Text style={styles.photoChangeBadge}>변경</Text>
-                  </Pressable>
+              <View style={styles.frontTools}>
+                {(["사진", "스티커"] as const).map((tool) => (
+                  <TicketEditorTab
+                    key={tool}
+                    label={tool}
+                    selected={frontTool === tool}
+                    disabled={editorDisabled}
+                    onPress={() => setFrontTool(tool)}
+                  />
                 ))}
               </View>
+              {frontTool === "스티커" ? (
+                <TicketStickerEditor
+                  stickers={stickers}
+                  recentIds={recentStickerIds}
+                  disabled={editorDisabled}
+                  onAdd={(sticker) => {
+                    setStickers((current) =>
+                      current.length < TICKET_STICKER_MAX
+                        ? [...current, sticker]
+                        : current,
+                    );
+                    setRecentStickerIds((current) => [
+                      sticker.stickerId,
+                      ...current.filter((id) => id !== sticker.stickerId),
+                    ]);
+                  }}
+                />
+              ) : (
+                <View style={styles.photos}>
+                  {photos.map((uri, index) => (
+                    <Pressable
+                      key={index}
+                      accessibilityRole="button"
+                      accessibilityLabel={`사진 ${index + 1} 변경`}
+                      disabled={busy || editingUnavailable}
+                      onPress={() => void replacePhotoAt(index)}
+                      style={styles.slot}
+                    >
+                      <Image source={{ uri }} style={styles.photo} />
+                      <Text style={styles.photoChangeBadge}>변경</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
             </>
           ) : stage === "memo" ? (
-            <View style={styles.memoCard}>
-              <View style={styles.fieldHeading}>
-                <Text style={[styles.label, styles.blueText]}>입력</Text>
-                <Text style={styles.label}>
-                  {detail.ticketDate.replaceAll("-", ".")}
-                </Text>
-              </View>
-              <TextInput
-                accessibilityLabel="뒷면 메모"
-                placeholder="기억하고 싶은 순간을 적어 주세요"
-                placeholderTextColor="#969EAD"
-                style={styles.memoInput}
-                editable={!busy && !editingUnavailable}
-                multiline
-                maxLength={PERSONAL_TICKET_MEMO_MAX}
-                value={memo}
-                onChangeText={setMemo}
-              />
-              <Text style={styles.memoCount}>
-                {memo.length}/{PERSONAL_TICKET_MEMO_MAX}
-              </Text>
-            </View>
+            <TicketMemoEditor
+              designId={selected.design.designId}
+              previewWidth={ticketPreviewWidth(
+                selected.design.designId,
+                dispenserWidth,
+              )}
+              values={values}
+              date={detail.ticketDate}
+              memo={memo}
+              onMemo={setMemo}
+              appearance={memoAppearance}
+              onAppearance={setMemoAppearance}
+              disabled={editorDisabled}
+            />
           ) : (
             <View style={styles.dispenserScreen}>
               <View style={[styles.dispenser, { width: dispenserWidth }]}>
@@ -491,6 +554,7 @@ export default function SharedTicketEditor({
                     "vertical" ? (
                       <TicketRenderer
                         designId={dispenserDesignId}
+                        stickers={stickers}
                         photoUris={photos}
                         values={values}
                         width={dispenserTicketHeight}
@@ -506,6 +570,7 @@ export default function SharedTicketEditor({
                       >
                         <TicketRenderer
                           designId={dispenserDesignId}
+                          stickers={stickers}
                           photoUris={photos}
                           values={values}
                           width={dispenserWidth}
@@ -831,8 +896,15 @@ const accent = "#4053E8";
 const ink = "#303649";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
-  assembly: { paddingHorizontal: 24, paddingBottom: 28, gap: 16 },
-  memoAssembly: { flexGrow: 1, paddingBottom: 0, gap: 0 },
+  assembly: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 16,
+  },
+  memoAssembly: { flexGrow: 1, paddingHorizontal: 0, paddingBottom: 0, gap: 0 },
+  memoHeader: { marginHorizontal: 24 },
+  editorBackIcon: { marginLeft: 8, width: 7.8, height: 13.8 },
   assemblyHeader: {
     height: 54,
     justifyContent: "center",
@@ -859,18 +931,24 @@ const styles = StyleSheet.create({
   faceTabs: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 40,
-    paddingHorizontal: 12,
+    gap: 12,
     minHeight: 40,
   },
-  faceTab: {
-    minHeight: 40,
-    justifyContent: "center",
-    borderBottomWidth: 3,
-    borderBottomColor: "transparent",
+  memoTab: { width: 89 },
+  assemblyPreview: {
+    alignSelf: "center",
+    borderRadius: 14,
+    backgroundColor: "#F4F5F7",
+    marginTop: 36,
+    overflow: "hidden",
   },
-  faceTabActive: { borderBottomColor: "#FF7868" },
-  assemblyPreview: { alignItems: "center", marginVertical: 28 },
+  frontTools: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 48,
+    marginTop: 8,
+  },
   photoChangeBadge: {
     position: "absolute",
     bottom: 4,
@@ -882,23 +960,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 10,
   },
-  memoCard: {
-    marginTop: 20,
-    minHeight: 170,
-    padding: 16,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: "#DFE5EF",
-    borderRadius: 18,
-  },
-  memoInput: {
-    minHeight: 84,
-    color: "#282B33",
-    fontSize: 14,
-    lineHeight: 22,
-    textAlignVertical: "top",
-  },
-  memoCount: { alignSelf: "flex-end", color: "#767A85", fontSize: 11 },
   dispenserScreen: { width: "100%", alignItems: "center", gap: 16 },
   dispenser: {
     height: 410,
