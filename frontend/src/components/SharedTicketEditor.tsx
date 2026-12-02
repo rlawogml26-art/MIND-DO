@@ -300,7 +300,6 @@ export default function SharedTicketEditor({
         design: {
           ...selected.design,
           memoStyle: memoAppearance,
-          // 후속 Issue #93: 조회 응답의 서명 링크로 스티커를 복원한다.
           ...(stickers.length > 0 && {
             stickers: stickers.map(({ stickerId, x, y, scale, rotation }) => ({
               stickerId,
