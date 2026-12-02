@@ -11,6 +11,8 @@ import {
   signupResponseSchema,
   groupDetailResponseSchema,
   groupListResponseSchema,
+  leaveGroupRequestSchema,
+  leaveGroupResponseSchema,
   loginRequestSchema,
   loginResponseSchema,
   sharedTicketListResponseSchema,
@@ -178,6 +180,12 @@ export const getMyGroups = () =>
 
 export const getGroupDetail = (groupId: number) =>
   request(`/api/groups/${groupId}`, groupDetailResponseSchema);
+
+export const leaveGroup = (groupId: number, keepTickets: boolean) =>
+  request(`/api/groups/${groupId}/leave`, leaveGroupResponseSchema, {
+    method: "POST",
+    body: leaveGroupRequestSchema.parse({ keepTickets }),
+  });
 
 export const unlinkFormerMemberTickets = (groupId: number, userId: number) =>
   request(

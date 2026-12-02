@@ -57,6 +57,7 @@ import {
   getInvite,
   getSharedTicketDetail,
   joinGroupByInvite,
+  leaveGroup,
   removeGroupMember,
   unlinkFormerMemberTickets,
 } from "../lib/api";
@@ -102,6 +103,7 @@ type GroupScreenProps = {
     sharedTicketId: number | null;
   } | null;
   onGroupsChange: Dispatch<SetStateAction<DemoGroup[]>>;
+  onGroupLeft: (groupId: string) => void;
 };
 
 type Page =
@@ -120,7 +122,6 @@ type Page =
   | "firstTicket"
   | "groupCreated"
   | "groupFail"
-  | "handoffSelect"
   | "leaveOptions"
   | "leaveDone"
   | "kickSelect"
@@ -131,7 +132,6 @@ type Popup =
   | "more"
   | "invite"
   | "leaveConfirm"
-  | "handoffConfirm"
   | "participants"
   | "memberAction"
   | "formerMemberAction"
@@ -724,6 +724,7 @@ export default function GroupScreen({
   onOpenStore,
   groups,
   onGroupsChange: setGroups,
+  onGroupLeft,
   currentUserId,
   homeTicket,
 }: GroupScreenProps) {
@@ -777,16 +778,13 @@ export default function GroupScreen({
     null,
   );
   const [memberTab, setMemberTab] = useState<"active" | "removed">("active");
-  const [groupLeaders, setGroupLeaders] = useState<Record<string, string>>(() =>
-    Object.fromEntries(groups.map((group) => [group.id, "나"])),
-  );
   const [groupCoverImages, setGroupCoverImages] = useState<
     Record<string, string>
   >({});
   const [newGroupCoverUri, setNewGroupCoverUri] = useState<string | null>(null);
-  const [selectedSuccessor, setSelectedSuccessor] = useState<string | null>(
-    null,
-  );
+  const leavingGroup = useRef(false);
+  const [isLeavingGroup, setIsLeavingGroup] = useState(false);
+  const [leftGroupDeleted, setLeftGroupDeleted] = useState(false);
   const [newLeaderName, setNewLeaderName] = useState<string | null>(null);
   const memberMenuAnchors = useRef<Record<string, View | null>>({});
   const [memberMenuPosition, setMemberMenuPosition] = useState({
@@ -1087,7 +1085,7 @@ export default function GroupScreen({
   }
 
   function back() {
-    if (removingMember) return;
+    if (removingMember || leavingGroup.current) return;
     requestVersion.current += 1;
     if (popup !== "none") {
       setPopup("none");
@@ -1119,10 +1117,6 @@ export default function GroupScreen({
       page === "ticketMembers"
     ) {
       returnFromJoint();
-      return;
-    }
-    if (page === "handoffSelect") {
-      setPage("group");
       return;
     }
     if (page === "duplicate") {
@@ -1435,48 +1429,58 @@ export default function GroupScreen({
     }
   }
   function startLeave() {
-    if (selectedGroup?.isDefault) return;
+    if (!selectedGroup || selectedGroup.isDefault) return;
     setPopup("none");
     setLeaveRecordChoice("keep");
+    setLeftGroupDeleted(false);
     setNewLeaderName(null);
-    if (!selectedGroup || (groupLeaders[selectedGroup.id] ?? "나") !== "나") {
-      setPage("leaveOptions");
-      return;
-    }
-    if (currentMemberLetters.length === 0) {
-      Alert.alert(
-        "그룹장을 위임할 수 없어요",
-        "그룹을 나가기 전에 위임할 다른 멤버가 필요해요.",
-      );
-      return;
-    }
-    setSelectedSuccessor(null);
-    setPage("handoffSelect");
+    setPage("leaveOptions");
   }
-  function confirmHandoff() {
+
+  async function finishLeave() {
     if (
+      leavingGroup.current ||
       !selectedGroup ||
-      !selectedSuccessor ||
-      !currentMemberLetters.includes(selectedSuccessor)
+      selectedGroup.isDefault ||
+      selectedGroup.id !== selectedGroupId
     )
       return;
-    setGroupLeaders((old) => ({
-      ...old,
-      [selectedGroup.id]: selectedSuccessor,
-    }));
-    setNewLeaderName(`멤버 ${selectedSuccessor}`);
-    setPopup("none");
-    finishLeave();
+
+    const group = selectedGroup;
+    leavingGroup.current = true;
+    setIsLeavingGroup(true);
+    requestVersion.current += 1;
+    try {
+      const { groupId, groupDeleted, newLeaderId } = await leaveGroup(
+        Number(group.id),
+        leaveRecordChoice === "keep",
+      );
+      onGroupLeft(String(groupId));
+      setLeftGroupDeleted(groupDeleted);
+      if (newLeaderId !== null) {
+        setNewLeaderName(group.memberNames?.[String(newLeaderId)] ?? null);
+      }
+      setSelectedGroupId("");
+      setPopup("none");
+      setPage("leaveDone");
+    } catch (error: unknown) {
+      let message = "잠시 후 다시 시도해 주세요.";
+      if (error instanceof ApiError) {
+        if (error.code === ErrorCode.DEFAULT_GROUP_NOT_ALLOWED) {
+          message = "기본 그룹에서는 나갈 수 없어요.";
+        } else if (error.code === ErrorCode.GROUP_NOT_FOUND) {
+          message = "참여 중인 그룹을 찾을 수 없어요.";
+        } else if (error.status === 401) {
+          message = "로그인 상태를 확인해 주세요.";
+        }
+      }
+      Alert.alert("그룹을 나가지 못했어요.", message);
+    } finally {
+      leavingGroup.current = false;
+      setIsLeavingGroup(false);
+    }
   }
-  function finishLeave() {
-    if (selectedGroup?.isDefault) return;
-    if (!selectedGroup) return;
-    // 기록 유지/제거 선택은 UI 시연용이며 개인 티켓 원본은 수정하지 않음.
-    // 서버 API 연결 전이므로 현재 앱 화면의 그룹 목록만 변경.
-    setGroups((old) => old.filter((group) => group.id !== selectedGroup.id));
-    setPopup("none");
-    setPage("leaveDone");
-  }
+
   function startKick() {
     if (selectedGroup?.isDefault) return;
     setPopup("none");
@@ -2022,9 +2026,7 @@ export default function GroupScreen({
                     styles.groupDetailHeaderTitle,
                   (page === "newGroup" || page === "inviteLink") &&
                     styles.newGroupHeaderTitle,
-                  (page === "kickSelect" ||
-                    page === "renameGroup" ||
-                    page === "handoffSelect") &&
+                  (page === "kickSelect" || page === "renameGroup") &&
                     styles.memberManagementHeaderTitle,
                 ]}
               >
@@ -2038,9 +2040,7 @@ export default function GroupScreen({
                         ? selectedGroup?.name || "그룹"
                         : page === "kickSelect"
                           ? "멤버 관리"
-                          : page === "handoffSelect"
-                            ? "그룹장 권한 넘기기"
-                            : ""}
+                          : ""}
               </Text>
               {isDetail && selectedGroup?.isDefault ? (
                 <View style={styles.ellipsisBox} />
@@ -2436,68 +2436,6 @@ export default function GroupScreen({
                   </View>
                 </ScrollView>
               </>
-            ) : page === "handoffSelect" ? (
-              <>
-                <ScrollView
-                  style={styles.flex}
-                  contentContainerStyle={styles.memberManageContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  <Text style={styles.handoffDescription}>
-                    그룹장이 나가려면 다른 멤버에게 그룹장 권한을 넘겨야 해요.
-                  </Text>
-                  <View style={styles.memberManageList}>
-                    {currentMemberLetters.map((letter) => {
-                      const selected = selectedSuccessor === letter;
-                      return (
-                        <Pressable
-                          key={`successor-${letter}`}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          onPress={() => setSelectedSuccessor(letter)}
-                          style={[
-                            styles.managedMemberRow,
-                            styles.memberManagementCard,
-                            selected && styles.memberManageSelected,
-                          ]}
-                        >
-                          <View
-                            style={[
-                              styles.jointAvatar,
-                              styles.managedAvatar,
-                              styles.memberManagementAvatar,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.jointAvatarText,
-                                styles.memberManagementAvatarText,
-                              ]}
-                            >
-                              {letter}
-                            </Text>
-                          </View>
-                          <View style={styles.managedMemberInfo}>
-                            <Text style={styles.memberManagementName}>
-                              멤버 {letter}
-                            </Text>
-                            <Text style={styles.memberManagementDate}>
-                              2026.11.09
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-                <View style={styles.formBottom}>
-                  <TextButton
-                    text="선택 완료"
-                    onPress={() => setPopup("handoffConfirm")}
-                    disabled={!selectedSuccessor}
-                  />
-                </View>
-              </>
             ) : page === "leaveOptions" || page === "kickOptions" ? (
               <>
                 <ScrollView
@@ -2533,6 +2471,7 @@ export default function GroupScreen({
                           accessibilityRole="radio"
                           accessibilityLabel={`${title}, ${description}`}
                           accessibilityState={{ selected }}
+                          disabled={isLeave && isLeavingGroup}
                           onPress={() =>
                             isLeave
                               ? setLeaveRecordChoice(choice)
@@ -2555,8 +2494,9 @@ export default function GroupScreen({
                     })}
                   </View>
                   <Text style={styles.decisionNote}>
-                    그룹 기록에서 제거하더라도 멤버의 개인 티켓은 해당 멤버의
-                    개인 티켓 보관함에 유지돼요.
+                    {page === "leaveOptions"
+                      ? "그룹 기록에서 제거해도 내 티켓은 개인 보관함에 남아요."
+                      : "그룹 기록에서 제거해도 멤버의 티켓은 개인 보관함에 남아요."}
                   </Text>
                 </ScrollView>
                 <View style={styles.decisionFooter}>
@@ -2565,9 +2505,17 @@ export default function GroupScreen({
                     변경할 수 없어요
                   </Text>
                   <TextButton
-                    text={page === "leaveOptions" ? "나가기" : "내보내기"}
+                    text={
+                      page === "leaveOptions"
+                        ? isLeavingGroup
+                          ? "나가는 중…"
+                          : "나가기"
+                        : "내보내기"
+                    }
                     onPress={page === "leaveOptions" ? finishLeave : finishKick}
-                    disabled={page === "kickOptions" && removingMember}
+                    disabled={
+                      page === "leaveOptions" ? isLeavingGroup : removingMember
+                    }
                   />
                 </View>
               </>
@@ -2582,7 +2530,7 @@ export default function GroupScreen({
                       </Text>
                       <View style={styles.newLeaderAvatar}>
                         <Text style={styles.newLeaderInitial}>
-                          {selectedSuccessor}
+                          {newLeaderName.slice(0, 1)}
                         </Text>
                       </View>
                       <Text style={styles.newLeaderLabel}>{newLeaderName}</Text>
@@ -2590,7 +2538,9 @@ export default function GroupScreen({
                   ) : (
                     <Text style={styles.finishedDescription}>
                       {page === "leaveDone"
-                        ? "나가기가 완료되었어요."
+                        ? leftGroupDeleted
+                          ? "나가기가 완료되고 그룹이 삭제되었어요."
+                          : "나가기가 완료되었어요."
                         : "내보내기가 완료되었어요."}
                     </Text>
                   )}
@@ -3060,54 +3010,6 @@ export default function GroupScreen({
             </View>
           </View>
         )}
-        {popup === "handoffConfirm" &&
-          page === "handoffSelect" &&
-          selectedSuccessor && (
-            <View style={styles.inviteOverlay}>
-              <Pressable
-                onPress={() => setPopup("none")}
-                style={StyleSheet.absoluteFill}
-                accessibilityLabel="그룹장 위임 확인 닫기"
-              />
-              <View style={styles.leaveDialog}>
-                <Text style={styles.leaveDialogHeading}>
-                  멤버 {selectedSuccessor} 님을 그룹장으로 선정할까요?
-                </Text>
-                <Text style={styles.leaveDialogDescription}>
-                  선정한 멤버에게 그룹장 권한을 넘긴 뒤 그룹에서 나가요.
-                </Text>
-                <View style={styles.handoffDialogActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="취소"
-                    onPress={() => setPopup("none")}
-                    style={({ pressed }) => [
-                      styles.handoffActionButton,
-                      styles.handoffCancel,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.handoffCancelLabel}>취소</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="확인"
-                    onPress={confirmHandoff}
-                    style={({ pressed }) => [
-                      styles.handoffActionButton,
-                      styles.handoffConfirm,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.handoffConfirmLabel}>확인</Text>
-                  </Pressable>
-                </View>
-                <Text style={styles.decisionWarning}>
-                  ※ 그룹을 나간 뒤에는 변경할 수 없어요
-                </Text>
-              </View>
-            </View>
-          )}
         {popup === "invite" && isDetail && (
           <View style={styles.inviteOverlay}>
             <Pressable
@@ -3572,28 +3474,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: "600",
   },
-  handoffDescription: {
-    color: C.text,
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
-  handoffDialogActions: { flexDirection: "row", alignItems: "center", gap: 10 },
-  handoffActionButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  handoffCancel: {
-    borderWidth: 1,
-    borderColor: C.border,
-    backgroundColor: C.surface,
-  },
-  handoffConfirm: { backgroundColor: C.button },
-  handoffCancelLabel: { color: C.text, fontSize: 14, fontWeight: "600" },
-  handoffConfirmLabel: { color: C.surface, fontSize: 14, fontWeight: "600" },
   newLeaderBlock: {
     flex: 1,
     alignItems: "center",
@@ -4717,7 +4597,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
   },
-  memberManageSelected: { backgroundColor: "#F0C8BE", borderColor: C.border },
   memberManageText: {
     color: C.primary,
     fontSize: 14,
