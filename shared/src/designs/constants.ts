@@ -81,6 +81,33 @@ export const DESIGN_FONT_IDS = Object.keys(DESIGN_FONTS) as [
 ];
 export type DesignFontId = keyof typeof DESIGN_FONTS;
 
+// 화면에 보여 줄 글꼴 이름
+export const DESIGN_FONT_LABELS: Record<DesignFontId, string> = {
+  sans: "고딕",
+  serif: "명조",
+  script: "손글씨",
+  display: "제목",
+  paperlogy: "페이퍼로지",
+  chai_hwaljjak: "차이 활짝체",
+  incheon_himchan: "인천교육힘찬",
+  tteokbokki: "학교안심 떡볶이",
+  ownglyph_daisy: "온글잎 데이지",
+  ownglyph_okticon: "온글잎 오케이티콘",
+};
+
+// 사용자가 꾸미기에서 고를 수 있는 메모 글꼴. script·display는 글꼴 파일이 없어 기기 기본 고딕으로
+// 그려지므로 고를 수 없게 뺀다 (디자이너가 예전에 쓴 디자인은 그대로 그린다)
+export const MEMO_FONT_IDS = [
+  "sans",
+  "serif",
+  "paperlogy",
+  "chai_hwaljjak",
+  "incheon_himchan",
+  "tteokbokki",
+  "ownglyph_daisy",
+  "ownglyph_okticon",
+] as const satisfies readonly DesignFontId[];
+
 // 뒷면 메모 글자 크기 범위 (캔버스 px). 디자이너가 정하는 값과 사용자가 꾸미기에서 바꾸는 값이 같은 범위를 쓴다
 export const DESIGN_MEMO_SIZE_MIN = 16;
 export const DESIGN_MEMO_SIZE_MAX = 120;
