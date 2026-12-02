@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import HomeScreen from "../components/HomeScreen";
-import MyPageScreen, { type Profile } from "../components/MyPageScreen";
+import MyPageScreen from "../components/MyPageScreen";
 import StoreScreen from "../components/StoreScreen";
 import LoginScreen from "../components/LoginScreen";
 import GroupScreen, {
@@ -51,13 +51,6 @@ function AppContent() {
     sharedTicketId: number | null;
   } | null>(null);
   const [issuedTickets, setIssuedTickets] = useState<{ date: string }>();
-  const [profile, setProfile] = useState<Profile>({
-    nickname: "닉네임 입력",
-    introduction: "나를 소개해보세요.",
-    username: "my.memory",
-    photoUri: null,
-  });
-
   const groupListRequestVersion = useRef(0);
   const handleGroupLeft = (groupId: string) => {
     groupListRequestVersion.current += 1;
@@ -190,8 +183,6 @@ function AppContent() {
           onOpenStore={openStore}
           onOpenHome={() => setScreen("home")}
           onOpenGroup={openGroups}
-          savedProfile={profile}
-          onSaveProfile={setProfile}
           onLogout={handleLogout}
         />
       )}
