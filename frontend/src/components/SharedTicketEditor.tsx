@@ -92,6 +92,8 @@ export default function SharedTicketEditor({
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
   const step = drafts.length ? 2 : 1;
+  const orientationLocked =
+    busy || editingUnavailable || draftLimitReached || drafts.length > 0;
   const highlightedDraft =
     drafts.find((draft) => draft.draftNo === highlightedDraftNo) ?? drafts[0];
   const canRegenerate =
@@ -651,8 +653,11 @@ export default function SharedTicketEditor({
                     key={option}
                     accessibilityRole="radio"
                     accessibilityLabel={label}
-                    accessibilityState={{ checked: active }}
-                    disabled={busy || editingUnavailable || draftLimitReached}
+                    accessibilityState={{
+                      checked: active,
+                      disabled: orientationLocked,
+                    }}
+                    disabled={orientationLocked}
                     onPress={() => setOrientation(option)}
                     style={[
                       styles.orientationCard,
