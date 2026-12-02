@@ -59,6 +59,7 @@ import {
   joinGroupByInvite,
   leaveGroup,
   removeGroupMember,
+  transferGroupLeader,
   unlinkFormerMemberTickets,
 } from "../lib/api";
 
@@ -86,6 +87,7 @@ export type DemoGroup = {
   maxMembers: number;
   tickets: JointTicket[];
   createdAt?: string;
+  leaderId?: number;
   memberNames?: Record<string, string>;
   formerMembers?: GroupDetailResponse["formerMembers"];
 };
@@ -795,6 +797,8 @@ export default function GroupScreen({
   const safeInsets = useSafeAreaInsets();
   const [removingMember, setRemovingMember] = useState(false);
   const [removingFormerRecords, setRemovingFormerRecords] = useState(false);
+  const transferringLeader = useRef(false);
+  const [leaderTransferPending, setLeaderTransferPending] = useState(false);
   const [formerRecordTarget, setFormerRecordTarget] = useState<{
     groupId: number;
     member: GroupDetailResponse["formerMembers"][number];
@@ -912,6 +916,8 @@ export default function GroupScreen({
     );
   }, [groups, setGroups]);
 
+  const isGroupLeader =
+    selectedGroup?.leaderId === currentUserId && !selectedGroup.isDefault;
   const currentMemberLetters = Object.keys(selectedGroup?.memberNames ?? {});
   const selectedKickMemberName = selectedKickMember
     ? selectedGroup?.memberNames?.[selectedKickMember]
@@ -1015,6 +1021,7 @@ export default function GroupScreen({
       members: detail.memberCount,
       maxMembers: detail.maxMembers,
       createdAt: kstDate(detail.createdAt),
+      leaderId: detail.leaderId,
       formerMembers: detail.formerMembers,
       memberNames: Object.fromEntries(
         detail.members
@@ -1241,6 +1248,7 @@ export default function GroupScreen({
         isDefault: group.isDefault,
         members: group.memberCount,
         maxMembers: group.maxMembers,
+        leaderId: group.leaderId,
         tickets: [],
       };
     } catch {
@@ -1497,7 +1505,7 @@ export default function GroupScreen({
     memberMenuAnchors.current[anchorKey]?.measureInWindow(
       (x, y, width, height) => {
         const below = y + height - safeInsets.top + 4;
-        const menuHeight = 58;
+        const menuHeight = menu === "memberAction" ? 98 : 58;
         const bottom = windowHeight - safeInsets.top - safeInsets.bottom;
         setMemberMenuPosition({
           top:
@@ -1509,6 +1517,71 @@ export default function GroupScreen({
         setPopup(menu);
       },
     );
+  }
+
+  function confirmLeaderTransfer() {
+    if (
+      !selectedGroup ||
+      !isGroupLeader ||
+      !selectedKickMember ||
+      !selectedKickMemberName
+    )
+      return;
+    const groupId = Number(selectedGroup.id);
+    const userId = Number(selectedKickMember);
+    const name = selectedKickMemberName;
+    setPopup("none");
+    Alert.alert(
+      "그룹장을 위임할까요?",
+      `${name}님에게 그룹장 권한을 넘기고 일반 멤버로 남아요.`,
+      [
+        { text: "취소", style: "cancel" },
+        {
+          text: "위임",
+          onPress: () => void finishLeaderTransfer(groupId, userId, name),
+        },
+      ],
+    );
+  }
+
+  async function finishLeaderTransfer(
+    groupId: number,
+    userId: number,
+    name: string,
+  ) {
+    if (transferringLeader.current) return;
+    transferringLeader.current = true;
+    setLeaderTransferPending(true);
+    try {
+      const result = await transferGroupLeader(groupId, userId);
+      setGroups((previous) =>
+        previous.map((group) =>
+          group.id === String(result.groupId)
+            ? { ...group, leaderId: result.leaderId }
+            : group,
+        ),
+      );
+      setSelectedKickMember(null);
+      Alert.alert("그룹장을 위임했어요.", `${name}님이 새 그룹장이 되었어요.`);
+    } catch (error: unknown) {
+      let message = "다시 시도해 주세요.";
+      if (error instanceof ApiError) {
+        if (error.code === ErrorCode.NOT_GROUP_LEADER) {
+          message = "그룹장만 권한을 넘길 수 있어요.";
+        } else if (
+          error.code === ErrorCode.MEMBER_NOT_FOUND ||
+          error.code === ErrorCode.GROUP_NOT_FOUND
+        ) {
+          message = "그룹과 멤버 상태를 다시 확인해 주세요.";
+        } else if (error.status === 401) {
+          message = "로그인 상태를 확인해 주세요.";
+        }
+      }
+      Alert.alert("그룹장을 위임하지 못했어요.", message);
+    } finally {
+      transferringLeader.current = false;
+      setLeaderTransferPending(false);
+    }
   }
 
   function confirmFormerMemberRecordRemoval(
@@ -2327,31 +2400,40 @@ export default function GroupScreen({
                                 >
                                   {name}
                                 </Text>
+                                {selectedGroup?.leaderId ===
+                                  Number(memberId) && (
+                                  <Text style={styles.memberManagementDate}>
+                                    그룹장
+                                  </Text>
+                                )}
                               </View>
-                              <Pressable
-                                ref={(node) => {
-                                  memberMenuAnchors.current[memberId] = node;
-                                }}
-                                accessibilityRole="button"
-                                accessibilityLabel={`${name}님 관리`}
-                                onPress={() => {
-                                  setSelectedKickMember(memberId);
-                                  openMemberMenu(memberId, "memberAction");
-                                }}
-                                style={[
-                                  styles.managedMemberMenu,
-                                  styles.memberManagementMenu,
-                                ]}
-                              >
-                                <Text
+                              {isGroupLeader && (
+                                <Pressable
+                                  disabled={leaderTransferPending}
+                                  ref={(node) => {
+                                    memberMenuAnchors.current[memberId] = node;
+                                  }}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`${name}님 관리`}
+                                  onPress={() => {
+                                    setSelectedKickMember(memberId);
+                                    openMemberMenu(memberId, "memberAction");
+                                  }}
                                   style={[
-                                    styles.memberManageDots,
-                                    styles.memberManagementDots,
+                                    styles.managedMemberMenu,
+                                    styles.memberManagementMenu,
                                   ]}
                                 >
-                                  ⋮
-                                </Text>
-                              </Pressable>
+                                  <Text
+                                    style={[
+                                      styles.memberManageDots,
+                                      styles.memberManagementDots,
+                                    ]}
+                                  >
+                                    ⋮
+                                  </Text>
+                                </Pressable>
+                              )}
                             </View>
                           ),
                         )
@@ -2397,40 +2479,44 @@ export default function GroupScreen({
                                 탈퇴한 멤버
                               </Text>
                             </View>
-                            <Pressable
-                              ref={(node) => {
-                                memberMenuAnchors.current[
-                                  `former-${member.userId}`
-                                ] = node;
-                              }}
-                              accessibilityRole="button"
-                              accessibilityLabel={`${member.name}님의 티켓 기록 메뉴`}
-                              disabled={removingFormerRecords}
-                              onPress={() => {
-                                if (!selectedGroup) return;
-                                setFormerRecordTarget({
-                                  groupId: Number(selectedGroup.id),
-                                  member,
-                                });
-                                openMemberMenu(
-                                  `former-${member.userId}`,
-                                  "formerMemberAction",
-                                );
-                              }}
-                              style={[
-                                styles.managedMemberMenu,
-                                styles.memberManagementMenu,
-                              ]}
-                            >
-                              <Text
+                            {isGroupLeader && (
+                              <Pressable
+                                ref={(node) => {
+                                  memberMenuAnchors.current[
+                                    `former-${member.userId}`
+                                  ] = node;
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${member.name}님의 티켓 기록 메뉴`}
+                                disabled={
+                                  removingFormerRecords || leaderTransferPending
+                                }
+                                onPress={() => {
+                                  if (!selectedGroup) return;
+                                  setFormerRecordTarget({
+                                    groupId: Number(selectedGroup.id),
+                                    member,
+                                  });
+                                  openMemberMenu(
+                                    `former-${member.userId}`,
+                                    "formerMemberAction",
+                                  );
+                                }}
                                 style={[
-                                  styles.memberManageDots,
-                                  styles.memberManagementDots,
+                                  styles.managedMemberMenu,
+                                  styles.memberManagementMenu,
                                 ]}
                               >
-                                ⋮
-                              </Text>
-                            </Pressable>
+                                <Text
+                                  style={[
+                                    styles.memberManageDots,
+                                    styles.memberManagementDots,
+                                  ]}
+                                >
+                                  ⋮
+                                </Text>
+                              </Pressable>
+                            )}
                           </View>
                         ))}
                   </View>
@@ -3134,8 +3220,9 @@ export default function GroupScreen({
             </View>
           </View>
         )}
-        {((popup === "memberAction" && selectedKickMember) ||
-          (popup === "formerMemberAction" && formerRecordTarget)) &&
+        {isGroupLeader &&
+          ((popup === "memberAction" && selectedKickMember) ||
+            (popup === "formerMemberAction" && formerRecordTarget)) &&
           page === "kickSelect" && (
             <View style={styles.memberMenuOverlay}>
               <Pressable
@@ -3144,6 +3231,15 @@ export default function GroupScreen({
                 accessibilityLabel="멤버 메뉴 닫기"
               />
               <View style={[styles.memberActionMenu, memberMenuPosition]}>
+                {popup === "memberAction" && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={confirmLeaderTransfer}
+                    style={styles.memberActionButton}
+                  >
+                    <Text style={styles.moreMenuText}>그룹장 위임</Text>
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
