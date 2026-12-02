@@ -142,7 +142,7 @@ router.get("/:sharedTicketId", getSharedTicket);
  * /api/shared-tickets/{sharedTicketId}/tickets:
  *   post:
  *     summary: 개인 티켓 저장 (발권)
- *     description: 공동 티켓의 내 슬롯에 개인 티켓을 저장합니다. 사진 키는 사진 업로드 URL 발급 API로 받은 내 슬롯의 키만 쓸 수 있고, 첫 번째 사진이 대표 사진입니다. 날짜·이름은 공동 티켓 값을 씁니다. 꾸미기 결과는 `design`에 함께 담습니다. `design.stickers`는 스티커 배치(최대 10개, 위치 x·y는 티켓 기준 0~1, 크기 scale, 회전 rotation도)이고 사용할 권한이 있는 스티커만 저장됩니다. `design.memoStyle`은 뒷면 메모의 글꼴(`font`)·크기(`size`, 캔버스 px 16~120)이며, 비워 두면 디자인 값을 씁니다.
+ *     description: 공동 티켓의 내 슬롯에 개인 티켓을 저장합니다. 사진 키는 사진 업로드 URL 발급 API로 받은 내 슬롯의 키만 쓸 수 있고, 첫 번째 사진이 대표 사진입니다. 날짜·이름은 공동 티켓 값을 씁니다. 꾸미기 결과는 `design`에 함께 담습니다. `design.stickers`는 스티커 배치(최대 10개, 위치 x·y는 티켓 기준 0~1, 크기 scale, 회전 rotation도)이고 사용할 권한이 있는 스티커만 저장됩니다. `design.memoStyle`은 꾸미기 화면에서 고친 뒷면 메모 서식(글꼴·크기·색·투명도·굵게·기울임·밑줄·취소선·외곽선·그림자·배경·정렬·자간·줄 간격)이며, 크기·자간·외곽선 두께는 편집기 단위(기준 크기 14)입니다. 비워 둔 칸은 디자인 값을 씁니다.
  *     tags: [공동 티켓]
  *     security:
  *       - AccessTokenCookie: []

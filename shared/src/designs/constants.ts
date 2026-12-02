@@ -76,6 +76,16 @@ export const DESIGN_FONT_IDS = Object.keys(DESIGN_FONTS) as [
 export const DESIGN_MEMO_SIZE_MIN = 16;
 export const DESIGN_MEMO_SIZE_MAX = 120;
 
+// 꾸미기 화면의 뒷면 메모 서식 범위 (12/2, 꾸미기 화면 #190의 조절 막대와 같은 값).
+// 크기·자간·외곽선 두께는 편집기 단위(기준 글자 크기 14)이고, 렌더러는 디자이너 메모 크기에 비례해 바꿔 그린다
+export const MEMO_STYLE_BASE_SIZE = 14;
+export const MEMO_STYLE_LIMITS = {
+  size: { min: 8, max: 32 },
+  letterSpacing: { min: 0, max: 5 },
+  lineSpacing: { min: 1, max: 2.5 },
+  outlineWidth: { min: 0, max: 4 },
+} as const;
+
 // 글자 칸에 넣는 값. static이면 디자인에 적힌 고정 문구.
 // participants는 공동 티켓 초대자 이름 목록 (초대자를 고르면 자동으로 채워짐)
 export const DESIGN_TEXT_BINDS = [

@@ -13,6 +13,7 @@ import {
 } from "@mind-do/shared";
 import {
   Canvas,
+  FontSlant,
   FontWeight,
   Group,
   Image,
@@ -21,6 +22,7 @@ import {
   PathOp,
   Skia,
   TextAlign,
+  TextDecoration,
   loadData,
   useCanvasRef,
   type SkImage,
@@ -164,6 +166,13 @@ function photoClip(slot: DesignPhotoSlot): SkPath {
   return Skia.Path.RRect(Skia.RRectXY(box, slot.radius, slot.radius));
 }
 
+// "#RRGGBB" + 투명도(0~1) → Skia 색. 투명도가 없으면 불투명
+function withOpacity(hex: string, opacity = 1) {
+  const color = Skia.Color(hex);
+  color[3] = Math.min(Math.max(opacity, 0), 1);
+  return color;
+}
+
 function buildParagraph(op: DrawText, stroke: boolean) {
   const s = op.style;
   const builder = Skia.ParagraphBuilder.Make({
@@ -171,22 +180,42 @@ function buildParagraph(op: DrawText, stroke: boolean) {
     ellipsis: "…",
     textAlign: TEXT_ALIGN[s.align],
   });
+  const color = withOpacity(s.color, s.opacity);
+  // 외곽선이 있으면 외곽선 글자를 먼저 그리므로, 바탕은 먼저 그리는 쪽에만 깔아 외곽선을 덮지 않게 한다
+  const drawsBackground = !!s.background && stroke === !!s.stroke;
   const textStyle = {
-    color: Skia.Color(s.color),
+    color,
     fontFamilies: FONT_FAMILIES[s.font],
     fontSize: s.size,
     fontStyle: {
       weight: s.weight === "bold" ? FontWeight.Bold : FontWeight.Normal,
+      slant: s.italic ? FontSlant.Italic : FontSlant.Upright,
     },
     letterSpacing: s.letterSpacing,
     ...(s.lineHeight ? { heightMultiplier: s.lineHeight } : {}),
+    ...(!stroke && (s.underline || s.strike)
+      ? {
+          decoration:
+            (s.underline ? TextDecoration.Underline : 0) |
+            (s.strike ? TextDecoration.LineThrough : 0),
+          decorationColor: color,
+        }
+      : {}),
+    ...(drawsBackground && s.background
+      ? {
+          backgroundColor: withOpacity(
+            s.background.color,
+            s.background.opacity,
+          ),
+        }
+      : {}),
     shadows:
       !stroke && s.shadow
         ? [
             {
-              color: Skia.Color(s.shadow.color),
+              color: withOpacity(s.shadow.color, s.shadowOpacity),
               offset: { x: s.shadow.dx, y: s.shadow.dy },
-              blurRadius: 0,
+              blurRadius: s.shadowBlur ?? 0,
             },
           ]
         : [],
@@ -195,7 +224,7 @@ function buildParagraph(op: DrawText, stroke: boolean) {
     const paint = Skia.Paint();
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(s.stroke.width * 2);
-    paint.setColor(Skia.Color(s.stroke.color));
+    paint.setColor(withOpacity(s.stroke.color, s.opacity));
     builder.pushStyle(textStyle, paint);
   } else {
     builder.pushStyle(textStyle);

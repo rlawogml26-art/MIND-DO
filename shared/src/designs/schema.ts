@@ -9,6 +9,7 @@ import {
   DESIGN_ORIENTATIONS,
   DESIGN_PHOTO_COUNTS,
   DESIGN_PHOTO_SHAPES,
+  MEMO_STYLE_LIMITS,
   DESIGN_STUB_TEXT_COUNTS,
   DESIGN_TEXT_BINDS,
 } from "./constants.js";
@@ -113,15 +114,31 @@ export const designMemoSchema = z.object({
   letterSpacing: z.number().min(-20).max(60).default(0),
 });
 
-// 사용자가 꾸미기에서 바꾼 뒷면 메모 글꼴·크기 (12/2). 비어 있는 칸은 디자이너 값을 쓴다.
-// 위치·색·줄 간격은 디자인 그대로라, 크기를 키우면 칸에 들어가는 줄 수가 줄고 넘친 메모는 잘린다
+// 사용자가 꾸미기에서 바꾼 뒷면 메모 서식 (12/2). 꾸미기 화면(#190)의 편집기 값을 그대로 담는다.
+// 비어 있는 칸은 디자이너 값을 쓴다. 메모 칸의 위치·크기는 디자인 그대로라, 글자를 키우면 칸에 들어가는
+// 줄 수가 줄고 넘친 메모는 잘린다. 크기·자간·외곽선 두께는 편집기 단위(MEMO_STYLE_BASE_SIZE 기준)다
+const range = (limit: { min: number; max: number }) =>
+  z.number().min(limit.min).max(limit.max).optional();
+const ratio = z.number().min(0).max(1).optional();
 export const memoStyleSchema = z.object({
   font: z.enum(DESIGN_FONT_IDS).optional(),
-  size: z
-    .number()
-    .min(DESIGN_MEMO_SIZE_MIN)
-    .max(DESIGN_MEMO_SIZE_MAX)
-    .optional(),
+  size: range(MEMO_STYLE_LIMITS.size),
+  color: hex.optional(),
+  opacity: ratio,
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  strike: z.boolean().optional(),
+  outlineColor: hex.optional(),
+  outlineWidth: range(MEMO_STYLE_LIMITS.outlineWidth),
+  shadowColor: hex.optional(),
+  shadowOpacity: ratio,
+  shadowAngle: z.number().min(0).max(360).optional(),
+  backgroundColor: hex.optional(),
+  backgroundOpacity: ratio,
+  align: z.enum(["left", "center", "right"]).optional(),
+  letterSpacing: range(MEMO_STYLE_LIMITS.letterSpacing),
+  lineSpacing: range(MEMO_STYLE_LIMITS.lineSpacing),
 });
 
 export const designBackSchema = z.object({
