@@ -1,8 +1,4 @@
-import {
-  DESIGNS,
-  type AiDraftsRequest,
-  type AiDraftsResponse,
-} from "@mind-do/shared";
+import { type AiDraftsRequest, type AiDraftsResponse } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
   getAccessTokenFromCookieHeader,
@@ -23,6 +19,7 @@ import {
 } from "./ai-drafts.repository.js";
 import {
   createFallbackDrafts,
+  designsForOrientation,
   eligibleCategories,
   NoEligibleCategoryError,
   selectionToDrafts,
@@ -69,7 +66,8 @@ export async function createAiDrafts(
   }
 
   // 디자인 목록은 배포된 코드에 들어 있어 요청마다 달라지지 않는다. 생성 횟수를 쓰기 전에 막는다
-  const categories = eligibleCategories();
+  const designs = designsForOrientation(input.orientation);
+  const categories = eligibleCategories(designs);
   if (categories.length === 0) throw new NoEligibleCategoryError();
 
   const prefix = `tickets/${sharedTicketId}/${userId}/`;
@@ -103,8 +101,8 @@ export async function createAiDrafts(
     );
     const photoColors = preparedPhotos.flatMap((photo) => photo.accentColors);
     const response = selection
-      ? selectionToDrafts(selection, photoColors, DESIGNS, previous)
-      : createFallbackDrafts(photoColors, DESIGNS, previous);
+      ? selectionToDrafts(selection, photoColors, designs, previous)
+      : createFallbackDrafts(photoColors, designs, previous);
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
     let regeneration: AiDraftsResponse["regeneration"] = null;
     if (previous) {

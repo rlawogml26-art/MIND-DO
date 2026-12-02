@@ -11,6 +11,8 @@ import {
   signupResponseSchema,
   groupDetailResponseSchema,
   groupListResponseSchema,
+  leaveGroupRequestSchema,
+  leaveGroupResponseSchema,
   loginRequestSchema,
   loginResponseSchema,
   sharedTicketListResponseSchema,
@@ -19,10 +21,14 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
   deleteTicketResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   removeGroupMemberResponseSchema,
+  transferGroupLeaderRequestSchema,
+  transferGroupLeaderResponseSchema,
   type CreateGroupRequest,
   type CreateSharedTicketRequest,
   type LoginRequest,
@@ -167,6 +173,9 @@ export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
 
+export const getPersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, personalTicketDetailResponseSchema);
+
 export const deletePersonalTicket = (ticketId: number) =>
   request(`/api/tickets/${ticketId}`, deleteTicketResponseSchema, {
     method: "DELETE",
@@ -179,10 +188,27 @@ export const getMyGroups = () =>
 export const getGroupDetail = (groupId: number) =>
   request(`/api/groups/${groupId}`, groupDetailResponseSchema);
 
+export const leaveGroup = (groupId: number, keepTickets: boolean) =>
+  request(`/api/groups/${groupId}/leave`, leaveGroupResponseSchema, {
+    method: "POST",
+    body: leaveGroupRequestSchema.parse({ keepTickets }),
+  });
+
 export const unlinkFormerMemberTickets = (groupId: number, userId: number) =>
   request(
     `/api/groups/${groupId}/members/${userId}/ticket-links`,
     unlinkFormerMemberTicketsResponseSchema,
+    { method: "DELETE" },
+  );
+
+export const unlinkFormerMemberTicket = (
+  groupId: number,
+  sharedTicketId: number,
+  userId: number,
+) =>
+  request(
+    `/api/groups/${groupId}/shared-tickets/${sharedTicketId}/members/${userId}/tickets`,
+    unlinkFormerMemberTicketResponseSchema,
     { method: "DELETE" },
   );
 
@@ -196,6 +222,12 @@ export const removeGroupMember = (
     removeGroupMemberResponseSchema,
     { method: "DELETE", body: { removeTickets } },
   );
+
+export const transferGroupLeader = (groupId: number, userId: number) =>
+  request(`/api/groups/${groupId}/leader`, transferGroupLeaderResponseSchema, {
+    method: "PATCH",
+    body: transferGroupLeaderRequestSchema.parse({ userId }),
+  });
 
 export const createGroup = (input: CreateGroupRequest) =>
   request("/api/groups", groupResponseSchema, {

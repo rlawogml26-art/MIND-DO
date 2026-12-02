@@ -24,13 +24,16 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import {
+  ApiError,
   getGroupSharedTickets,
   getMyGroups,
+  getPersonalTicket,
   getSharedTicketDetail,
 } from "../lib/api";
 import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import TicketRenderer from "./TicketRenderer";
+import TicketFlipPreview from "./TicketFlipPreview";
 import MonthPicker from "./MonthPicker";
 
 const colors = {
@@ -320,6 +323,106 @@ type TicketListEntry = {
   segment: "full" | "shared" | "personal";
 };
 
+function ArchiveTicketDetail({
+  ticketId,
+  width,
+  onClose,
+}: {
+  ticketId: number;
+  width: number;
+  onClose: () => void;
+}) {
+  const [ticket, setTicket] = useState<Awaited<
+    ReturnType<typeof getPersonalTicket>
+  > | null>(null);
+  const [error, setError] = useState<"notFound" | "failed" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [showingBack, setShowingBack] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getPersonalTicket(ticketId).then(
+      (detail) => {
+        if (active) setTicket(detail);
+      },
+      (failure: unknown) => {
+        if (active) {
+          setError(
+            failure instanceof ApiError && failure.status === 404
+              ? "notFound"
+              : "failed",
+          );
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [ticketId, attempt]);
+
+  return (
+    <Modal visible onRequestClose={onClose}>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.app}>
+          <View style={styles.ticketListHeader}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="내 티켓 목록으로 돌아가기"
+              onPress={onClose}
+              style={styles.ticketListBackButton}
+            >
+              <Text style={styles.ticketListBackText}>‹</Text>
+            </Pressable>
+            <Text style={styles.ticketListTitle}>내 티켓</Text>
+          </View>
+          <View style={styles.ticketListLoading}>
+            {ticket ? (
+              <TicketFlipPreview
+                ticket={ticket}
+                values={{
+                  date: ticket.visitDate,
+                  groupName: "",
+                  participants: [],
+                }}
+                width={width}
+                showingBack={showingBack}
+                onPress={() => setShowingBack((previous) => !previous)}
+              />
+            ) : error === "notFound" ? (
+              <Text style={styles.ticketListEmpty}>티켓을 찾을 수 없어요.</Text>
+            ) : error ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setError(null);
+                  setAttempt((previous) => previous + 1);
+                }}
+              >
+                <Text style={styles.ticketListEmpty}>
+                  티켓을 불러오지 못했어요. 다시 시도
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                <ActivityIndicator
+                  size="small"
+                  color={colors["brand/primary"]}
+                />
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.ticketListLoadingText}
+                >
+                  티켓을 불러오는 중이에요.
+                </Text>
+              </>
+            )}
+          </View>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 export default function MyPageScreen({
   onOpenHome,
   onOpenGroup,
@@ -336,6 +439,7 @@ export default function MyPageScreen({
   onSaveProfile: (profile: Profile) => void;
 }) {
   const [screen, setScreen] = useState<MyScreen>("profile");
+  const [detailTicketId, setDetailTicketId] = useState<number | null>(null);
   const { width: windowWidth } = useWindowDimensions();
   const {
     tickets,
@@ -802,7 +906,16 @@ export default function MyPageScreen({
                   {item.month.slice(0, 4)}년 {Number(item.month.slice(5, 7))}월
                 </Text>
               ) : (
-                renderTicketCard(item.ticket)
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.ticket.visitDate} 내 티켓 상세 보기`}
+                  onPress={() => {
+                    if (item.ticket.ticket)
+                      setDetailTicketId(item.ticket.ticket.ticketId);
+                  }}
+                >
+                  {renderTicketCard(item.ticket)}
+                </Pressable>
               )
             }
             ListHeaderComponent={
@@ -879,6 +992,14 @@ export default function MyPageScreen({
               ) : null
             }
           />
+          {detailTicketId !== null && (
+            <ArchiveTicketDetail
+              key={detailTicketId}
+              ticketId={detailTicketId}
+              width={Math.min(windowWidth - 32, 390)}
+              onClose={() => setDetailTicketId(null)}
+            />
+          )}
           {monthPickerOpen && (
             <MonthPicker
               selectedMonth={selectedYearMonth}

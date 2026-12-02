@@ -11,6 +11,7 @@ import {
   type AiDraftsResponse,
   type DesignCategory,
   type DesignFile,
+  type DesignOrientation,
   type MoodTag,
 } from "@mind-do/shared";
 import { z } from "zod";
@@ -27,6 +28,12 @@ import { colorCloseness } from "./ai-drafts.color.js";
 
 export class NoEligibleCategoryError extends Error {}
 export class NoAlternativeDraftsError extends Error {}
+
+export function designsForOrientation(
+  orientation: DesignOrientation = "horizontal",
+) {
+  return DESIGNS.filter((design) => design.orientation === orientation);
+}
 
 function differentCandidates(
   ranked: DesignFile[],
