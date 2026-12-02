@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ErrorCode } from "@mind-do/shared";
+import { ApiError, acquireStoreSticker, getStickerProducts } from "../lib/api";
 import VipSubscriptionActions from "./VipSubscriptionActions";
 import mascot from "../../assets/memo-re-mascot-transparent.png";
 import wordmark from "../../assets/memo-re-wordmark-transparent.png";
 import {
   Alert,
   Image,
-  type ImageSourcePropType,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,16 +18,28 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type StoreTab = "home" | "group" | "store" | "my";
-type Product = {
+type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
+type StickerProduct = StickerCatalog["items"][number];
+type FontProduct = {
+  kind: "font";
   name: string;
   price: string;
   description: string;
-  start: number;
-  vip?: boolean;
-  kind?: "sticker" | "font";
-  category?: string;
-  sample?: string;
+  sample: string;
+  vip: boolean;
 };
+type Product = StickerProduct | FontProduct;
+type StickerListProps = {
+  stickerProducts: StickerProduct[];
+  catalogFeedback: ReactNode;
+};
+const stickerPrice = new Intl.NumberFormat("ko-KR", {
+  style: "currency",
+  currency: "KRW",
+});
+const priceLabel = (price: number) =>
+  price === 0 ? "무료" : stickerPrice.format(price);
+
 type Props = {
   onOpenHome: () => void;
   onOpenGroup: () => void;
@@ -37,45 +50,8 @@ const blue = "#0750ED";
 const ink = "#282B33";
 const muted = "#767A85";
 const soft = "#F4F5F7";
+const stickerPreviewBackground = "#F7F7F8";
 /* eslint-disable @typescript-eslint/no-require-imports -- Metro bundles these static image paths. */
-const stickerAssets: ImageSourcePropType[] = [
-  require("../../assets/store/sticker-01.webp"),
-  require("../../assets/store/sticker-02.webp"),
-  require("../../assets/store/sticker-03.webp"),
-  require("../../assets/store/sticker-04.webp"),
-  require("../../assets/store/sticker-05.webp"),
-  require("../../assets/store/sticker-06.webp"),
-  require("../../assets/store/sticker-07.webp"),
-  require("../../assets/store/sticker-08.webp"),
-  require("../../assets/store/sticker-09.webp"),
-  require("../../assets/store/sticker-10.webp"),
-  require("../../assets/store/sticker-11.webp"),
-  require("../../assets/store/sticker-12.webp"),
-  require("../../assets/store/sticker-13.webp"),
-  require("../../assets/store/sticker-14.webp"),
-  require("../../assets/store/sticker-15.webp"),
-  require("../../assets/store/sticker-16.webp"),
-  require("../../assets/store/sticker-17.webp"),
-  require("../../assets/store/sticker-18.webp"),
-  require("../../assets/store/sticker-19.webp"),
-  require("../../assets/store/sticker-20.webp"),
-  require("../../assets/store/sticker-21.webp"),
-  require("../../assets/store/sticker-22.webp"),
-  require("../../assets/store/sticker-23.webp"),
-  require("../../assets/store/sticker-24.webp"),
-  require("../../assets/store/sticker-25.webp"),
-  require("../../assets/store/sticker-26.webp"),
-  require("../../assets/store/sticker-27.webp"),
-  require("../../assets/store/sticker-28.webp"),
-  require("../../assets/store/sticker-29.webp"),
-  require("../../assets/store/sticker-30.webp"),
-  require("../../assets/store/sticker-31.webp"),
-  require("../../assets/store/sticker-32.webp"),
-  require("../../assets/store/sticker-33.webp"),
-  require("../../assets/store/sticker-34.webp"),
-  require("../../assets/store/sticker-35.webp"),
-  require("../../assets/store/sticker-36.webp"),
-];
 const collaborationArt = {
   ad_1: require("../../assets/store/ad-1.webp"),
   ad_2: require("../../assets/store/ad-2.webp"),
@@ -84,56 +60,6 @@ const collaborationArt = {
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-const stickerProducts: Product[] = [
-  {
-    name: "크롬 셀레스티얼",
-    price: "₩3,900",
-    description: "메탈릭 별과 달, 오브제 12종",
-    start: 30,
-    vip: true,
-    category: "반짝임",
-  },
-  {
-    name: "고딕 크리스털",
-    price: "₩3,900",
-    description: "반짝이는 크리스털 스티커 12종",
-    start: 24,
-    vip: true,
-    category: "반짝임",
-  },
-  {
-    name: "핑크 마커 두들",
-    price: "₩3,900",
-    description: "분홍색 손그림 스티커 12종",
-    start: 18,
-    vip: true,
-    category: "드로잉",
-  },
-  {
-    name: "파스텔 젤리",
-    price: "₩3,900",
-    description: "말랑한 파스텔 오브제 12종",
-    start: 12,
-    vip: true,
-    category: "젤리",
-  },
-  {
-    name: "픽셀 챗",
-    price: "₩3,900",
-    description: "픽셀 말풍선 스티커 12종",
-    start: 6,
-    vip: true,
-    category: "픽셀",
-  },
-  {
-    name: "레트로 테크 프레임",
-    price: "₩3,900",
-    description: "기억을 꾸미는 레트로 프레임 12종",
-    start: 0,
-    vip: true,
-    category: "레트로",
-  },
-];
 const fontProducts = [
   {
     name: "모리 둥근 글씨",
@@ -157,14 +83,6 @@ const catalogFonts = [
     sample: "소중한\n우리의 날",
     description: "또렷하고 단정한 산스 폰트",
   },
-];
-const stickerCategories = [
-  "전체",
-  "반짝임",
-  "드로잉",
-  "젤리",
-  "픽셀",
-  "레트로",
 ];
 const fontMoods = [
   "깔끔·모던",
@@ -195,9 +113,52 @@ export default function StoreScreen({
   const [vipReturnPage, setVipReturnPage] = useState<
     "store" | "arrivals" | "catalog" | "collaboration"
   >("store");
-  const [selectedProduct, setSelectedProduct] = useState<Product>(
-    stickerProducts[0],
-  );
+  const [selection, setSelection] = useState<Product | null>(null);
+  const [catalog, setCatalog] = useState<StickerCatalog | "error" | null>(null);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [acquiring, setAcquiring] = useState(false);
+  const acquirePending = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void getStickerProducts().then(
+      (result) => {
+        if (active) setCatalog(result);
+      },
+      () => {
+        if (active) setCatalog("error");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [catalogAttempt]);
+
+  const stickerProducts = catalog && catalog !== "error" ? catalog.items : [];
+  const isVip = catalog !== "error" && catalog?.isVip === true;
+  const selectedProduct =
+    selection && "id" in selection
+      ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
+      : selection;
+  const catalogFeedback =
+    catalog === "error" ? (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          setCatalog(null);
+          setCatalogAttempt((attempt) => attempt + 1);
+        }}
+      >
+        <Text style={styles.catalogEmpty}>
+          스티커를 불러오지 못했어요. 다시 시도
+        </Text>
+      </Pressable>
+    ) : stickerProducts.length === 0 ? (
+      <Text style={styles.catalogEmpty}>
+        {catalog ? "등록된 스티커가 없어요." : "스티커를 불러오는 중이에요."}
+      </Text>
+    ) : null;
+
   const cardWidth = (width - 60) / 2;
 
   const openProduct = (product: Product) => {
@@ -206,7 +167,7 @@ export default function StoreScreen({
         ? page
         : "store",
     );
-    setSelectedProduct(product);
+    setSelection(product);
     setPage("product");
   };
   const openVip = () => {
@@ -238,6 +199,57 @@ export default function StoreScreen({
     Alert.alert("구매 복원", "스토어 구매 복원 기능을 준비하고 있어요.");
   const purchase = (name: string) =>
     Alert.alert("구매", `${name} 결제 기능을 준비하고 있어요.`);
+
+  async function receiveSticker(product: StickerProduct) {
+    if (acquirePending.current || product.isOwned) return;
+    if (!(product.vipIncluded ? isVip : product.price === 0)) {
+      if (product.vipIncluded) openVip();
+
+      return;
+    }
+
+    acquirePending.current = true;
+    setAcquiring(true);
+    try {
+      await acquireStoreSticker(product.id);
+      markStickerOwned(product.id);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === ErrorCode.ALREADY_OWNED_ASSET
+      ) {
+        markStickerOwned(product.id);
+      } else {
+        const message =
+          error instanceof ApiError &&
+          error.code === ErrorCode.ASSET_ALREADY_REFUNDED
+            ? "환불한 스티커는 받을 수 없어요."
+            : error instanceof ApiError &&
+                error.code === ErrorCode.PAYMENT_REQUIRED
+              ? "이 스티커를 받으려면 구매 또는 VIP 이용권이 필요해요."
+              : error instanceof ApiError && error.status === 401
+                ? "다시 로그인한 뒤 시도해 주세요."
+                : "잠시 후 다시 시도해 주세요.";
+        Alert.alert("스티커를 받지 못했어요", message);
+      }
+    } finally {
+      acquirePending.current = false;
+      setAcquiring(false);
+    }
+  }
+
+  function markStickerOwned(assetId: number) {
+    setCatalog((current) =>
+      current && current !== "error"
+        ? {
+            ...current,
+            items: current.items.map((item) =>
+              item.id === assetId ? { ...item, isOwned: true } : item,
+            ),
+          }
+        : current,
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -314,11 +326,12 @@ export default function StoreScreen({
 
             <View>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>새로 나온 스티커</Text>
-                <Pressable onPress={() => openArrivals("sticker")}>
+                <Text style={styles.sectionTitle}>스티커</Text>
+                <Pressable onPress={() => openCatalog("sticker")}>
                   <Text style={styles.seeAll}>전체 보기</Text>
                 </Pressable>
               </View>
+              {catalogFeedback}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -326,7 +339,7 @@ export default function StoreScreen({
               >
                 {stickerProducts.slice(0, 2).map((product) => (
                   <StickerCard
-                    key={product.name}
+                    key={product.id}
                     product={product}
                     width={cardWidth}
                     onPress={() => openProduct(product)}
@@ -348,7 +361,7 @@ export default function StoreScreen({
                         name: font.name,
                         price: "₩2,900",
                         description: font.description,
-                        start: index * 6,
+
                         vip: true,
                         kind: "font",
                         sample: font.sample,
@@ -384,6 +397,8 @@ export default function StoreScreen({
       ) : page === "arrivals" ? (
         <NewArrivalsScreen
           category={catalogCategory}
+          stickerProducts={stickerProducts}
+          catalogFeedback={catalogFeedback}
           onCategoryChange={setCatalogCategory}
           onBack={() => setPage("store")}
           onViewAll={() => openCatalog(catalogCategory)}
@@ -395,6 +410,8 @@ export default function StoreScreen({
       ) : page === "catalog" ? (
         <DesignStoreScreen
           initialTab={catalogCategory}
+          stickerProducts={stickerProducts}
+          catalogFeedback={catalogFeedback}
           onBack={() => setPage(catalogReturnPage)}
           onTabChange={setCatalogCategory}
           onSelectProduct={openProduct}
@@ -406,7 +423,6 @@ export default function StoreScreen({
       ) : page === "collaboration" ? (
         <CollaborationScreen
           onBack={() => setPage("store")}
-          onSelectProduct={openProduct}
           onStickerStore={() => {
             setCatalogCategory("sticker");
             setCatalogReturnPage("collaboration");
@@ -416,12 +432,18 @@ export default function StoreScreen({
           onOpenGroup={onOpenGroup}
           onOpenMy={onOpenMy}
         />
-      ) : page === "product" ? (
+      ) : page === "product" && selectedProduct ? (
         <ProductDetails
           product={selectedProduct}
           width={width}
           onBack={() => setPage(productReturnPage)}
-          onBuy={() => purchase(selectedProduct.name)}
+          isVip={isVip}
+          acquiring={acquiring}
+          onBuy={() =>
+            "id" in selectedProduct
+              ? void receiveSticker(selectedProduct)
+              : purchase(selectedProduct.name)
+          }
           onVip={openVip}
         />
       ) : (
@@ -459,6 +481,8 @@ function CollaborationAdCard({ onPress }: { onPress: () => void }) {
 
 function NewArrivalsScreen({
   category,
+  stickerProducts,
+  catalogFeedback,
   onCategoryChange,
   onBack,
   onViewAll,
@@ -475,7 +499,7 @@ function NewArrivalsScreen({
   onOpenHome: () => void;
   onOpenGroup: () => void;
   onOpenMy: () => void;
-}) {
+} & StickerListProps) {
   const { width } = useWindowDimensions();
   const cardWidth = (width - 60) / 2;
   const showingStickers = category === "sticker";
@@ -498,11 +522,15 @@ function NewArrivalsScreen({
         contentContainerStyle={styles.arrivalsContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.arrivalsEyebrow}>NEW ARRIVALS</Text>
+        {!showingStickers && (
+          <Text style={styles.arrivalsEyebrow}>NEW ARRIVALS</Text>
+        )}
         <Text style={styles.arrivalsTitle}>
-          새로 나온 {showingStickers ? "스티커" : "폰트"}
+          {showingStickers ? "스티커" : "새로 나온 폰트"}
         </Text>
-        <Text style={styles.arrivalsSubtitle}>최근 등록된 디자인</Text>
+        {!showingStickers && (
+          <Text style={styles.arrivalsSubtitle}>최근 등록된 디자인</Text>
+        )}
         <View style={styles.arrivalsTabs}>
           {(["sticker", "font"] as const).map((tab) => (
             <Pressable
@@ -531,7 +559,7 @@ function NewArrivalsScreen({
         </View>
         <View style={styles.arrivalsSectionHeader}>
           <Text style={styles.arrivalsSectionTitle}>
-            신규 {showingStickers ? "스티커" : "폰트"}
+            {showingStickers ? "스티커" : "신규 폰트"}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -545,9 +573,10 @@ function NewArrivalsScreen({
         </View>
         {showingStickers ? (
           <View style={styles.arrivalsGrid}>
-            {stickerProducts.map((product) => (
+            {catalogFeedback}
+            {stickerProducts.slice(0, 12).map((product) => (
               <StickerCard
-                key={product.name}
+                key={product.id}
                 product={product}
                 width={cardWidth}
                 onPress={() => onSelectProduct(product)}
@@ -564,7 +593,7 @@ function NewArrivalsScreen({
                     name: font.name,
                     price: "₩2,900",
                     description: font.description,
-                    start: index * 6,
+
                     vip: true,
                     kind: "font",
                     sample: font.sample,
@@ -601,25 +630,18 @@ function NewArrivalsScreen({
 
 function CollaborationScreen({
   onBack,
-  onSelectProduct,
   onStickerStore,
   onOpenHome,
   onOpenGroup,
   onOpenMy,
 }: {
   onBack: () => void;
-  onSelectProduct: (product: Product) => void;
   onStickerStore: () => void;
   onOpenHome: () => void;
   onOpenGroup: () => void;
   onOpenMy: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const cardWidth = (width - 60) / 2;
-  const collaborationProducts = stickerProducts.filter(
-    (product) =>
-      product.name === "핑크 마커 두들" || product.name === "파스텔 젤리",
-  );
   return (
     <View style={styles.collabScreen}>
       <View style={styles.collabHeader}>
@@ -658,21 +680,6 @@ function CollaborationScreen({
         </Text>
         <Text style={styles.collabPartner}>memo:re × ARTIST</Text>
         <Text style={styles.collabDescription}>티켓을 위한 콜라보 디자인</Text>
-        <View style={styles.collabProductsHeading}>
-          <Text style={styles.collabProductsTitle}>콜라보 디자인</Text>
-          <Text style={styles.collabProductsType}>스티커</Text>
-        </View>
-        <View style={styles.collabProductRow}>
-          {collaborationProducts.map((product) => (
-            <StickerCard
-              key={product.name}
-              product={product}
-              width={cardWidth}
-              compact
-              onPress={() => onSelectProduct(product)}
-            />
-          ))}
-        </View>
         <Pressable
           accessibilityRole="button"
           onPress={onStickerStore}
@@ -695,6 +702,8 @@ function CollaborationScreen({
 
 function DesignStoreScreen({
   initialTab,
+  stickerProducts,
+  catalogFeedback,
   onBack,
   onTabChange,
   onSelectProduct,
@@ -711,20 +720,16 @@ function DesignStoreScreen({
   onOpenHome: () => void;
   onOpenGroup: () => void;
   onOpenMy: () => void;
-}) {
+} & StickerListProps) {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState(initialTab);
   const [query, setQuery] = useState("");
-  const [stickerFilter, setStickerFilter] = useState("전체");
+  const [stickerLimit, setStickerLimit] = useState(24);
   const [fontMood, setFontMood] = useState("고급·차분함");
   const [fontKeyword, setFontKeyword] = useState("");
   const cardWidth = (width - 44) / 2;
-  const visibleStickers = stickerProducts.filter(
-    (product) =>
-      (stickerFilter === "전체" || product.category === stickerFilter) &&
-      `${product.name} ${product.description} ${product.category}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const visibleStickers = stickerProducts.filter((product) =>
+    product.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const visibleFonts = catalogFonts.filter((font) =>
     `${font.name} ${font.sample} ${font.description}`
@@ -788,7 +793,10 @@ function DesignStoreScreen({
       >
         <TextInput
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text);
+            setStickerLimit(24);
+          }}
           placeholder={
             tab === "sticker"
               ? "검색   디자인 검색"
@@ -799,35 +807,14 @@ function DesignStoreScreen({
         />
         {tab === "sticker" ? (
           <>
-            <View style={styles.filterGrid}>
-              {stickerCategories.map((category) => (
-                <Pressable
-                  key={category}
-                  onPress={() => setStickerFilter(category)}
-                  style={[
-                    styles.filterChip,
-                    stickerFilter === category && styles.filterChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      stickerFilter === category && styles.filterChipTextActive,
-                    ]}
-                  >
-                    {category}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
             <View style={styles.catalogSectionHeader}>
-              <Text style={styles.catalogSectionTitle}>스티커팩</Text>
+              <Text style={styles.catalogSectionTitle}>스티커</Text>
               <Text style={styles.catalogMuted}>전체</Text>
             </View>
             <View style={styles.catalogProductGrid}>
-              {visibleStickers.map((product) => (
+              {visibleStickers.slice(0, stickerLimit).map((product) => (
                 <StickerCard
-                  key={product.name}
+                  key={product.id}
                   product={product}
                   width={cardWidth}
                   compact
@@ -835,7 +822,18 @@ function DesignStoreScreen({
                 />
               ))}
             </View>
-            {visibleStickers.length === 0 && (
+            {catalogFeedback}
+            {visibleStickers.length > stickerLimit && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setStickerLimit((limit) => limit + 24)}
+              >
+                <Text style={[styles.seeAll, styles.catalogEmpty]}>
+                  스티커 더 보기
+                </Text>
+              </Pressable>
+            )}
+            {stickerProducts.length > 0 && visibleStickers.length === 0 && (
               <Text style={styles.catalogEmpty}>검색 결과가 없어요.</Text>
             )}
           </>
@@ -917,7 +915,6 @@ function DesignStoreScreen({
                       name: font.name,
                       price: "₩2,900",
                       description: font.description,
-                      start: index,
                       vip: true,
                       kind: "font",
                       sample: font.sample,
@@ -989,7 +986,7 @@ function StickerCard({
   compact = false,
   onPress,
 }: {
-  product: Product;
+  product: StickerProduct;
   width: number;
   compact?: boolean;
   onPress: () => void;
@@ -1007,21 +1004,23 @@ function StickerCard({
       <View
         style={compact ? styles.catalogStickerPreview : styles.stickerPreview}
       >
-        {Array.from({ length: 6 }, (_, i) => (
-          <View key={i} style={styles.stickerCell}>
-            <Image
-              source={stickerAssets[product.start + i]}
-              style={styles.stickerImage}
-              resizeMode="contain"
-            />
-          </View>
-        ))}
+        <Image
+          source={{ uri: product.previewUrl }}
+          style={styles.stickerImage}
+          resizeMode="contain"
+        />
       </View>
-      <Text style={styles.productMeta}>12종 · VIP 이용 가능</Text>
+      <Text style={styles.productMeta}>
+        {product.isOwned
+          ? "이용 가능"
+          : product.vipIncluded
+            ? "VIP 이용 가능"
+            : "스티커"}
+      </Text>
       <Text numberOfLines={1} style={styles.productName}>
         {product.name}
       </Text>
-      <Text style={styles.productPrice}>{product.price}</Text>
+      <Text style={styles.productPrice}>{priceLabel(product.price)}</Text>
     </Pressable>
   );
 }
@@ -1029,17 +1028,34 @@ function StickerCard({
 function ProductDetails({
   product,
   width,
+  isVip,
+  acquiring,
   onBack,
   onBuy,
   onVip,
 }: {
   product: Product;
   width: number;
+  isVip: boolean;
+  acquiring: boolean;
   onBack: () => void;
   onBuy: () => void;
   onVip: () => void;
 }) {
   const cardWidth = width - 48;
+  const sticker = "id" in product ? product : null;
+  const price = "id" in product ? priceLabel(product.price) : product.price;
+  const action = !sticker
+    ? price + " 구매하기"
+    : sticker.isOwned
+      ? "이용 가능"
+      : acquiring
+        ? "받는 중"
+        : sticker.vipIncluded && !isVip
+          ? "VIP 알아보기"
+          : sticker.vipIncluded || sticker.price === 0
+            ? "받기"
+            : "유료 구매 준비 중";
   return (
     <View style={styles.detailScreen}>
       <View style={styles.detailHeader}>
@@ -1058,48 +1074,48 @@ function ProductDetails({
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.productMeta}>
-          {product.vip ? "개별 구매 · VIP 이용 가능" : "개별 구매"}
+          {("id" in product ? product.vipIncluded : product.vip)
+            ? "VIP 이용 가능"
+            : "개별 상품"}
         </Text>
         <Text style={styles.detailTitle}>{product.name}</Text>
-        <Text style={styles.detailSub}>
-          {product.kind === "font" ? "폰트" : "스티커팩 · 12종"}
-        </Text>
-        <Text style={styles.detailDescription}>{product.description}</Text>
-        {product.kind === "font" ? (
-          <View style={[styles.fontDetailPreview, { width: cardWidth }]}>
-            <Text style={styles.fontDetailLabel}>MEMO:RE</Text>
-            <Text style={styles.fontDetailSample}>
-              {product.sample || "우리의 순간을\n오래 간직해요"}
-            </Text>
-            <Text style={styles.fontDetailDate}>2026.11.24</Text>
-          </View>
+        <Text style={styles.detailSub}>{sticker ? "스티커" : "폰트"}</Text>
+        {"kind" in product ? (
+          <>
+            <Text style={styles.detailDescription}>{product.description}</Text>
+            <View style={[styles.fontDetailPreview, { width: cardWidth }]}>
+              <Text style={styles.fontDetailLabel}>MEMO:RE</Text>
+              <Text style={styles.fontDetailSample}>
+                {product.sample || "우리의 순간을\n오래 간직해요"}
+              </Text>
+              <Text style={styles.fontDetailDate}>2026.11.24</Text>
+            </View>
+          </>
         ) : (
           <View style={[styles.detailStickerGrid, { width: cardWidth }]}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <View key={i} style={styles.detailStickerCell}>
-                <Image
-                  source={
-                    stickerAssets[
-                      (product.start + (i % 6)) % stickerAssets.length
-                    ]
-                  }
-                  style={styles.detailStickerImage}
-                  resizeMode="contain"
-                />
-              </View>
-            ))}
+            <Image
+              source={{ uri: product.previewUrl }}
+              style={styles.detailStickerImage}
+              resizeMode="contain"
+            />
           </View>
         )}
       </ScrollView>
       <View style={styles.purchaseBar}>
         <View>
-          <Text style={styles.purchasePrice}>{product.price}</Text>
-          <Text style={styles.purchaseFine}>모든 디자인 무제한</Text>
+          <Text style={styles.purchasePrice}>{price}</Text>
         </View>
-        <Pressable onPress={onBuy} style={styles.purchaseButton}>
-          <Text style={styles.purchaseButtonText}>
-            {product.price} 구매하기
-          </Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={
+            acquiring ||
+            sticker?.isOwned ||
+            (sticker !== null && !sticker.vipIncluded && sticker.price > 0)
+          }
+          onPress={onBuy}
+          style={styles.purchaseButton}
+        >
+          <Text style={styles.purchaseButtonText}>{action}</Text>
         </Pressable>
       </View>
       <Pressable onPress={onVip} style={styles.vipAlt}>
@@ -1385,7 +1401,7 @@ const styles = StyleSheet.create({
   stickerPreview: {
     height: 144,
     borderRadius: 16,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     flexDirection: "row",
     flexWrap: "wrap",
     padding: 7,
@@ -1590,7 +1606,7 @@ const styles = StyleSheet.create({
   catalogStickerPreview: {
     height: 120,
     borderRadius: 15,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     flexDirection: "row",
     flexWrap: "wrap",
     padding: 6,
@@ -2000,7 +2016,7 @@ const styles = StyleSheet.create({
   detailStickerGrid: {
     aspectRatio: 342 / 456,
     borderRadius: 16,
-    backgroundColor: soft,
+    backgroundColor: stickerPreviewBackground,
     padding: 9,
     flexDirection: "row",
     flexWrap: "wrap",
