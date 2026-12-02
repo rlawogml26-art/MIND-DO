@@ -14,3 +14,8 @@ export const vipSubscriptionResponseSchema = z.object({
   expiresAt: z.iso.datetime(),
   canceledAt: z.iso.datetime().nullable(),
 });
+
+export const vipStatusResponseSchema = z.object({
+  canTestSubscribe: z.boolean(),
+  subscription: vipSubscriptionResponseSchema.nullable(),
+});

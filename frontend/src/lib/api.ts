@@ -24,6 +24,10 @@ import {
   myTicketListResponseSchema,
   personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
+  createVipSubscriptionRequestSchema,
+  vipStatusResponseSchema,
+  vipSubscriptionResponseSchema,
+  type VipPlan,
   storeProductsResponseSchema,
   stickerPermissionResponseSchema,
   deleteTicketResponseSchema,
@@ -181,6 +185,20 @@ export const signup = (input: SignupRequest) =>
 // 서버 응답과 관계없이 앱은 로그인 화면으로 보낸다 (노션 명세 "로그아웃")
 export const logout = () =>
   request("/api/auth/logout", z.object({}), { method: "POST" });
+
+export const getMyVipStatus = () =>
+  request("/api/users/me/vip", vipStatusResponseSchema);
+
+export const subscribeToVip = (plan: VipPlan) =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "POST",
+    body: createVipSubscriptionRequestSchema.parse({ plan }),
+  });
+
+export const cancelMyVipSubscription = () =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "DELETE",
+  });
 
 export const getMyPurchaseHistory = () =>
   request("/api/users/me/purchases", purchaseHistoryResponseSchema);

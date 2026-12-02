@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
 import type { PurchaseHistoryResponse } from "@mind-do/shared";
+import VipSubscriptionActions from "./VipSubscriptionActions";
 import { getMyPurchaseHistory } from "../lib/api";
 import {
   Alert,
@@ -1101,22 +1102,7 @@ export default function MenuExperience({
         >
           <View style={menuStyles.subscriptionStatus}>
             <Text style={menuStyles.subscriptionBrand}>MEMO:RE VIP</Text>
-            <Text style={menuStyles.subscriptionTitle}>구독 중</Text>
-            <Text style={menuStyles.subscriptionNextDate}>
-              다음 결제일 2026.12.20
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                showInfoDialog(
-                  "구독 관리",
-                  "구독 변경 및 해지는 App Store 또는 Google Play의 구독 관리에서 진행해요.",
-                )
-              }
-              style={menuStyles.subscriptionManage}
-            >
-              <Text style={menuStyles.subscriptionManageText}>구독 관리 →</Text>
-            </Pressable>
+            <VipSubscriptionActions />
           </View>
           <Pressable
             accessibilityRole="button"

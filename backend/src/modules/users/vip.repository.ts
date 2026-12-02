@@ -35,6 +35,9 @@ const findCurrentSubscription = (
     select: subscriptionSelect,
   });
 
+export const getCurrentSubscription = (userId: number) =>
+  findCurrentSubscription(getPrismaClient(), userId, new Date());
+
 export const cancelSubscription = (userId: number) =>
   withLockedUser(userId, async (transaction, now) => {
     const current = await findCurrentSubscription(transaction, userId, now);

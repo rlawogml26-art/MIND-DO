@@ -1,4 +1,5 @@
 import { useState } from "react";
+import VipSubscriptionActions from "./VipSubscriptionActions";
 import mascot from "../../assets/memo-re-mascot-transparent.png";
 import wordmark from "../../assets/memo-re-wordmark-transparent.png";
 import {
@@ -283,9 +284,7 @@ export default function StoreScreen({
               />
               <Text style={styles.vipEyebrow}>MEMO:RE VIP</Text>
               <Text style={styles.vipHeadline}>모든 디자인 제한 없이</Text>
-              <Text style={styles.vipDescription}>
-                월 5,990원 · 스티커와 폰트
-              </Text>
+              <Text style={styles.vipDescription}>프리미엄 스티커와 폰트</Text>
               <View style={styles.vipActionRow}>
                 <Pressable
                   accessibilityRole="button"
@@ -426,10 +425,7 @@ export default function StoreScreen({
           onVip={openVip}
         />
       ) : (
-        <VipDetails
-          onBack={() => setPage(vipReturnPage)}
-          onBuy={() => purchase("MEMO:RE VIP")}
-        />
+        <VipDetails onBack={() => setPage(vipReturnPage)} />
       )}
     </SafeAreaView>
   );
@@ -1113,13 +1109,7 @@ function ProductDetails({
   );
 }
 
-function VipDetails({
-  onBack,
-  onBuy,
-}: {
-  onBack: () => void;
-  onBuy: () => void;
-}) {
+function VipDetails({ onBack }: { onBack: () => void }) {
   return (
     <View style={styles.detailScreen}>
       <View style={styles.detailHeader}>
@@ -1150,12 +1140,7 @@ function VipDetails({
         </View>
       </View>
       <View style={styles.vipBottom}>
-        <Pressable onPress={onBuy} style={styles.purchaseButton}>
-          <Text style={styles.purchaseButtonText}>월 5,990원으로 시작하기</Text>
-        </Pressable>
-        <Text style={styles.purchaseFine}>
-          언제든지 구독을 관리할 수 있어요
-        </Text>
+        <VipSubscriptionActions />
       </View>
     </View>
   );

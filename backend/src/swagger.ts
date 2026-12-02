@@ -12,6 +12,7 @@ import {
   currentUserResponseSchema,
   createVipSubscriptionRequestSchema,
   vipSubscriptionResponseSchema,
+  vipStatusResponseSchema,
   myTicketListResponseSchema,
   profilePhotoUploadRequestSchema,
   profilePhotoUploadResponseSchema,
@@ -109,6 +110,9 @@ const options: swaggerJsdoc.Options = {
           createVipSubscriptionRequestSchema,
           { target: "openapi-3.0", io: "input" },
         ),
+        VipStatusResponse: z.toJSONSchema(vipStatusResponseSchema, {
+          target: "openapi-3.0",
+        }),
         VipSubscriptionResponse: z.toJSONSchema(vipSubscriptionResponseSchema, {
           target: "openapi-3.0",
         }),
