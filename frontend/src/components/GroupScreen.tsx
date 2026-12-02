@@ -2087,15 +2087,15 @@ export default function GroupScreen({
                   {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
                 </Text>
               </View>
-            {ticketDetail.canEdit && (
-              <TextButton
-                text="참여 멤버 추가"
-                disabled={inviteePending}
-                compact
-                blue
-                onPress={() => void openInviteeEditor(ticketDetail)}
-              />
-            )}
+              {ticketDetail.canEdit && (
+                <TextButton
+                  text="참여 멤버 추가"
+                  disabled={inviteePending}
+                  compact
+                  blue
+                  onPress={() => void openInviteeEditor(ticketDetail)}
+                />
+              )}
             </View>
           </View>
           {ticketDetail.slots.map((slot) => (

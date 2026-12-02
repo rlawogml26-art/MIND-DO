@@ -354,16 +354,11 @@ export default function SharedTicketEditor({
     };
     const header = (
       <View
-        style={[
-          styles.assemblyHeader,
-          stage === "memo" && styles.memoHeader,
-        ]}
+        style={[styles.assemblyHeader, stage === "memo" && styles.memoHeader]}
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={
-            stage === "memo" && !issued ? "취소" : "뒤로가기"
-          }
+          accessibilityLabel={stage === "memo" && !issued ? "취소" : "뒤로가기"}
           onPress={back}
           disabled={busy || printing}
           style={styles.assemblyLeft}
@@ -371,10 +366,7 @@ export default function SharedTicketEditor({
           {stage === "memo" && !issued ? (
             <Text style={styles.headerAction}>취소</Text>
           ) : (
-            <ExpoImage
-              source={editorBackIcon}
-              style={styles.editorBackIcon}
-            />
+            <ExpoImage source={editorBackIcon} style={styles.editorBackIcon} />
           )}
         </Pressable>
         <Text accessibilityRole="header" style={styles.assemblyTitle}>
