@@ -487,11 +487,15 @@ function TextButton({
   onPress,
   disabled = false,
   outlined = false,
+  compact = false,
+  blue = false,
 }: {
   text: string;
   onPress: () => void;
   disabled?: boolean;
   outlined?: boolean;
+  compact?: boolean;
+  blue?: boolean;
 }) {
   return (
     <Pressable
@@ -502,11 +506,20 @@ function TextButton({
       style={({ pressed }) => [
         styles.primaryButton,
         outlined && styles.outlinedButton,
+        compact && styles.compactButton,
+        blue && styles.blueButton,
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.primaryLabel, outlined && styles.outlinedLabel]}>
+      <Text
+        style={[
+          styles.primaryLabel,
+          outlined && styles.outlinedLabel,
+          compact && styles.compactLabel,
+          blue && styles.blueLabel,
+        ]}
+      >
         {text}
       </Text>
     </Pressable>
@@ -2067,17 +2080,23 @@ export default function GroupScreen({
           showsVerticalScrollIndicator={false}
         >
           <View>
-            <Text style={styles.detailSectionTitle}>일괄 보기</Text>
-            <Text style={styles.memberTicketSubtitle}>
-              {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
-            </Text>
-            {ticketDetail.canEdit && (
-              <TextButton
-                text="참여 멤버 추가"
-                disabled={inviteePending}
-                onPress={() => void openInviteeEditor(ticketDetail)}
-              />
-            )}
+            <View style={styles.memberTicketHeading}>
+              <View>
+                <Text style={styles.detailSectionTitle}>일괄 보기</Text>
+                <Text style={styles.memberTicketSubtitle}>
+                  {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
+                </Text>
+              </View>
+              {ticketDetail.canEdit && (
+                <TextButton
+                  text="참여 멤버 추가"
+                  disabled={inviteePending}
+                  compact
+                  blue
+                  onPress={() => void openInviteeEditor(ticketDetail)}
+                />
+              )}
+            </View>
           </View>
           {ticketDetail.slots.map((slot) => (
             <View key={slot.userId} style={styles.memberTicketRow}>
@@ -4425,6 +4444,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
   },
+  memberTicketHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  compactButton: {
+    height: 34,
+    borderRadius: 17,
+    paddingHorizontal: 12,
+  },
+  compactLabel: { fontSize: 12, lineHeight: 16 },
+  blueButton: { backgroundColor: "#0750ED" },
+  blueLabel: { color: C.surface },
   memberTicketRow: { width: "100%", alignItems: "center" },
   memberTicketPreview: { width: "100%", alignItems: "center" },
   emptyMemberTicketSlot: {

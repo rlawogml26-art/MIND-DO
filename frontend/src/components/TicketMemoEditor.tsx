@@ -8,8 +8,6 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import memoSliderThumb from "../../assets/images/ticket-memo-thumb.svg";
-import { Image } from "expo-image";
 import { useState } from "react";
 import {
   Keyboard,
@@ -20,6 +18,8 @@ import {
   View,
   type TextStyle,
 } from "react-native";
+import TicketEditorSlider from "./TicketEditorSlider";
+import { coralAccent } from "./TicketStickerEditor";
 import TicketRenderer from "./TicketRenderer";
 
 const tabs = ["입력", "폰트", "편집"] as const;
@@ -158,64 +158,6 @@ function MemoPreview({
   );
 }
 
-function MemoSlider({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-}) {
-  const [width, setWidth] = useState(0);
-  const fraction = (value - min) / (max - min);
-  const update = (next: number) =>
-    onChange(min + Math.min(1, Math.max(0, next)) * (max - min));
-  return (
-    <View style={styles.slider}>
-      <Text style={styles.sliderLabel}>{label}</Text>
-      <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={label}
-        accessibilityValue={{
-          min: 0,
-          max: 100,
-          now: Math.round(fraction * 100),
-        }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={({ nativeEvent }) =>
-          update(
-            fraction + (nativeEvent.actionName === "increment" ? 0.05 : -0.05),
-          )
-        }
-        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-        onStartShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={({ nativeEvent }) =>
-          update(nativeEvent.locationX / Math.max(1, width))
-        }
-        onResponderMove={({ nativeEvent }) =>
-          update(nativeEvent.locationX / Math.max(1, width))
-        }
-        style={styles.sliderTouch}
-      >
-        <View pointerEvents="none" style={styles.track}>
-          <View style={[styles.activeTrack, { width: width * fraction }]} />
-          <Image
-            source={memoSliderThumb}
-            style={[styles.thumb, { left: width * fraction - 11 }]}
-          />
-        </View>
-      </View>
-    </View>
-  );
-}
-
 type RangeKey =
   | "size"
   | "opacity"
@@ -259,7 +201,7 @@ export default function TicketMemoEditor({
     limits: { min: number; max: number },
     initial: number,
   ) => (
-    <MemoSlider
+    <TicketEditorSlider
       label={label}
       min={limits.min}
       max={limits.max}
@@ -423,32 +365,6 @@ export default function TicketMemoEditor({
                   </Pressable>
                 ))}
               </View>
-              <View style={styles.formatRow}>
-                {(
-                  [
-                    ["보통", false],
-                    ["굵게", true],
-                  ] as const
-                ).map(([label, bold]) => (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      selected: !!appearance.bold === bold,
-                    }}
-                    onPress={() => update({ bold })}
-                    style={[
-                      styles.formatButton,
-                      styles.weightButton,
-                      !!appearance.bold === bold && styles.formatActive,
-                    ]}
-                  >
-                    <Text style={[styles.label, bold && styles.bold]}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
             </>
           ) : tool === "정렬" ? (
             <>
@@ -607,7 +523,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: blue,
+    backgroundColor: coralAccent,
   },
   panel: { paddingHorizontal: 23, paddingTop: 16, paddingBottom: 18, gap: 14 },
   label: { color: ink, fontSize: 13, fontWeight: "500" },
@@ -679,10 +595,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   selectedSwatch: { borderColor: ink, borderWidth: 2 },
-  slider: { flexDirection: "row", minHeight: 42, gap: 12, paddingRight: 30 },
-  sliderLabel: { width: 76, color: "#767A85", fontSize: 12, fontWeight: "500" },
-  sliderTouch: { flex: 1, height: 42, justifyContent: "center" },
-  track: { height: 3, borderRadius: 1.5, backgroundColor: line },
-  activeTrack: { height: 3, borderRadius: 1.5, backgroundColor: blue },
-  thumb: { position: "absolute", top: -9.5, width: 22, height: 22 },
 });

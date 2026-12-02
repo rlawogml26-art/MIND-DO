@@ -11,6 +11,7 @@ import type {
   MemoStyle,
   DesignText,
 } from "./schema.js";
+import type { StickerInkBounds } from "../ticket-design.js";
 
 // 디자인 파일을 "무엇을 어디에 어떤 순서로 그릴지" 목록으로 바꾼다 (AGENTS.md "티켓 디자인").
 // 앱 렌더러와 피그마 플러그인 미리보기가 이 목록대로 칠하기만 하도록, 판단은 여기 한 곳에만 둔다.
@@ -75,26 +76,75 @@ export type DrawOp = DrawImage | DrawPhoto | DrawText | DrawSticker;
 
 // 티켓 디자인 정보의 스티커 배치 (shared의 ticketDesignSchema.stickers와 같은 모양).
 // 꾸미기 화면(#190) 기준: 스티커는 개인 쪽 안에 들어가고, 크기는 개인 쪽 짧은 변 × scale인 정사각형,
-// x·y(0~1)는 그 정사각형이 개인 쪽 안에서 움직일 수 있는 범위 중 어디인지(0 = 왼쪽·위, 1 = 오른쪽·아래)
+// x·y(0~1)는 이동 범위에서의 위치다(0 = 왼쪽·위, 1 = 오른쪽·아래).
+// inkBounds가 있는 스티커는 회전한 그림의 범위를 쓰고, 기존 스티커는 정사각형 칸을 쓴다.
 export type StickerPlacement = {
   stickerId: number;
   x: number;
   y: number;
   scale: number;
   rotation: number;
+  inkBounds?: StickerInkBounds;
 };
+
+export function stickerGeometry(
+  width: number,
+  height: number,
+  sticker: StickerPlacement,
+) {
+  const size = Math.min(width, height) * sticker.scale;
+  const bounds = sticker.inkBounds;
+  if (!bounds) {
+    const travelX = width - size;
+    const travelY = height - size;
+    return {
+      size,
+      x: sticker.x * travelX,
+      y: sticker.y * travelY,
+      travelX,
+      travelY,
+    };
+  }
+
+  // 이미지 칸 중앙을 기준으로 실제 그림의 외접 사각형을 회전한다.
+  const radians = (sticker.rotation * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const inkWidth = bounds.right - bounds.left;
+  const inkHeight = bounds.bottom - bounds.top;
+  const rotatedWidth = Math.abs(cos) * inkWidth + Math.abs(sin) * inkHeight;
+  const rotatedHeight = Math.abs(sin) * inkWidth + Math.abs(cos) * inkHeight;
+  const centerX = (bounds.left + bounds.right - 1) / 2;
+  const centerY = (bounds.top + bounds.bottom - 1) / 2;
+  const left = 0.5 + centerX * cos - centerY * sin - rotatedWidth / 2;
+  const top = 0.5 + centerX * sin + centerY * cos - rotatedHeight / 2;
+  const fittedSize = Math.min(
+    size,
+    width / rotatedWidth,
+    height / rotatedHeight,
+  );
+  const travelX = Math.max(0, width - fittedSize * rotatedWidth);
+  const travelY = Math.max(0, height - fittedSize * rotatedHeight);
+  return {
+    size: fittedSize,
+    x: sticker.x * travelX - left * fittedSize,
+    y: sticker.y * travelY - top * fittedSize,
+    travelX,
+    travelY,
+  };
+}
 
 export function stickerOp(
   orientation: DesignOrientation,
   sticker: StickerPlacement,
 ): DrawSticker {
   const { body } = DESIGN_LAYOUTS[orientation];
-  const size = Math.min(body.w, body.h) * sticker.scale;
+  const { x, y, size } = stickerGeometry(body.w, body.h, sticker);
   return {
     kind: "sticker",
     stickerId: sticker.stickerId,
-    x: body.x + sticker.x * (body.w - size),
-    y: body.y + sticker.y * (body.h - size),
+    x: body.x + x,
+    y: body.y + y,
     size,
     rotate: sticker.rotation,
   };

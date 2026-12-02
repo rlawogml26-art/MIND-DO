@@ -22,12 +22,24 @@ export const stickerIdSchema = z
   .positive()
   .max(Number.MAX_SAFE_INTEGER);
 
+const stickerInkBoundsSchema = z
+  .object({
+    left: z.number().min(0).max(1),
+    top: z.number().min(0).max(1),
+    right: z.number().min(0).max(1),
+    bottom: z.number().min(0).max(1),
+  })
+  .refine(({ left, top, right, bottom }) => left < right && top < bottom);
+
+export type StickerInkBounds = z.infer<typeof stickerInkBoundsSchema>;
+
 const stickerPlacementSchema = z.object({
   stickerId: stickerIdSchema,
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
   scale: z.number().min(TICKET_STICKER_SCALE_MIN).max(TICKET_STICKER_SCALE_MAX),
   rotation: z.number().min(0).lt(360),
+  inkBounds: stickerInkBoundsSchema.optional(),
 });
 
 export const ticketDesignSchema = z.object({
