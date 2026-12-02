@@ -7,6 +7,7 @@ import {
   profilePhotoUploadResponseSchema,
   updateProfileRequestSchema,
   updateProfileResponseSchema,
+  purchaseHistoryResponseSchema,
 } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
@@ -21,6 +22,17 @@ export const getMyTicketList = async (req: Request, res: Response) => {
     return res
       .status(200)
       .json({ data: myTicketListResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    return respondToAuthError(error, res);
+  }
+};
+
+export const getMyPurchaseHistory = async (req: Request, res: Response) => {
+  try {
+    const result = await service.getPurchaseHistory(req.headers.cookie);
+    return res
+      .status(200)
+      .json({ data: purchaseHistoryResponseSchema.parse(result) });
   } catch (error: unknown) {
     return respondToAuthError(error, res);
   }
@@ -84,7 +96,7 @@ function respondToProfileError(error: unknown, res: Response) {
     });
   }
   if (error instanceof service.InvalidProfileImageError) {
-    return res.status(422).json({
+    return res.status(400).json({
       error: {
         code: ErrorCode.INVALID_PROFILE_IMAGE,
         message: "유효하지 않은 프로필 사진입니다.",

@@ -1,10 +1,12 @@
 import { Router } from "express";
 import {
   getMe,
+  getMyPurchaseHistory,
   getMyTicketList,
   patchMeProfile,
   postMeProfilePhotoUpload,
 } from "./users.controller.js";
+import { deleteVip, postVip } from "./vip.controller.js";
 
 const router = Router();
 
@@ -69,10 +71,9 @@ router.get("/me", getMe);
  *               type: object
  *               properties:
  *                 data: { $ref: '#/components/schemas/UpdateProfileResponse' }
- *       '400': { description: 입력 오류 (INVALID_PROFILE_INPUT) }
+ *       '400': { description: 입력 오류 (INVALID_PROFILE_INPUT, INVALID_PROFILE_IMAGE) }
  *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
  *       '404': { description: 사용자 없음 (USER_NOT_FOUND) }
- *       '422': { description: 프로필 이미지 검증 실패 (INVALID_PROFILE_IMAGE) }
  * /api/users/me/profile/photo-upload:
  *   post:
  *     summary: 내 프로필 사진의 S3 직접 업로드 정보 발급
@@ -125,5 +126,86 @@ router.post("/me/profile/photo-upload", postMeProfilePhotoUpload);
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.get("/me/tickets", getMyTicketList);
+
+/**
+ * @swagger
+ * /api/users/me/vip:
+ *   post:
+ *     summary: 테스트용 VIP 구독 신청
+ *     tags: [사용자]
+ *     security: [{ AccessTokenCookie: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CreateVipSubscriptionRequest'
+ *     responses:
+ *       '201':
+ *         description: VIP 구독 생성
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/VipSubscriptionResponse' }
+ *       '400': { description: 잘못된 플랜 (INVALID_SUBSCRIPTION_PLAN) }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
+ *       '403': { description: 테스트 구독 신청 불가 (VIP_TEST_GRANT_NOT_ALLOWED) }
+ *       '409': { description: 만료되지 않은 구독 존재 (ALREADY_SUBSCRIBED) }
+ *   delete:
+ *     summary: VIP 구독 해지
+ *     description: 해지 시각을 기록하고 기존 만료 시각까지 VIP 혜택을 유지합니다. 만료 전 재신청은 ALREADY_SUBSCRIBED로 거절합니다.
+ *     tags: [사용자]
+ *     security: [{ AccessTokenCookie: [] }]
+ *     responses:
+ *       '200':
+ *         description: VIP 구독 해지
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/VipSubscriptionResponse' }
+ *       '401': { description: 인증 실패 (UNAUTHORIZED, ACCESS_TOKEN_EXPIRED) }
+ *       '404': { description: 만료되지 않은 구독 없음 (ACTIVE_SUBSCRIPTION_NOT_FOUND) }
+ *       '409': { description: 이미 해지함 (SUBSCRIPTION_ALREADY_CANCELED) }
+ */
+router.post("/me/vip", postVip);
+router.delete("/me/vip", deleteVip);
+
+/**
+ * @swagger
+ * /api/users/me/purchases:
+ *   get:
+ *     summary: 내 구매 및 구독 이력 조회
+ *     description: 유료 스티커 구매와 환불, 이미 시작된 VIP 구독의 현재 및 과거 이력을 반환합니다.
+ *     tags: [사용자]
+ *     security:
+ *       - AccessTokenCookie: []
+ *     responses:
+ *       200:
+ *         description: 로그인한 계정의 구매 및 구독 이력
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   $ref: '#/components/schemas/PurchaseHistoryResponse'
+ *       401:
+ *         description: 로그인이 필요하거나 액세스 토큰이 만료됨
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       500:
+ *         description: 서버 오류
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ */
+router.get("/me/purchases", getMyPurchaseHistory);
 
 export default router;
