@@ -3,6 +3,7 @@ import {
   createGroupInviteResponseSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
+  replaceSharedTicketInviteesRequestSchema,
   currentUserResponseSchema,
   groupResponseSchema,
   inviteInfoResponseSchema,
@@ -238,6 +239,19 @@ export const createSharedTicket = (
     `/api/groups/${groupId}/shared-tickets`,
     sharedTicketDetailResponseSchema,
     { method: "POST", body: createSharedTicketRequestSchema.parse(input) },
+  );
+
+export const replaceSharedTicketInvitees = (
+  sharedTicketId: number,
+  inviteeIds: number[],
+) =>
+  request(
+    `/api/shared-tickets/${sharedTicketId}/invitees`,
+    sharedTicketDetailResponseSchema,
+    {
+      method: "PUT",
+      body: replaceSharedTicketInviteesRequestSchema.parse({ inviteeIds }),
+    },
   );
 
 export const getSharedTicketDetail = (sharedTicketId: number) =>

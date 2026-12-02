@@ -58,6 +58,7 @@ import {
   getSharedTicketDetail,
   joinGroupByInvite,
   removeGroupMember,
+  replaceSharedTicketInvitees,
   unlinkFormerMemberTickets,
 } from "../lib/api";
 
@@ -717,6 +718,90 @@ function MemberProfiles({
   );
 }
 
+function renderParticipantPicker({
+  members,
+  selectedIds,
+  onToggle,
+  onConfirm,
+  onClose,
+  pending = false,
+  confirmDisabled = false,
+}: {
+  members: { id: string; name: string }[];
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+  pending?: boolean;
+  confirmDisabled?: boolean;
+}) {
+  return (
+    <View style={styles.inviteOverlay}>
+      <Pressable
+        onPress={onClose}
+        style={StyleSheet.absoluteFill}
+        accessibilityLabel="참여 멤버 선택 닫기"
+      />
+      <View style={styles.participantDialog}>
+        <Text style={styles.participantDialogHeading}>티켓 참여 멤버 추가</Text>
+        <Text style={styles.participantDialogDescription}>
+          이 티켓에 함께할 멤버를 선택해 주세요.
+        </Text>
+        <View style={styles.participantList}>
+          {members.map(({ id, name }) => {
+            const selected = selectedIds.includes(id);
+            return (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={pending}
+                onPress={() => onToggle(id)}
+                style={[
+                  styles.participantRow,
+                  selected && styles.participantSelected,
+                ]}
+              >
+                <View style={[styles.jointAvatar, styles.participantAvatar]}>
+                  <Text
+                    style={[
+                      styles.jointAvatarText,
+                      styles.participantAvatarText,
+                    ]}
+                  >
+                    {name.slice(0, 1)}
+                  </Text>
+                </View>
+                <Text style={styles.participantMemberText}>{name}</Text>
+                <Text style={styles.participantCheck}>
+                  {selected ? "✓" : ""}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {members.length === 0 && (
+            <Text style={styles.hintText}>추가 가능한 멤버가 없어요.</Text>
+          )}
+        </View>
+        <TextButton
+          text="확인"
+          onPress={onConfirm}
+          disabled={pending || confirmDisabled}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="취소"
+          disabled={pending}
+          onPress={onClose}
+          style={styles.closeDialog}
+        >
+          <Text style={styles.closeDialogText}>취소</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function GroupScreen({
   onOpenHome,
   onOpenTodaysTickets,
@@ -762,6 +847,13 @@ export default function GroupScreen({
     useState<SharedTicketDetailResponse | null>(null);
   const requestVersion = useRef(0);
   const [loadingTicketVersion, setLoadingTicketVersion] = useState<number>();
+  const inviteeRequestPending = useRef(false);
+  const [inviteePending, setInviteePending] = useState(false);
+  const [inviteeEditor, setInviteeEditor] = useState<{
+    sharedTicketId: number;
+    candidates: GroupDetailResponse["members"];
+    selected: number[];
+  } | null>(null);
   const submitting = useRef(false);
   useEffect(
     () => () => {
@@ -1434,6 +1526,74 @@ export default function GroupScreen({
       );
     }
   }
+  function closeInviteeEditor() {
+    if (!inviteeRequestPending.current) setInviteeEditor(null);
+  }
+
+  async function runInviteeRequest(action: (version: number) => Promise<void>) {
+    if (inviteeRequestPending.current) return;
+    const version = requestVersion.current;
+    inviteeRequestPending.current = true;
+    setInviteePending(true);
+    try {
+      await action(version);
+    } catch {
+      if (version === requestVersion.current) {
+        Alert.alert(
+          "초대자를 추가하지 못했어요.",
+          "그룹 멤버와 권한을 확인하고 다시 시도해 주세요.",
+        );
+      }
+    } finally {
+      inviteeRequestPending.current = false;
+      setInviteePending(false);
+    }
+  }
+
+  function openInviteeEditor(detail: SharedTicketDetailResponse) {
+    if (!detail.canEdit) return;
+    return runInviteeRequest(async (version) => {
+      const group = await getGroupDetail(detail.groupId);
+      if (version !== requestVersion.current) return;
+      const existing = new Set(detail.slots.map((slot) => slot.userId));
+      setInviteeEditor({
+        sharedTicketId: detail.sharedTicketId,
+        candidates: group.members.filter(
+          (member) => !existing.has(member.userId),
+        ),
+        selected: [],
+      });
+    });
+  }
+
+  function addTicketInvitees() {
+    if (!inviteeEditor?.selected.length) return;
+    const { sharedTicketId, selected } = inviteeEditor;
+    return runInviteeRequest(async (version) => {
+      const detail = await getSharedTicketDetail(sharedTicketId);
+      if (version !== requestVersion.current) return;
+      if (!detail.canEdit) throw new Error("초대자 수정 권한이 바뀌었어요.");
+      if (detail.slots.some((slot) => !slot.isCurrentMember)) {
+        Alert.alert(
+          "초대자를 추가할 수 없어요.",
+          "탈퇴한 멤버의 티켓 연결을 먼저 정리해 주세요.",
+        );
+        return;
+      }
+      const existingIds = detail.slots.map((slot) => slot.userId);
+      const inviteeIds = [...new Set([...existingIds, ...selected])];
+      const updated =
+        inviteeIds.length === existingIds.length
+          ? detail
+          : await replaceSharedTicketInvitees(sharedTicketId, inviteeIds);
+      if (version !== requestVersion.current) return;
+      setTicketDetail(updated);
+      setInviteeEditor(null);
+      const group = await loadGroup(updated.groupId).catch(() => null);
+      if (group && version === requestVersion.current) updateGroup(group);
+    });
+  }
+
   function startLeave() {
     if (selectedGroup?.isDefault) return;
     setPopup("none");
@@ -1726,6 +1886,13 @@ export default function GroupScreen({
             <Text style={styles.memberTicketSubtitle}>
               {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
             </Text>
+            {ticketDetail.canEdit && (
+              <TextButton
+                text="참여 멤버 추가"
+                disabled={inviteePending}
+                onPress={() => void openInviteeEditor(ticketDetail)}
+              />
+            )}
           </View>
           {ticketDetail.slots.map((slot) => (
             <View key={slot.userId} style={styles.memberTicketRow}>
@@ -1777,6 +1944,35 @@ export default function GroupScreen({
             </View>
           ))}
         </ScrollView>
+        {inviteeEditor?.sharedTicketId === ticketDetail.sharedTicketId && (
+          <Modal transparent visible onRequestClose={closeInviteeEditor}>
+            {renderParticipantPicker({
+              members: inviteeEditor.candidates.map((member) => ({
+                id: String(member.userId),
+                name: member.name,
+              })),
+              selectedIds: inviteeEditor.selected.map(String),
+              onToggle: (id) => {
+                const userId = Number(id);
+                setInviteeEditor(
+                  (editor) =>
+                    editor && {
+                      ...editor,
+                      selected: editor.selected.includes(userId)
+                        ? editor.selected.filter(
+                            (selectedId) => selectedId !== userId,
+                          )
+                        : [...editor.selected, userId],
+                    },
+                );
+              },
+              onConfirm: () => void addTicketInvitees(),
+              onClose: closeInviteeEditor,
+              pending: inviteePending,
+              confirmDisabled: inviteeEditor.selected.length === 0,
+            })}
+          </Modal>
+        )}
       </SafeAreaView>
     );
   }
@@ -3159,79 +3355,20 @@ export default function GroupScreen({
             </View>
           </View>
         )}
-        {popup === "participants" && page === "newJoint" && (
-          <View style={styles.inviteOverlay}>
-            <Pressable
-              onPress={() => setPopup("none")}
-              style={StyleSheet.absoluteFill}
-              accessibilityLabel="참여 멤버 선택 닫기"
-            />
-            <View style={styles.participantDialog}>
-              <Text style={styles.participantDialogHeading}>
-                티켓 참여 멤버 추가
-              </Text>
-              <Text style={styles.participantDialogDescription}>
-                이 티켓에 함께할 멤버를 선택해 주세요.
-              </Text>
-              <View style={styles.participantList}>
-                {currentMemberLetters.map((letter) => {
-                  const selected = pendingJointMembers.includes(letter);
-                  return (
-                    <Pressable
-                      key={letter}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => toggleJointMember(letter)}
-                      style={[
-                        styles.participantRow,
-                        selected && styles.participantSelected,
-                      ]}
-                    >
-                      <View
-                        style={[styles.jointAvatar, styles.participantAvatar]}
-                      >
-                        <Text
-                          style={[
-                            styles.jointAvatarText,
-                            styles.participantAvatarText,
-                          ]}
-                        >
-                          {letter}
-                        </Text>
-                      </View>
-                      <Text style={styles.participantMemberText}>
-                        멤버 {letter}
-                      </Text>
-                      <Text style={styles.participantCheck}>
-                        {selected ? "✓" : ""}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                {currentMemberLetters.length === 0 && (
-                  <Text style={styles.hintText}>
-                    추가 가능한 멤버가 없어요.
-                  </Text>
-                )}
-              </View>
-              <TextButton
-                text="확인"
-                onPress={() => {
-                  setSelectedJointMembers(pendingJointMembers);
-                  setPopup("none");
-                }}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="취소"
-                onPress={() => setPopup("none")}
-                style={styles.closeDialog}
-              >
-                <Text style={styles.closeDialogText}>취소</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
+        {popup === "participants" &&
+          page === "newJoint" &&
+          renderParticipantPicker({
+            members: Object.entries(selectedGroup?.memberNames ?? {}).map(
+              ([id, name]) => ({ id, name }),
+            ),
+            selectedIds: pendingJointMembers,
+            onToggle: toggleJointMember,
+            onConfirm: () => {
+              setSelectedJointMembers(pendingJointMembers);
+              setPopup("none");
+            },
+            onClose: () => setPopup("none"),
+          })}
         {((popup === "memberAction" && selectedKickMember) ||
           (popup === "formerMemberAction" && formerRecordTarget)) &&
           page === "kickSelect" && (
