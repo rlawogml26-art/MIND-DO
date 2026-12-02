@@ -39,6 +39,7 @@ import { PHOTO_TOO_LARGE, uploadProfilePhoto } from "../lib/photo-upload";
 import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import TicketRenderer from "./TicketRenderer";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import TicketFlipPreview from "./TicketFlipPreview";
 import MonthPicker from "./MonthPicker";
 
@@ -826,6 +827,8 @@ export default function MyPageScreen({
           >
             <TicketRenderer
               designId={savedTicket.design.designId}
+              stickers={savedTicket.design.stickers}
+              stickerUris={stickerUrisFromImages(savedTicket.stickerImages)}
               photoUris={savedTicket.photos.map((photo) => photo.url)}
               values={
                 ticket.values ?? {

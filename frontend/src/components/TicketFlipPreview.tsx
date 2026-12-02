@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import TicketRenderer from "./TicketRenderer";
 
 const colors = { text: "#252B45", secondary: "#78819A" };
@@ -243,12 +244,15 @@ export default function TicketFlipPreview({
         <TicketRenderer
           key={showingBack ? "back" : "front"}
           designId={design.id}
+          stickers={ticket.design?.stickers}
+          stickerUris={stickerUrisFromImages(ticket.stickerImages)}
           photoUris={ticket.photos.map((photo) => photo.url)}
           values={values}
           width={width}
           lieDown={!upright}
           side={showingBack ? "back" : "front"}
           memo={ticket.memo}
+          memoStyle={ticket.design?.memoStyle}
           showPhotoLoading
           snapshotRef={snapshotRef}
         />
