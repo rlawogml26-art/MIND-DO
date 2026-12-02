@@ -3,6 +3,7 @@ import {
   createVipSubscriptionRequestSchema,
   ErrorCode,
   vipSubscriptionResponseSchema,
+  vipStatusResponseSchema,
 } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
@@ -10,7 +11,7 @@ import {
   getAuthenticatedUserId,
   UnauthorizedError,
 } from "../auth/auth.service.js";
-import { cancelVip, subscribeToVip } from "./vip.service.js";
+import { cancelVip, getVipStatus, subscribeToVip } from "./vip.service.js";
 
 const errors = {
   [ErrorCode.ACCESS_TOKEN_EXPIRED]: [401, "로그인 정보가 만료되었습니다."],
@@ -47,6 +48,15 @@ function handleAuthError(res: Response, error: unknown) {
     return sendError(res, ErrorCode.UNAUTHORIZED);
   }
   throw error;
+}
+
+export async function getVip(req: Request, res: Response) {
+  try {
+    const status = await getVipStatus(requesterId(req));
+    return res.json({ data: vipStatusResponseSchema.parse(status) });
+  } catch (error: unknown) {
+    return handleAuthError(res, error);
+  }
 }
 
 export async function postVip(req: Request, res: Response) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorCode } from "@mind-do/shared";
 import { ApiError, acquireStoreSticker, getStickerProducts } from "../lib/api";
+import VipSubscriptionActions from "./VipSubscriptionActions";
 import mascot from "../../assets/memo-re-mascot-transparent.png";
 import wordmark from "../../assets/memo-re-wordmark-transparent.png";
 import {
@@ -139,15 +140,14 @@ export default function StoreScreen({
     selection && "id" in selection
       ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
       : selection;
+  function reloadCatalog() {
+    setCatalog(null);
+    setCatalogAttempt((attempt) => attempt + 1);
+  }
+
   const catalogFeedback =
     catalog === "error" ? (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setCatalog(null);
-          setCatalogAttempt((attempt) => attempt + 1);
-        }}
-      >
+      <Pressable accessibilityRole="button" onPress={reloadCatalog}>
         <Text style={styles.catalogEmpty}>
           스티커를 불러오지 못했어요. 다시 시도
         </Text>
@@ -295,9 +295,7 @@ export default function StoreScreen({
               />
               <Text style={styles.vipEyebrow}>MEMO:RE VIP</Text>
               <Text style={styles.vipHeadline}>모든 디자인 제한 없이</Text>
-              <Text style={styles.vipDescription}>
-                월 5,990원 · 스티커와 폰트
-              </Text>
+              <Text style={styles.vipDescription}>프리미엄 스티커와 폰트</Text>
               <View style={styles.vipActionRow}>
                 <Pressable
                   accessibilityRole="button"
@@ -450,7 +448,7 @@ export default function StoreScreen({
       ) : (
         <VipDetails
           onBack={() => setPage(vipReturnPage)}
-          onBuy={() => purchase("MEMO:RE VIP")}
+          onSubscriptionChanged={reloadCatalog}
         />
       )}
     </SafeAreaView>
@@ -1131,10 +1129,10 @@ function ProductDetails({
 
 function VipDetails({
   onBack,
-  onBuy,
+  onSubscriptionChanged,
 }: {
   onBack: () => void;
-  onBuy: () => void;
+  onSubscriptionChanged: () => void;
 }) {
   return (
     <View style={styles.detailScreen}>
@@ -1166,12 +1164,7 @@ function VipDetails({
         </View>
       </View>
       <View style={styles.vipBottom}>
-        <Pressable onPress={onBuy} style={styles.purchaseButton}>
-          <Text style={styles.purchaseButtonText}>월 5,990원으로 시작하기</Text>
-        </Pressable>
-        <Text style={styles.purchaseFine}>
-          언제든지 구독을 관리할 수 있어요
-        </Text>
+        <VipSubscriptionActions onSubscriptionChanged={onSubscriptionChanged} />
       </View>
     </View>
   );

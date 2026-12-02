@@ -1309,7 +1309,7 @@ export default function MyPageScreen({
                   onPress={() => openMenuRoute("subscription")}
                   style={styles.vipLink}
                 >
-                  <Text style={styles.vipText}>VIP 구독 중</Text>
+                  <Text style={styles.vipText}>VIP 이용권</Text>
                 </Pressable>
 
                 <Pressable
