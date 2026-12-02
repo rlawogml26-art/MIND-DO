@@ -11,9 +11,11 @@ import {
   createFallbackDrafts,
   designsForOrientation,
   eligibleCategories,
+  fromSavedResult,
   normalizeAiDraftSelection,
   rankDesigns,
   selectionToDrafts,
+  toSavedResult,
 } from "./ai-drafts.selection.js";
 
 // 레포의 실제 디자인을 카테고리·태그·대표 색만 바꿔 쓴다.
@@ -167,5 +169,26 @@ test("validates photo key count and uniqueness and normalizes blank prompts", ()
   assert.equal(
     aiDraftsRequestSchema.safeParse({ photoKeys: [] }).success,
     false,
+  );
+});
+
+test("a saved draft result is returned as the same drafts", () => {
+  const response = createFallbackDrafts(["#202840"], designs);
+  const again = fromSavedResult(toSavedResult(response));
+  assert.deepEqual(again, response);
+});
+
+test("an invalid or outdated saved result gives no drafts", () => {
+  assert.equal(fromSavedResult(null), undefined);
+  assert.equal(
+    fromSavedResult({ source: "ai", designIds: ["a", "b"] }),
+    undefined,
+  );
+  assert.equal(
+    fromSavedResult({
+      source: "ai",
+      designIds: ["gone_1", "gone_2", "gone_3"],
+    }),
+    undefined,
   );
 });
