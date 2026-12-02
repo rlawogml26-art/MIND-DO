@@ -1,4 +1,13 @@
-import { PERSONAL_TICKET_MEMO_MAX } from "@mind-do/shared";
+import {
+  DESIGN_FONT_IDS,
+  DESIGN_FONTS,
+  MEMO_STYLE_BASE_SIZE,
+  MEMO_STYLE_LIMITS,
+  PERSONAL_TICKET_MEMO_MAX,
+  findDesign,
+  type MemoStyle,
+  type TicketTextValues,
+} from "@mind-do/shared";
 import memoSliderThumb from "../../assets/images/ticket-memo-thumb.svg";
 import { Image } from "expo-image";
 import { useState } from "react";
@@ -11,27 +20,7 @@ import {
   View,
   type TextStyle,
 } from "react-native";
-
-export type MemoAppearance = {
-  font?: "sans-serif" | "serif";
-  size?: number;
-  color?: string;
-  opacity?: number;
-  bold?: boolean;
-  underline?: boolean;
-  italic?: boolean;
-  strike?: boolean;
-  outlineColor?: string;
-  outlineWidth?: number;
-  shadowColor?: string;
-  shadowOpacity?: number;
-  shadowAngle?: number;
-  backgroundColor?: string;
-  backgroundOpacity?: number;
-  align?: "left" | "center" | "right";
-  letterSpacing?: number;
-  lineSpacing?: number;
-};
+import TicketRenderer from "./TicketRenderer";
 
 const tabs = ["입력", "폰트", "편집"] as const;
 const tools = ["색상", "형식", "외곽선", "그림자", "배경", "정렬"] as const;
@@ -65,13 +54,15 @@ function MemoPreview({
 }: {
   date: string;
   memo: string;
-  appearance: MemoAppearance;
+  appearance: MemoStyle;
 }) {
-  const fontSize = appearance.size ?? 14;
+  const fontSize = appearance.size ?? MEMO_STYLE_BASE_SIZE;
   const typography: TextStyle = {
     fontFamily: appearance.font === "serif" ? "serif" : undefined,
     fontSize,
-    lineHeight: Math.round(fontSize * (appearance.lineSpacing ?? 22 / 14)),
+    lineHeight: Math.round(
+      fontSize * (appearance.lineSpacing ?? 22 / MEMO_STYLE_BASE_SIZE),
+    ),
     fontWeight: appearance.bold ? "700" : "400",
     fontStyle: appearance.italic ? "italic" : "normal",
     textDecorationLine:
@@ -236,6 +227,9 @@ type RangeKey =
   | "lineSpacing";
 
 export default function TicketMemoEditor({
+  designId,
+  previewWidth,
+  values,
   date,
   memo,
   onMemo,
@@ -243,28 +237,32 @@ export default function TicketMemoEditor({
   onAppearance,
   disabled,
 }: {
+  designId: string;
+  previewWidth: number;
+  values: TicketTextValues;
   date: string;
   memo: string;
   onMemo: (memo: string) => void;
-  appearance: MemoAppearance;
-  onAppearance: (appearance: MemoAppearance) => void;
+  appearance: MemoStyle;
+  onAppearance: (appearance: MemoStyle) => void;
   disabled: boolean;
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
-  const update = (patch: MemoAppearance) =>
+  const back = findDesign(designId)?.back;
+  const selectedFont = appearance.font ?? back?.memo.font ?? "sans";
+  const update = (patch: MemoStyle) =>
     onAppearance({ ...appearance, ...patch });
   const slider = (
     label: string,
     key: RangeKey,
-    min: number,
-    max: number,
+    limits: { min: number; max: number },
     initial: number,
   ) => (
     <MemoSlider
       label={label}
-      min={min}
-      max={max}
+      min={limits.min}
+      max={limits.max}
       value={appearance[key] ?? initial}
       onChange={(value) => update({ [key]: value })}
     />
@@ -292,7 +290,20 @@ export default function TicketMemoEditor({
   return (
     <>
       <View style={styles.stage}>
-        <MemoPreview date={date} memo={memo} appearance={appearance} />
+        {back ? (
+          <TicketRenderer
+            designId={designId}
+            photoUris={[]}
+            values={values}
+            side="back"
+            memo={memo}
+            memoStyle={appearance}
+            width={previewWidth}
+            showPhotoLoading
+          />
+        ) : (
+          <MemoPreview date={date} memo={memo} appearance={appearance} />
+        )}
       </View>
       <View style={styles.dock} pointerEvents={disabled ? "none" : "auto"}>
         <View style={styles.tabs}>
@@ -350,18 +361,17 @@ export default function TicketMemoEditor({
           ) : tab === "폰트" ? (
             <>
               <View style={styles.options}>
-                {(["sans-serif", "serif"] as const).map((font) => (
+                {DESIGN_FONT_IDS.map((font) => (
                   <Pressable
                     key={font}
                     accessibilityRole="button"
                     accessibilityState={{
-                      selected: (appearance.font ?? "sans-serif") === font,
+                      selected: selectedFont === font,
                     }}
                     onPress={() => update({ font })}
                     style={[
                       styles.font,
-                      (appearance.font ?? "sans-serif") === font &&
-                        styles.activeOption,
+                      selectedFont === font && styles.activeOption,
                     ]}
                   >
                     <Text
@@ -370,17 +380,27 @@ export default function TicketMemoEditor({
                       가나다 Aa
                     </Text>
                     <Text style={styles.caption}>
-                      {font === "serif" ? "명조" : "고딕"}
+                      {font === "serif"
+                        ? "명조"
+                        : font === "sans"
+                          ? "고딕"
+                          : DESIGN_FONTS[font]}
                     </Text>
                   </Pressable>
                 ))}
               </View>
-              {slider("글자 크기", "size", 8, 32, 14)}
+              {slider(
+                "글자 크기",
+                "size",
+                MEMO_STYLE_LIMITS.size,
+                MEMO_STYLE_BASE_SIZE,
+              )}
               <View style={styles.options}>
                 {[12, 14, 16].map((size) =>
                   option(
                     String(size),
-                    Math.round(appearance.size ?? 14) === size,
+                    Math.round(appearance.size ?? MEMO_STYLE_BASE_SIZE) ===
+                      size,
                     () => update({ size }),
                   ),
                 )}
@@ -436,8 +456,18 @@ export default function TicketMemoEditor({
             </>
           ) : tool === "정렬" ? (
             <>
-              {slider("글자 간격", "letterSpacing", 0, 5, 0)}
-              {slider("줄 간격", "lineSpacing", 1, 2.5, 22 / 14)}
+              {slider(
+                "글자 간격",
+                "letterSpacing",
+                MEMO_STYLE_LIMITS.letterSpacing,
+                0,
+              )}
+              {slider(
+                "줄 간격",
+                "lineSpacing",
+                MEMO_STYLE_LIMITS.lineSpacing,
+                22 / MEMO_STYLE_BASE_SIZE,
+              )}
               <View style={styles.options}>
                 {(
                   [
@@ -491,13 +521,21 @@ export default function TicketMemoEditor({
                   </View>
                 </View>
               ))}
-              {tool === "색상" && slider("불투명도", "opacity", 0, 1, 1)}
-              {tool === "외곽선" && slider("두께", "outlineWidth", 0, 4, 0)}
+              {tool === "색상" &&
+                slider("불투명도", "opacity", { min: 0, max: 1 }, 1)}
+              {tool === "외곽선" &&
+                slider(
+                  "두께",
+                  "outlineWidth",
+                  MEMO_STYLE_LIMITS.outlineWidth,
+                  0,
+                )}
               {tool === "배경" &&
-                slider("불투명도", "backgroundOpacity", 0, 1, 1)}
+                slider("불투명도", "backgroundOpacity", { min: 0, max: 1 }, 1)}
               {tool === "그림자" &&
-                slider("불투명도", "shadowOpacity", 0, 1, 1)}
-              {tool === "그림자" && slider("각도", "shadowAngle", 0, 360, 45)}
+                slider("불투명도", "shadowOpacity", { min: 0, max: 1 }, 1)}
+              {tool === "그림자" &&
+                slider("각도", "shadowAngle", { min: 0, max: 360 }, 45)}
             </>
           )}
         </View>
@@ -512,9 +550,11 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: 270,
     justifyContent: "center",
+    alignItems: "center",
     paddingHorizontal: 24,
   },
   note: {
+    width: "100%",
     height: 171,
     borderColor: line,
     borderWidth: 1,
@@ -589,7 +629,8 @@ const styles = StyleSheet.create({
   },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   font: {
-    flex: 1,
+    flexBasis: "45%",
+    flexGrow: 1,
     minHeight: 92,
     paddingHorizontal: 14,
     justifyContent: "center",

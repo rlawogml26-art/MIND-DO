@@ -9,6 +9,7 @@ import {
   type AiDraft,
   type DesignOrientation,
   type IssuedTicketResponse,
+  type MemoStyle,
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
 import { Image as ExpoImage } from "expo-image";
@@ -40,7 +41,7 @@ import {
   uploadTicketPhotos,
 } from "../lib/photo-upload";
 import TicketRenderer from "./TicketRenderer";
-import TicketMemoEditor, { type MemoAppearance } from "./TicketMemoEditor";
+import TicketMemoEditor from "./TicketMemoEditor";
 import TicketStickerEditor, {
   StickerPlacementHandles,
   TicketEditorTab,
@@ -90,8 +91,7 @@ export default function SharedTicketEditor({
   const [selected, setSelected] = useState<AiDraft | null>(null);
   const [mood, setMood] = useState("");
   const [memo, setMemo] = useState("");
-  // 후속 Issue #93: 메모 서식을 저장하고 발권한 티켓의 스티커를 조회 화면에 복원한다.
-  const [memoAppearance, setMemoAppearance] = useState<MemoAppearance>({});
+  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>({});
   const [memoAppearanceBeforeEdit, setMemoAppearanceBeforeEdit] =
     useState(memoAppearance);
   const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
@@ -299,6 +299,8 @@ export default function SharedTicketEditor({
         memo: memo.trim(),
         design: {
           ...selected.design,
+          memoStyle: memoAppearance,
+          // 후속 Issue #93: 조회 응답의 서명 링크로 스티커를 복원한다.
           ...(stickers.length > 0 && {
             stickers: stickers.map(({ stickerId, x, y, scale, rotation }) => ({
               stickerId,
@@ -494,6 +496,12 @@ export default function SharedTicketEditor({
             </>
           ) : stage === "memo" ? (
             <TicketMemoEditor
+              designId={selected.design.designId}
+              previewWidth={ticketPreviewWidth(
+                selected.design.designId,
+                dispenserWidth,
+              )}
+              values={values}
               date={detail.ticketDate}
               memo={memo}
               onMemo={setMemo}

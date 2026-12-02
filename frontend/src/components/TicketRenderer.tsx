@@ -9,10 +9,12 @@ import {
   type DrawText,
   type DesignPhotoSlot,
   type TicketDesign,
+  type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
 import {
   Canvas,
+  FontSlant,
   FontWeight,
   Group,
   Image,
@@ -21,6 +23,7 @@ import {
   PathOp,
   Skia,
   TextAlign,
+  TextDecoration,
   loadData,
   useCanvasRef,
   type SkImage,
@@ -58,6 +61,8 @@ type TicketRendererProps = {
   side?: "front" | "back";
   // 뒷면 메모 (개인 티켓 뒷면 메모). side="back"일 때만 쓴다
   memo?: string | null;
+  // 꾸미기에서 사용자가 바꾼 뒷면 메모 글꼴·크기 (티켓 디자인 정보의 memoStyle). side="back"일 때만 쓴다
+  memoStyle?: MemoStyle;
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
@@ -165,6 +170,13 @@ function photoClip(slot: DesignPhotoSlot): SkPath {
   return Skia.Path.RRect(Skia.RRectXY(box, slot.radius, slot.radius));
 }
 
+// "#RRGGBB" + 투명도(0~1) → Skia 색. 투명도가 없으면 불투명
+function withOpacity(hex: string, opacity = 1) {
+  const color = Skia.Color(hex);
+  color[3] = Math.min(Math.max(opacity, 0), 1);
+  return color;
+}
+
 function buildParagraph(op: DrawText, stroke: boolean) {
   const s = op.style;
   const builder = Skia.ParagraphBuilder.Make({
@@ -172,22 +184,42 @@ function buildParagraph(op: DrawText, stroke: boolean) {
     ellipsis: "…",
     textAlign: TEXT_ALIGN[s.align],
   });
+  const color = withOpacity(s.color, s.opacity);
+  // 외곽선이 있으면 외곽선 글자를 먼저 그리므로, 바탕은 먼저 그리는 쪽에만 깔아 외곽선을 덮지 않게 한다
+  const drawsBackground = !!s.background && stroke === !!s.stroke;
   const textStyle = {
-    color: Skia.Color(s.color),
+    color,
     fontFamilies: FONT_FAMILIES[s.font],
     fontSize: s.size,
     fontStyle: {
       weight: s.weight === "bold" ? FontWeight.Bold : FontWeight.Normal,
+      slant: s.italic ? FontSlant.Italic : FontSlant.Upright,
     },
     letterSpacing: s.letterSpacing,
     ...(s.lineHeight ? { heightMultiplier: s.lineHeight } : {}),
+    ...(!stroke && (s.underline || s.strike)
+      ? {
+          decoration:
+            (s.underline ? TextDecoration.Underline : 0) |
+            (s.strike ? TextDecoration.LineThrough : 0),
+          decorationColor: color,
+        }
+      : {}),
+    ...(drawsBackground && s.background
+      ? {
+          backgroundColor: withOpacity(
+            s.background.color,
+            s.background.opacity,
+          ),
+        }
+      : {}),
     shadows:
       !stroke && s.shadow
         ? [
             {
-              color: Skia.Color(s.shadow.color),
+              color: withOpacity(s.shadow.color, s.shadowOpacity),
               offset: { x: s.shadow.dx, y: s.shadow.dy },
-              blurRadius: 0,
+              blurRadius: s.shadowBlur ?? 0,
             },
           ]
         : [],
@@ -196,7 +228,7 @@ function buildParagraph(op: DrawText, stroke: boolean) {
     const paint = Skia.Paint();
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(s.stroke.width * 2);
-    paint.setColor(Skia.Color(s.stroke.color));
+    paint.setColor(withOpacity(s.stroke.color, s.opacity));
     builder.pushStyle(textStyle, paint);
   } else {
     builder.pushStyle(textStyle);
@@ -270,6 +302,7 @@ export default function TicketRenderer({
   part,
   side = "front",
   memo,
+  memoStyle,
   showPhotoLoading = false,
   preparedPhotoUris,
   snapshotRef,
@@ -281,13 +314,15 @@ export default function TicketRenderer({
   );
   // 부르는 쪽이 매번 새 values 객체를 넘겨도 내용이 같으면 다시 계산하지 않는다 (일괄 보기에서 여러 장을 그림)
   const valuesKey = JSON.stringify(values);
+  const memoStyleKey = JSON.stringify(memoStyle ?? null);
   const back = side === "back";
   const list = useMemo(() => {
     if (!design) return null;
     return back
-      ? buildBackDrawList(design, memo)
+      ? buildBackDrawList(design, memo, memoStyle)
       : buildDrawList(design, photoCount, values);
-  }, [design, back, memo, photoCount, valuesKey]);
+    // memoStyle은 객체라 내용으로 비교한다
+  }, [design, back, memo, memoStyleKey, photoCount, valuesKey]);
   const images = list?.ops.filter((o) => o.kind === "image") ?? [];
 
   // 훅 개수가 바뀌지 않도록 그림 3칸(공동 쪽·아래·위) + 사진 4칸(PHOTO_UPLOAD_MAX_COUNT)을 늘 부른다.
