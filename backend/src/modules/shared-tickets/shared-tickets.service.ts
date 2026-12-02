@@ -23,6 +23,10 @@ import {
   photoObjectExists,
 } from "../../lib/photo-storage.js";
 import * as repository from "./shared-tickets.repository.js";
+import {
+  getVipSubscriptionStatus,
+  requireStickerPermissions,
+} from "../store/store.service.js";
 
 export class SharedTicketNotFoundError extends Error {}
 export class NotInvitedError extends Error {}
@@ -145,9 +149,8 @@ const canEditSharedTicket = (
 ) => sharedTicket.creatorId === userId || sharedTicket.leaderId === userId;
 
 export async function getMyTickets(cookieHeader: string | undefined) {
-  const tickets = await repository.findOwnedCompletedTickets(
-    getRequesterId(cookieHeader),
-  );
+  const userId = getRequesterId(cookieHeader);
+  const tickets = await repository.findOwnedCompletedTickets(userId);
   return {
     tickets: await Promise.all(
       tickets.map(async (ticket) => ({
@@ -156,6 +159,28 @@ export async function getMyTickets(cookieHeader: string | undefined) {
         photos: await toPhotoResponses(ticket.photos),
       })),
     ),
+  };
+}
+
+export async function getPersonalTicketDetail(
+  cookieHeader: string | undefined,
+  ticketId: number,
+) {
+  const userId = getRequesterId(cookieHeader);
+  const ticket = await repository.findOwnedCompletedTicket(userId, ticketId);
+  if (!ticket) return null;
+  const now = new Date();
+  const [photos, subscriptionStatus] = await Promise.all([
+    toPhotoResponses(ticket.photos),
+    getVipSubscriptionStatus(userId, now),
+  ]);
+  return {
+    ...ticket,
+    status: SLOT_STATUS_COMPLETED,
+    completedAt: ticket.completedAt?.toISOString() ?? null,
+    design: toStoredDesign(ticket.design),
+    photos,
+    subscriptionStatus,
   };
 }
 
@@ -320,6 +345,10 @@ export const issueTicket = async (
   }
   const exists = await Promise.all(input.photoKeys.map(photoObjectExists));
   if (exists.includes(false)) throw new InvalidPhotoKeyError();
+  await requireStickerPermissions(
+    userId,
+    design.data.stickers?.map(({ stickerId }) => stickerId) ?? [],
+  );
 
   const result = await repository.createIssuedTicket({
     sharedTicketId,

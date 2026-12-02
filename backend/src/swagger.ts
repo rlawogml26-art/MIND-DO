@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
+  acquireAssetResponseSchema,
   aiDraftsRequestSchema,
   aiDraftsResponseSchema,
   deleteTicketResponseSchema,
@@ -9,7 +10,11 @@ import {
   createSharedTicketRequestSchema,
   createGroupInviteResponseSchema,
   currentUserResponseSchema,
+  createVipSubscriptionRequestSchema,
+  vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
+  personalTicketDetailResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
@@ -23,11 +28,16 @@ import {
   removeGroupMemberResponseSchema,
   transferGroupLeaderRequestSchema,
   transferGroupLeaderResponseSchema,
+  unlinkFormerMemberTicketsResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
   groupListResponseSchema,
   groupDetailResponseSchema,
   inviteInfoResponseSchema,
   signupRequestSchema,
   signupResponseSchema,
+  storeProductsResponseSchema,
+  stickerPermissionRequestSchema,
+  stickerPermissionResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
@@ -53,6 +63,35 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        PersonalTicketDetailResponse: z.toJSONSchema(
+          personalTicketDetailResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        StickerPermissionRequest: z.toJSONSchema(
+          stickerPermissionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        StickerPermissionResponse: z.toJSONSchema(
+          stickerPermissionResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        UnlinkFormerMemberTicketResponse: z.toJSONSchema(
+          unlinkFormerMemberTicketResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        AcquireAssetResponse: z.toJSONSchema(acquireAssetResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        CreateVipSubscriptionRequest: z.toJSONSchema(
+          createVipSubscriptionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        VipSubscriptionResponse: z.toJSONSchema(vipSubscriptionResponseSchema, {
+          target: "openapi-3.0",
+        }),
         AiDraftsRequest: z.toJSONSchema(aiDraftsRequestSchema, {
           target: "openapi-3.0",
           io: "input",
@@ -73,6 +112,10 @@ const options: swaggerJsdoc.Options = {
           io: "input",
         }),
         LoginResponse: z.toJSONSchema(loginResponseSchema, {
+          target: "openapi-3.0",
+          io: "output",
+        }),
+        PurchaseHistoryResponse: z.toJSONSchema(purchaseHistoryResponseSchema, {
           target: "openapi-3.0",
           io: "output",
         }),
@@ -134,6 +177,10 @@ const options: swaggerJsdoc.Options = {
           {
             target: "openapi-3.0",
           },
+        ),
+        UnlinkFormerMemberTicketsResponse: z.toJSONSchema(
+          unlinkFormerMemberTicketsResponseSchema,
+          { target: "openapi-3.0" },
         ),
         LeaveGroupRequest: z.toJSONSchema(leaveGroupRequestSchema, {
           target: "openapi-3.0",
@@ -209,7 +256,7 @@ const options: swaggerJsdoc.Options = {
   apis: [
     fileURLToPath(
       new URL(
-        "./modules/{ai-drafts,auth,groups,shared-tickets,users}/*.routes.{ts,js}",
+        "./modules/{ai-drafts,auth,groups,shared-tickets,store,users}/*.routes.{ts,js}",
         import.meta.url,
       ),
     ).replaceAll("\\", "/"),

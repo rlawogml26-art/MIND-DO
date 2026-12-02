@@ -19,6 +19,10 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  purchaseHistoryResponseSchema,
+  deleteTicketResponseSchema,
+  unlinkFormerMemberTicketsResponseSchema,
+  removeGroupMemberResponseSchema,
   type CreateGroupRequest,
   type CreateSharedTicketRequest,
   type LoginRequest,
@@ -156,9 +160,17 @@ export const signup = (input: SignupRequest) =>
 export const logout = () =>
   request("/api/auth/logout", z.object({}), { method: "POST" });
 
+export const getMyPurchaseHistory = () =>
+  request("/api/users/me/purchases", purchaseHistoryResponseSchema);
+
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
+
+export const deletePersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, deleteTicketResponseSchema, {
+    method: "DELETE",
+  });
 
 // 그룹
 export const getMyGroups = () =>
@@ -166,6 +178,24 @@ export const getMyGroups = () =>
 
 export const getGroupDetail = (groupId: number) =>
   request(`/api/groups/${groupId}`, groupDetailResponseSchema);
+
+export const unlinkFormerMemberTickets = (groupId: number, userId: number) =>
+  request(
+    `/api/groups/${groupId}/members/${userId}/ticket-links`,
+    unlinkFormerMemberTicketsResponseSchema,
+    { method: "DELETE" },
+  );
+
+export const removeGroupMember = (
+  groupId: number,
+  userId: number,
+  removeTickets: boolean,
+) =>
+  request(
+    `/api/groups/${groupId}/members/${userId}`,
+    removeGroupMemberResponseSchema,
+    { method: "DELETE", body: { removeTickets } },
+  );
 
 export const createGroup = (input: CreateGroupRequest) =>
   request("/api/groups", groupResponseSchema, {

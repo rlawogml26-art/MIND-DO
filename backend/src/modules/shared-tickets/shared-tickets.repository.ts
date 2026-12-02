@@ -1,31 +1,52 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { getPrismaClient } from "../../lib/prisma.js";
 
+const ownedTicketSelect = {
+  id: true,
+  visitDate: true,
+  memo: true,
+  design: true,
+  images: {
+    orderBy: { sortOrder: "asc" },
+    select: { s3Key: true, sortOrder: true },
+  },
+} satisfies Prisma.TicketSelect;
+
+type OwnedTicketRow = Prisma.TicketGetPayload<{
+  select: typeof ownedTicketSelect;
+}>;
+
+const toOwnedTicket = (ticket: OwnedTicketRow) => ({
+  ticketId: ticket.id,
+  visitDate: toDateOnly(ticket.visitDate),
+  memo: ticket.memo,
+  design: ticket.design,
+  photos: ticket.images.map(({ s3Key, sortOrder }) => ({
+    photoKey: s3Key,
+    sortOrder,
+  })),
+});
+
 export async function findOwnedCompletedTickets(userId: number) {
   const tickets = await getPrismaClient().ticket.findMany({
     where: { userId, status: "COMPLETED", deletedAt: null },
     orderBy: [{ visitDate: "desc" }, { id: "desc" }],
-    select: {
-      id: true,
-      visitDate: true,
-      memo: true,
-      design: true,
-      images: {
-        orderBy: { sortOrder: "asc" },
-        select: { s3Key: true, sortOrder: true },
-      },
-    },
+    select: ownedTicketSelect,
   });
-  return tickets.map((ticket) => ({
-    ticketId: ticket.id,
-    visitDate: toDateOnly(ticket.visitDate),
-    memo: ticket.memo,
-    design: ticket.design,
-    photos: ticket.images.map(({ s3Key, sortOrder }) => ({
-      photoKey: s3Key,
-      sortOrder,
-    })),
-  }));
+  return tickets.map(toOwnedTicket);
+}
+
+export async function findOwnedCompletedTicket(
+  userId: number,
+  ticketId: number,
+) {
+  const ticket = await getPrismaClient().ticket.findFirst({
+    where: { id: ticketId, userId, status: "COMPLETED", deletedAt: null },
+    select: { ...ownedTicketSelect, completedAt: true },
+  });
+  return ticket
+    ? { ...toOwnedTicket(ticket), completedAt: ticket.completedAt }
+    : null;
 }
 
 type CheckPhotoUploadAccessInput = {
