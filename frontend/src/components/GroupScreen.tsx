@@ -1,5 +1,6 @@
 import {
   ErrorCode,
+  GROUP_ROLE_LEADER,
   type GroupDetailResponse,
   type InviteInfoResponse,
   type SharedTicketDetailResponse,
@@ -59,6 +60,7 @@ import {
   joinGroupByInvite,
   leaveGroup,
   removeGroupMember,
+  unlinkFormerMemberTicket,
   transferGroupLeader,
   unlinkFormerMemberTickets,
 } from "../lib/api";
@@ -797,6 +799,12 @@ export default function GroupScreen({
   const safeInsets = useSafeAreaInsets();
   const [removingMember, setRemovingMember] = useState(false);
   const [removingFormerRecords, setRemovingFormerRecords] = useState(false);
+  const [unlinkableSharedTicketId, setUnlinkableSharedTicketId] = useState<
+    number | null
+  >(null);
+  const removingSingleTicket = useRef(false);
+  const [singleTicketRemovalPending, setSingleTicketRemovalPending] =
+    useState(false);
   const transferringLeader = useRef(false);
   const [leaderTransferPending, setLeaderTransferPending] = useState(false);
   const [formerRecordTarget, setFormerRecordTarget] = useState<{
@@ -1418,6 +1426,7 @@ export default function GroupScreen({
   ) {
     const version = ++requestVersion.current;
     setLoadingTicketVersion(version);
+    setUnlinkableSharedTicketId(null);
     try {
       const detail = await getSharedTicketDetail(sharedTicketId);
       if (version !== requestVersion.current) return;
@@ -1425,6 +1434,19 @@ export default function GroupScreen({
       setJointDate(fmtDate(detail.ticketDate));
       setJointTitle(detail.title ?? "");
       setPage("ticketMembers");
+      if (detail.slots.some((slot) => !slot.isCurrentMember && slot.ticket)) {
+        void getGroupDetail(detail.groupId).then(
+          ({ myRole }) => {
+            if (
+              version === requestVersion.current &&
+              myRole === GROUP_ROLE_LEADER
+            ) {
+              setUnlinkableSharedTicketId(detail.sharedTicketId);
+            }
+          },
+          () => {},
+        );
+      }
     } catch {
       if (version === requestVersion.current) {
         Alert.alert("티켓 조회 오류", "티켓을 불러오지 못했어요.");
@@ -1631,6 +1653,87 @@ export default function GroupScreen({
       setRemovingFormerRecords(false);
     }
   }
+  function confirmSingleFormerTicketRemoval(
+    detail: SharedTicketDetailResponse,
+    slot: SharedTicketDetailResponse["slots"][number],
+  ) {
+    if (
+      removingSingleTicket.current ||
+      unlinkableSharedTicketId !== detail.sharedTicketId ||
+      slot.isCurrentMember ||
+      !slot.ticket
+    )
+      return;
+    Alert.alert(
+      "이 티켓을 그룹에서 제거할까요?",
+      `${slot.name}님의 이 티켓만 그룹에서 빠져요. 원본은 개인 보관함에 남아요.`,
+      [
+        { text: "취소", style: "cancel" },
+        {
+          text: "그룹에서 제거",
+          style: "destructive",
+          onPress: () =>
+            void removeSingleFormerTicket(
+              detail.groupId,
+              detail.sharedTicketId,
+              slot.userId,
+            ),
+        },
+      ],
+    );
+  }
+
+  async function removeSingleFormerTicket(
+    groupId: number,
+    sharedTicketId: number,
+    userId: number,
+  ) {
+    if (removingSingleTicket.current) return;
+    removingSingleTicket.current = true;
+    setSingleTicketRemovalPending(true);
+    const version = requestVersion.current;
+    try {
+      const result = await unlinkFormerMemberTicket(
+        groupId,
+        sharedTicketId,
+        userId,
+      );
+      setTicketDetail((current) =>
+        current?.sharedTicketId === result.sharedTicketId
+          ? {
+              ...current,
+              slots: current.slots.filter(
+                (slot) => slot.userId !== result.targetUserId,
+              ),
+            }
+          : current,
+      );
+      await loadGroup(result.groupId).then(
+        (group) => {
+          if (version === requestVersion.current) updateGroup(group);
+        },
+        () => {},
+      );
+    } catch (error: unknown) {
+      if (version !== requestVersion.current) return;
+      let message = "잠시 후 다시 시도해 주세요.";
+      if (error instanceof ApiError) {
+        if (error.code === ErrorCode.NOT_GROUP_LEADER) {
+          setUnlinkableSharedTicketId(null);
+          message = "그룹장만 티켓 연결을 제거할 수 있어요.";
+        } else if (error.status === 400 || error.status === 404) {
+          message = "그룹과 멤버 상태를 확인하고 다시 시도해 주세요.";
+        } else if (error.status === 401) {
+          message = "로그인 상태를 확인해 주세요.";
+        }
+      }
+      Alert.alert("티켓 연결을 제거하지 못했어요.", message);
+    } finally {
+      removingSingleTicket.current = false;
+      setSingleTicketRemovalPending(false);
+    }
+  }
+
   async function finishKick() {
     if (
       removingMember ||
@@ -1807,6 +1910,21 @@ export default function GroupScreen({
           {ticketDetail.slots.map((slot) => (
             <View key={slot.userId} style={styles.memberTicketRow}>
               <Text>{slot.userId === currentUserId ? "나" : slot.name}</Text>
+              {unlinkableSharedTicketId === ticketDetail.sharedTicketId &&
+                !slot.isCurrentMember &&
+                slot.ticket && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${slot.name}님 티켓 연결 제거`}
+                    disabled={singleTicketRemovalPending}
+                    onPress={() =>
+                      confirmSingleFormerTicketRemoval(ticketDetail, slot)
+                    }
+                    style={styles.memberActionButton}
+                  >
+                    <Text style={styles.leaveText}>이 티켓 연결 제거</Text>
+                  </Pressable>
+                )}
               {slot.ticket ? (
                 homeTicket ? (
                   <Pressable

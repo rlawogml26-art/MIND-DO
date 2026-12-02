@@ -24,6 +24,7 @@ import {
   personalTicketDetailResponseSchema,
   purchaseHistoryResponseSchema,
   deleteTicketResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
   removeGroupMemberResponseSchema,
   transferGroupLeaderRequestSchema,
@@ -197,6 +198,17 @@ export const unlinkFormerMemberTickets = (groupId: number, userId: number) =>
   request(
     `/api/groups/${groupId}/members/${userId}/ticket-links`,
     unlinkFormerMemberTicketsResponseSchema,
+    { method: "DELETE" },
+  );
+
+export const unlinkFormerMemberTicket = (
+  groupId: number,
+  sharedTicketId: number,
+  userId: number,
+) =>
+  request(
+    `/api/groups/${groupId}/shared-tickets/${sharedTicketId}/members/${userId}/tickets`,
+    unlinkFormerMemberTicketResponseSchema,
     { method: "DELETE" },
   );
 
