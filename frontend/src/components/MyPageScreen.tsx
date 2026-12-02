@@ -553,6 +553,7 @@ export default function MyPageScreen({
                   : [],
                 memo: representative.memo,
                 design: representative.design,
+                stickerImages: representative.stickerImages,
               },
               values: {
                 title: detail.title ?? "",
