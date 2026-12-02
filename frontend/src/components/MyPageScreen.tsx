@@ -577,10 +577,11 @@ export default function MyPageScreen({
     };
   }, [screen, ticketTypeFilter, sharedTicketAttempt]);
 
-  const isEditing = screen === "edit";
-  const visibleProfile = isEditing ? draftProfile : savedProfile;
+  const editingProfile = screen === "edit" ? draftProfile : null;
+  const isEditing = editingProfile !== null;
 
   function openEditor() {
+    if (!savedProfile) return;
     setDraftProfile(savedProfile);
     setScreen("edit");
   }
@@ -687,41 +688,6 @@ export default function MyPageScreen({
     setMenuRoute(route);
     setMenuOpen(true);
   }
-  if (!savedProfile || !visibleProfile) {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <View
-          style={[
-            styles.app,
-            { alignItems: "center", justifyContent: "center" },
-          ]}
-        >
-          {profileLoadFailed ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setProfileLoadFailed(false);
-                setProfileAttempt((attempt) => attempt + 1);
-              }}
-            >
-              <Text>프로필을 불러오지 못했어요. 다시 시도</Text>
-            </Pressable>
-          ) : (
-            <ActivityIndicator accessibilityLabel="프로필 불러오는 중" />
-          )}
-        </View>
-        <BottomNavigation
-          activeTab="my"
-          onSelect={(tab) => {
-            if (tab === "home") onOpenHome();
-            if (tab === "group") onOpenGroup?.();
-            if (tab === "store") onOpenStore();
-          }}
-        />
-      </SafeAreaView>
-    );
-  }
-
   if (screen === "following" || screen === "followers") {
     return (
       <View style={styles.screen}>
@@ -1168,14 +1134,14 @@ export default function MyPageScreen({
               )}
             </View>
 
-            {isEditing ? (
+            {editingProfile ? (
               <>
                 <View style={styles.editPhotoSection}>
                   <View style={[styles.avatar, styles.largeAvatar]}>
                     <Image
                       source={
-                        visibleProfile.photoUri
-                          ? { uri: visibleProfile.photoUri }
+                        editingProfile.photoUri
+                          ? { uri: editingProfile.photoUri }
                           : defaultProfileImage
                       }
                       resizeMode="cover"
@@ -1219,7 +1185,7 @@ export default function MyPageScreen({
                       accessibilityLabel="닉네임"
                       maxLength={PROFILE_NICKNAME_MAX}
                       editable={!profileBusy}
-                      value={visibleProfile.nickname}
+                      value={editingProfile.nickname}
                       onChangeText={(nickname) => {
                         setDraftProfile(
                           (previous) => previous && { ...previous, nickname },
@@ -1237,7 +1203,7 @@ export default function MyPageScreen({
                       accessibilityLabel="소개"
                       maxLength={PROFILE_BIO_MAX}
                       editable={!profileBusy}
-                      value={visibleProfile.introduction}
+                      value={editingProfile.introduction}
                       onChangeText={(introduction) => {
                         setDraftProfile(
                           (previous) =>
@@ -1253,7 +1219,7 @@ export default function MyPageScreen({
                     <Text style={styles.label}>이메일</Text>
                     <TextInput
                       accessibilityLabel="이메일"
-                      value={visibleProfile.email}
+                      value={editingProfile.email}
                       editable={false}
                       style={[styles.input, styles.usernameInput]}
                     />
@@ -1282,38 +1248,61 @@ export default function MyPageScreen({
               </>
             ) : (
               <>
-                <View style={styles.profileRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="프로필 사진 크게 보기"
-                    onPress={() => setProfilePhotoExpanded(true)}
-                    style={styles.avatar}
-                  >
-                    <Image
-                      source={
-                        savedProfile.photoUri
-                          ? { uri: savedProfile.photoUri }
-                          : defaultProfileImage
-                      }
-                      resizeMode="cover"
-                      accessibilityLabel="프로필 사진"
-                      style={styles.profileImage}
-                    />
-                  </Pressable>
-                  <View style={styles.profileInfo}>
-                    <Text style={styles.nickname}>
-                      {savedProfile.nickname.trim() || "닉네임"}
-                    </Text>
-                    {savedProfile.introduction ? (
-                      <Text style={styles.username}>
-                        {savedProfile.introduction}
-                      </Text>
-                    ) : null}
-                    <Pressable accessibilityRole="button" onPress={openEditor}>
-                      <Text style={styles.editProfileLink}>프로필 편집</Text>
+                {savedProfile ? (
+                  <View style={styles.profileRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="프로필 사진 크게 보기"
+                      onPress={() => setProfilePhotoExpanded(true)}
+                      style={styles.avatar}
+                    >
+                      <Image
+                        source={
+                          savedProfile.photoUri
+                            ? { uri: savedProfile.photoUri }
+                            : defaultProfileImage
+                        }
+                        resizeMode="cover"
+                        accessibilityLabel="프로필 사진"
+                        style={styles.profileImage}
+                      />
                     </Pressable>
+                    <View style={styles.profileInfo}>
+                      <Text style={styles.nickname}>
+                        {savedProfile.nickname.trim() || "닉네임"}
+                      </Text>
+                      {savedProfile.introduction ? (
+                        <Text style={styles.username}>
+                          {savedProfile.introduction}
+                        </Text>
+                      ) : null}
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={openEditor}
+                      >
+                        <Text style={styles.editProfileLink}>프로필 편집</Text>
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
+                ) : (
+                  <View style={styles.profileFeedback}>
+                    {profileLoadFailed ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setProfileLoadFailed(false);
+                          setProfileAttempt((attempt) => attempt + 1);
+                        }}
+                      >
+                        <Text style={styles.editProfileLink}>
+                          프로필을 불러오지 못했어요. 다시 시도
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <ActivityIndicator accessibilityLabel="프로필 불러오는 중" />
+                    )}
+                  </View>
+                )}
 
                 <Pressable
                   accessibilityRole="button"
@@ -1409,7 +1398,7 @@ export default function MyPageScreen({
             onLogout={onLogout}
           />
           <Modal
-            visible={profilePhotoExpanded}
+            visible={profilePhotoExpanded && savedProfile !== null}
             transparent
             animationType="fade"
             statusBarTranslucent
@@ -1433,7 +1422,7 @@ export default function MyPageScreen({
               <View style={styles.profilePhotoLargeWrap}>
                 <Image
                   source={
-                    savedProfile.photoUri
+                    savedProfile?.photoUri
                       ? { uri: savedProfile.photoUri }
                       : defaultProfileImage
                   }
@@ -1451,6 +1440,11 @@ export default function MyPageScreen({
 }
 
 const styles = StyleSheet.create({
+  profileFeedback: {
+    minHeight: 72,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   profileImage: {
     width: "100%",
     height: "100%",
