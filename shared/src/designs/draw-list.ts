@@ -59,7 +59,46 @@ export type DrawText = {
   };
 };
 
-export type DrawOp = DrawImage | DrawPhoto | DrawText;
+// 꾸미기에서 사용자가 붙인 스티커 (12/2). 그림은 스티커 링크로 앱이 찾는다.
+// x·y·size는 스티커가 들어가는 정사각형 칸(캔버스 px), 그림은 비율을 지켜 칸 안에 넣는다
+export type DrawSticker = {
+  kind: "sticker";
+  stickerId: number;
+  x: number;
+  y: number;
+  size: number;
+  // 칸 가운데를 기준으로 시계 방향 각도 (도)
+  rotate: number;
+};
+
+export type DrawOp = DrawImage | DrawPhoto | DrawText | DrawSticker;
+
+// 티켓 디자인 정보의 스티커 배치 (shared의 ticketDesignSchema.stickers와 같은 모양).
+// 꾸미기 화면(#190) 기준: 스티커는 개인 쪽 안에 들어가고, 크기는 개인 쪽 짧은 변 × scale인 정사각형,
+// x·y(0~1)는 그 정사각형이 개인 쪽 안에서 움직일 수 있는 범위 중 어디인지(0 = 왼쪽·위, 1 = 오른쪽·아래)
+export type StickerPlacement = {
+  stickerId: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+};
+
+export function stickerOp(
+  orientation: DesignOrientation,
+  sticker: StickerPlacement,
+): DrawSticker {
+  const { body } = DESIGN_LAYOUTS[orientation];
+  const size = Math.min(body.w, body.h) * sticker.scale;
+  return {
+    kind: "sticker",
+    stickerId: sticker.stickerId,
+    x: body.x + sticker.x * (body.w - size),
+    y: body.y + sticker.y * (body.h - size),
+    size,
+    rotate: sticker.rotation,
+  };
+}
 
 export type DrawList = {
   orientation: DesignOrientation;
@@ -143,6 +182,7 @@ export function buildDrawList(
   design: DesignFile,
   photoCount: number,
   values: TicketTextValues,
+  stickers: readonly StickerPlacement[] = [],
 ): DrawList {
   const layout = DESIGN_LAYOUTS[design.orientation];
   const { stub, body } = layout;
@@ -169,6 +209,9 @@ export function buildDrawList(
   // 4. 글자
   ops.push(...textOps(design.stub.texts, values, stub));
   ops.push(...textOps(variant.texts, values, body));
+  // 5. 스티커: 사용자가 붙인 순서대로 맨 위에 그린다
+  for (const sticker of stickers)
+    ops.push(stickerOp(design.orientation, sticker));
 
   return {
     orientation: design.orientation,
