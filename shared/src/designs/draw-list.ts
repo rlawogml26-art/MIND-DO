@@ -70,6 +70,9 @@ export type DrawSticker = {
   size: number;
   // 칸 가운데를 기준으로 시계 방향 각도 (도)
   rotate: number;
+  // 스티커가 그려질 수 있는 영역(개인 쪽). 배치 값은 앱이 보내므로, 값이 어긋나도
+  // 공동 쪽 글자 위로 넘어가지 않게 렌더러는 이 영역 밖을 잘라 그린다
+  clip: { x: number; y: number; w: number; h: number };
 };
 
 export type DrawOp = DrawImage | DrawPhoto | DrawText | DrawSticker;
@@ -147,6 +150,7 @@ export function stickerOp(
     y: body.y + y,
     size,
     rotate: sticker.rotation,
+    clip: { x: body.x, y: body.y, w: body.w, h: body.h },
   };
 }
 

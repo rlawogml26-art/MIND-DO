@@ -523,17 +523,21 @@ export default function TicketRenderer({
         return image ? (
           <Group
             key={i}
-            origin={{ x: op.x + op.size / 2, y: op.y + op.size / 2 }}
-            transform={[{ rotate: deg(op.rotate) }]}
+            clip={Skia.XYWHRect(op.clip.x, op.clip.y, op.clip.w, op.clip.h)}
           >
-            <Image
-              image={image}
-              x={op.x}
-              y={op.y}
-              width={op.size}
-              height={op.size}
-              fit="contain"
-            />
+            <Group
+              origin={{ x: op.x + op.size / 2, y: op.y + op.size / 2 }}
+              transform={[{ rotate: deg(op.rotate) }]}
+            >
+              <Image
+                image={image}
+                x={op.x}
+                y={op.y}
+                width={op.size}
+                height={op.size}
+                fit="contain"
+              />
+            </Group>
           </Group>
         ) : null;
       }
