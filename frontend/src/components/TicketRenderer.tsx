@@ -8,6 +8,7 @@ import {
   type DrawOp,
   type DrawText,
   type DesignPhotoSlot,
+  type TicketDesign,
   type TicketTextValues,
 } from "@mind-do/shared";
 import {
@@ -47,6 +48,9 @@ type TicketRendererProps = {
   photoUris: string[];
   values: TicketTextValues;
   width: number;
+  stickers?: readonly (NonNullable<TicketDesign["stickers"]>[number] & {
+    previewUrl: string;
+  })[];
   // 세로형을 시계 방향으로 90도 눕혀 공동 쪽이 왼쪽에 오게 그린다 (일괄 보기, 11/18). 가로형에는 영향 없음
   lieDown?: boolean;
   part?: "stub" | "body";
@@ -261,6 +265,7 @@ export default function TicketRenderer({
   photoUris,
   values,
   width,
+  stickers,
   lieDown = false,
   part,
   side = "front",
@@ -289,6 +294,25 @@ export default function TicketRenderer({
   // 뒷면은 그림이 하나(뒷면 그림)라 첫 칸만 쓰고 사진은 부르지 않는다
   const stubSource = assetSource(designId, images[0]?.file);
   const showBody = part !== "stub" && !back;
+  const stickerUrls = JSON.stringify(
+    showBody ? [...new Set(stickers?.map(({ previewUrl }) => previewUrl))] : [],
+  );
+  const [stickerImages, setStickerImages] =
+    useState<ReadonlyMap<string, SkImage | null>>();
+  useEffect(() => {
+    let active = true;
+    const urls: string[] = JSON.parse(stickerUrls);
+    if (urls.length > 0) {
+      void Promise.all(
+        urls.map(async (url) => [url, await loadImage(url)] as const),
+      ).then((images) => {
+        if (active) setStickerImages(new Map(images));
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [stickerUrls]);
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
   const stubImg = useTicketImage(stubSource, !back);
@@ -413,7 +437,34 @@ export default function TicketRenderer({
         ]}
       >
         <Group transform={transform}>
-          <Group clip={clip}>{list.ops.map(render)}</Group>
+          <Group clip={clip}>
+            {list.ops.map(render)}
+            {showBody &&
+              stickers?.map((sticker, index) => {
+                const image = stickerImages?.get(sticker.previewUrl);
+                if (!image) return null;
+                const body = DESIGN_LAYOUTS[list.orientation].body;
+                const size = Math.min(body.w, body.h) * sticker.scale;
+                const x = body.x + sticker.x * (body.w - size);
+                const y = body.y + sticker.y * (body.h - size);
+                return (
+                  <Group
+                    key={index}
+                    origin={{ x: x + size / 2, y: y + size / 2 }}
+                    transform={[{ rotate: deg(sticker.rotation) }]}
+                  >
+                    <Image
+                      image={image}
+                      x={x}
+                      y={y}
+                      width={size}
+                      height={size}
+                      fit="contain"
+                    />
+                  </Group>
+                );
+              })}
+          </Group>
         </Group>
       </Group>
     </Canvas>
