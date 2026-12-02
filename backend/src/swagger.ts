@@ -13,6 +13,10 @@ import {
   createVipSubscriptionRequestSchema,
   vipSubscriptionResponseSchema,
   myTicketListResponseSchema,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
+  purchaseHistoryResponseSchema,
+  personalTicketDetailResponseSchema,
   replaceSharedTicketInviteesRequestSchema,
   groupResponseSchema,
   issuedTicketResponseSchema,
@@ -27,16 +31,21 @@ import {
   transferGroupLeaderRequestSchema,
   transferGroupLeaderResponseSchema,
   unlinkFormerMemberTicketsResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
   groupListResponseSchema,
   groupDetailResponseSchema,
   inviteInfoResponseSchema,
   signupRequestSchema,
   signupResponseSchema,
   storeProductsResponseSchema,
+  stickerPermissionRequestSchema,
+  stickerPermissionResponseSchema,
   sharedTicketDetailResponseSchema,
   sharedTicketListResponseSchema,
   sharedTicketPhotoUploadRequestSchema,
   sharedTicketPhotoUploadUrlsResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
 } from "@mind-do/shared";
 import swaggerUi from "swagger-ui-express";
 import swaggerJsdoc from "swagger-jsdoc";
@@ -58,6 +67,38 @@ const options: swaggerJsdoc.Options = {
         },
       },
       schemas: {
+        UpdateProfileRequest: z.toJSONSchema(updateProfileRequestSchema, {
+          target: "openapi-3.0",
+          io: "input",
+        }),
+        UpdateProfileResponse: z.toJSONSchema(updateProfileResponseSchema, {
+          target: "openapi-3.0",
+        }),
+        ProfilePhotoUploadRequest: z.toJSONSchema(
+          profilePhotoUploadRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        ProfilePhotoUploadResponse: z.toJSONSchema(
+          profilePhotoUploadResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+
+        PersonalTicketDetailResponse: z.toJSONSchema(
+          personalTicketDetailResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        StickerPermissionRequest: z.toJSONSchema(
+          stickerPermissionRequestSchema,
+          { target: "openapi-3.0", io: "input" },
+        ),
+        StickerPermissionResponse: z.toJSONSchema(
+          stickerPermissionResponseSchema,
+          { target: "openapi-3.0" },
+        ),
+        UnlinkFormerMemberTicketResponse: z.toJSONSchema(
+          unlinkFormerMemberTicketResponseSchema,
+          { target: "openapi-3.0" },
+        ),
         StoreProductsResponse: z.toJSONSchema(storeProductsResponseSchema, {
           target: "openapi-3.0",
         }),
@@ -91,6 +132,10 @@ const options: swaggerJsdoc.Options = {
           io: "input",
         }),
         LoginResponse: z.toJSONSchema(loginResponseSchema, {
+          target: "openapi-3.0",
+          io: "output",
+        }),
+        PurchaseHistoryResponse: z.toJSONSchema(purchaseHistoryResponseSchema, {
           target: "openapi-3.0",
           io: "output",
         }),

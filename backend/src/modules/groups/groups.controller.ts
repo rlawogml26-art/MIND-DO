@@ -19,6 +19,8 @@ import {
   transferGroupLeaderResponseSchema,
   unlinkFormerMemberTicketsParamsSchema,
   unlinkFormerMemberTicketsResponseSchema,
+  unlinkFormerMemberTicketParamsSchema,
+  unlinkFormerMemberTicketResponseSchema,
   USER_GROUP_MAX,
 } from "@mind-do/shared";
 import {
@@ -43,11 +45,17 @@ import {
   RemoveGroupMemberError,
   transferGroupLeader,
   TransferGroupLeaderError,
+  unlinkFormerMemberTicket,
   unlinkFormerMemberTickets,
   UnlinkFormerMemberTicketsError,
 } from "./groups.service.js";
 
 const unlinkFormerMemberErrors = {
+  shared_ticket_not_found: {
+    status: 404,
+    code: ErrorCode.SHARED_TICKET_NOT_FOUND,
+    message: "공동 티켓을 찾을 수 없습니다.",
+  },
   group_not_found: {
     status: 404,
     code: ErrorCode.GROUP_NOT_FOUND,
@@ -69,6 +77,45 @@ const unlinkFormerMemberErrors = {
     message: "현재 멤버의 티켓 연결은 제거할 수 없습니다.",
   },
 };
+
+export async function deleteFormerMemberTicketLink(
+  req: Request,
+  res: Response,
+) {
+  const params = unlinkFormerMemberTicketParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    return res.status(400).json({
+      error: {
+        code: ErrorCode.INVALID_INPUT,
+        message: "요청 경로 파라미터가 올바르지 않습니다.",
+      },
+    });
+  }
+  try {
+    const { groupId, sharedTicketId, targetUserId } = params.data;
+    const result = await unlinkFormerMemberTicket(
+      req.headers.cookie,
+      groupId,
+      sharedTicketId,
+      targetUserId,
+    );
+    return res
+      .status(200)
+      .json({ data: unlinkFormerMemberTicketResponseSchema.parse(result) });
+  } catch (error: unknown) {
+    if (sendAuthError(res, error)) return;
+    if (error instanceof UnlinkFormerMemberTicketsError) {
+      const { status, code, message } =
+        unlinkFormerMemberErrors[
+          error.reason === "group_not_found"
+            ? "shared_ticket_not_found"
+            : error.reason
+        ];
+      return res.status(status).json({ error: { code, message } });
+    }
+    throw error;
+  }
+}
 
 export const deleteFormerMemberTicketLinks = async (
   req: Request,

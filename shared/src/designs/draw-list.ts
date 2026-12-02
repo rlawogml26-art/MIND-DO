@@ -1,12 +1,14 @@
 import {
   DESIGN_LAYOUTS,
   DESIGN_PHOTO_COUNTS,
+  MEMO_STYLE_BASE_SIZE,
   type DesignOrientation,
 } from "./constants.js";
 import type {
   DesignFile,
   DesignMemo,
   DesignPhotoSlot,
+  MemoStyle,
   DesignText,
 } from "./schema.js";
 
@@ -43,13 +45,60 @@ export type DrawPhoto = {
 export type DrawText = {
   kind: "text";
   text: string;
-  // lineHeight는 뒷면 메모처럼 여러 줄인 글자만 쓴다 (글자 크기 대비 줄 높이). 없으면 글꼴 기본 줄 높이
+  // lineHeight는 뒷면 메모처럼 여러 줄인 글자만 쓴다 (글자 크기 대비 줄 높이). 없으면 글꼴 기본 줄 높이.
+  // 나머지 선택 칸은 사용자가 꾸민 뒷면 메모 서식에서만 온다 (투명도는 0~1)
   style: Omit<DesignText, "bind" | "value" | "fallback"> & {
     lineHeight?: number;
+    opacity?: number;
+    italic?: boolean;
+    underline?: boolean;
+    strike?: boolean;
+    background?: { color: string; opacity: number };
+    shadowOpacity?: number;
+    shadowBlur?: number;
   };
 };
 
-export type DrawOp = DrawImage | DrawPhoto | DrawText;
+// 꾸미기에서 사용자가 붙인 스티커 (12/2). 그림은 스티커 링크로 앱이 찾는다.
+// x·y·size는 스티커가 들어가는 정사각형 칸(캔버스 px), 그림은 비율을 지켜 칸 안에 넣는다
+export type DrawSticker = {
+  kind: "sticker";
+  stickerId: number;
+  x: number;
+  y: number;
+  size: number;
+  // 칸 가운데를 기준으로 시계 방향 각도 (도)
+  rotate: number;
+};
+
+export type DrawOp = DrawImage | DrawPhoto | DrawText | DrawSticker;
+
+// 티켓 디자인 정보의 스티커 배치 (shared의 ticketDesignSchema.stickers와 같은 모양).
+// 꾸미기 화면(#190) 기준: 스티커는 개인 쪽 안에 들어가고, 크기는 개인 쪽 짧은 변 × scale인 정사각형,
+// x·y(0~1)는 그 정사각형이 개인 쪽 안에서 움직일 수 있는 범위 중 어디인지(0 = 왼쪽·위, 1 = 오른쪽·아래)
+export type StickerPlacement = {
+  stickerId: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+};
+
+export function stickerOp(
+  orientation: DesignOrientation,
+  sticker: StickerPlacement,
+): DrawSticker {
+  const { body } = DESIGN_LAYOUTS[orientation];
+  const size = Math.min(body.w, body.h) * sticker.scale;
+  return {
+    kind: "sticker",
+    stickerId: sticker.stickerId,
+    x: body.x + sticker.x * (body.w - size),
+    y: body.y + sticker.y * (body.h - size),
+    size,
+    rotate: sticker.rotation,
+  };
+}
 
 export type DrawList = {
   orientation: DesignOrientation;
@@ -133,6 +182,7 @@ export function buildDrawList(
   design: DesignFile,
   photoCount: number,
   values: TicketTextValues,
+  stickers: readonly StickerPlacement[] = [],
 ): DrawList {
   const layout = DESIGN_LAYOUTS[design.orientation];
   const { stub, body } = layout;
@@ -159,6 +209,9 @@ export function buildDrawList(
   // 4. 글자
   ops.push(...textOps(design.stub.texts, values, stub));
   ops.push(...textOps(variant.texts, values, body));
+  // 5. 스티커: 사용자가 붙인 순서대로 맨 위에 그린다
+  for (const sticker of stickers)
+    ops.push(stickerOp(design.orientation, sticker));
 
   return {
     orientation: design.orientation,
@@ -171,7 +224,23 @@ export function buildDrawList(
   };
 }
 
-function memoOp(memo: DesignMemo, text: string): DrawText {
+// 편집기 미리보기에서 쓰는 기본값 (꾸미기 화면 #190과 같은 값)
+const MEMO_SHADOW_DISTANCE = 2;
+const MEMO_SHADOW_BLUR = 4;
+const MEMO_SHADOW_ANGLE = 45;
+const MEMO_OUTLINE_COLOR = "#282B33";
+
+function memoOp(
+  memo: DesignMemo,
+  text: string,
+  style: MemoStyle | undefined,
+): DrawText {
+  // 편집기 단위(기준 글자 크기 14)를 디자이너가 정한 메모 크기에 비례해 캔버스 px로 바꾼다
+  const unit = memo.size / MEMO_STYLE_BASE_SIZE;
+  const size = style?.size === undefined ? memo.size : style.size * unit;
+  const lineHeight = style?.lineSpacing ?? memo.lineHeight;
+  const outline = style?.outlineWidth ?? 0;
+  const angle = ((style?.shadowAngle ?? MEMO_SHADOW_ANGLE) * Math.PI) / 180;
   return {
     kind: "text",
     text,
@@ -180,17 +249,50 @@ function memoOp(memo: DesignMemo, text: string): DrawText {
       y: memo.y,
       w: memo.w,
       h: memo.h,
-      font: memo.font,
-      size: memo.size,
-      weight: memo.weight,
-      color: memo.color,
-      align: memo.align,
+      font: style?.font ?? memo.font,
+      size,
+      weight:
+        style?.bold === undefined
+          ? memo.weight
+          : style.bold
+            ? "bold"
+            : "regular",
+      color: style?.color ?? memo.color,
+      align: style?.align ?? memo.align,
       rotate: 0,
       // 칸에 들어가는 줄까지만 그리고 넘치면 말줄임표로 끝낸다.
       // 후속 Issue #140: 잘린 메모를 누르면 전체 메모를 보여 주는 화면을 붙인다
-      maxLines: Math.max(1, Math.floor(memo.h / (memo.size * memo.lineHeight))),
-      letterSpacing: memo.letterSpacing,
-      lineHeight: memo.lineHeight,
+      maxLines: Math.max(1, Math.floor(memo.h / (size * lineHeight))),
+      letterSpacing:
+        style?.letterSpacing === undefined
+          ? memo.letterSpacing
+          : style.letterSpacing * unit,
+      lineHeight,
+      opacity: style?.opacity,
+      italic: style?.italic,
+      underline: style?.underline,
+      strike: style?.strike,
+      ...(outline > 0 && {
+        stroke: {
+          color: style?.outlineColor ?? MEMO_OUTLINE_COLOR,
+          width: outline * unit,
+        },
+      }),
+      ...(style?.shadowColor && {
+        shadow: {
+          color: style.shadowColor,
+          dx: Math.cos(angle) * MEMO_SHADOW_DISTANCE * unit,
+          dy: Math.sin(angle) * MEMO_SHADOW_DISTANCE * unit,
+        },
+        shadowOpacity: style.shadowOpacity,
+        shadowBlur: MEMO_SHADOW_BLUR * unit,
+      }),
+      ...(style?.backgroundColor && {
+        background: {
+          color: style.backgroundColor,
+          opacity: style.backgroundOpacity ?? 1,
+        },
+      }),
     },
   };
 }
@@ -199,6 +301,7 @@ function memoOp(memo: DesignMemo, text: string): DrawText {
 export function buildBackDrawList(
   design: DesignFile,
   memo: string | null | undefined,
+  memoStyle?: MemoStyle,
 ): DrawList | null {
   if (!design.back) return null;
   const layout = DESIGN_LAYOUTS[design.orientation];
@@ -213,7 +316,7 @@ export function buildBackDrawList(
     },
   ];
   const text = (memo ?? "").trim();
-  if (text) ops.push(memoOp(design.back.memo, text));
+  if (text) ops.push(memoOp(design.back.memo, text, memoStyle));
   return {
     orientation: design.orientation,
     width: layout.ticket.w,

@@ -61,7 +61,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       403:
- *         description: 공동 티켓 초대자가 아님 (NOT_INVITED)
+ *         description: 발권 또는 스티커 권한 없음 (NOT_INVITED, FORBIDDEN_VIP_STICKER, FORBIDDEN_STICKER_ACCESS)
  *         content:
  *           application/json:
  *             schema:
@@ -142,7 +142,7 @@ router.get("/:sharedTicketId", getSharedTicket);
  * /api/shared-tickets/{sharedTicketId}/tickets:
  *   post:
  *     summary: 개인 티켓 저장 (발권)
- *     description: 공동 티켓의 내 슬롯에 개인 티켓을 저장합니다. 사진 키는 사진 업로드 URL 발급 API로 받은 내 슬롯의 키만 쓸 수 있고, 첫 번째 사진이 대표 사진입니다. 날짜·이름은 공동 티켓 값을 씁니다.
+ *     description: 공동 티켓의 내 슬롯에 개인 티켓을 저장합니다. 사진 키는 사진 업로드 URL 발급 API로 받은 내 슬롯의 키만 쓸 수 있고, 첫 번째 사진이 대표 사진입니다. 날짜·이름은 공동 티켓 값을 씁니다. 꾸미기 결과는 `design`에 함께 담습니다. `design.stickers`는 스티커 배치(최대 10개, 위치 x·y는 티켓 기준 0~1, 크기 scale, 회전 rotation도)이고 사용할 권한이 있는 스티커만 저장됩니다. `design.memoStyle`은 꾸미기 화면에서 고친 뒷면 메모 서식(글꼴·크기·색·투명도·굵게·기울임·밑줄·취소선·외곽선·그림자·배경·정렬·자간·줄 간격)이며, 크기·자간·외곽선 두께는 편집기 단위(기준 크기 14)입니다. 비워 둔 칸은 디자인 값을 씁니다.
  *     tags: [공동 티켓]
  *     security:
  *       - AccessTokenCookie: []
@@ -170,7 +170,7 @@ router.get("/:sharedTicketId", getSharedTicket);
  *                 data:
  *                   $ref: '#/components/schemas/IssuedTicketResponse'
  *       400:
- *         description: 입력값 검증 실패 (INVALID_INPUT), 내 슬롯 사진이 아니거나 S3에 없음 (INVALID_PHOTO_KEY), 디자인이 카탈로그와 맞지 않음 (INVALID_DESIGN)
+ *         description: 입력값 검증 실패 (INVALID_INPUT), 사진 검증 실패 (INVALID_PHOTO_KEY), 디자인 검증 실패 (INVALID_DESIGN), 스티커 ID 오류 (INVALID_STICKER_ID)
  *         content:
  *           application/json:
  *             schema:
