@@ -4,6 +4,14 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
+import { randomUUID } from "node:crypto";
+import {
+  PHOTO_UPLOAD_MAX_SIZE_BYTES,
+  PHOTO_UPLOAD_MIN_SIZE_BYTES,
+  photoUploadFileSchema,
+  type PhotoContentType,
+} from "@mind-do/shared";
 
 // 사진 보기 링크는 이 파일의 createPhotoViewUrl로만 만든다 (AGENTS.md: 사진 링크 함수는 서버에 하나).
 // 나중에 CloudFront 등으로 바꾸면 이 파일만 고친다.
@@ -44,19 +52,68 @@ export async function createPhotoViewUrl(photoKey: string): Promise<string> {
   );
 }
 
-export async function photoObjectExists(photoKey: string): Promise<boolean> {
+async function headPhoto(photoKey: string) {
   try {
-    await getClient().send(
+    return await getClient().send(
       new HeadObjectCommand({ Bucket: getBucket(), Key: photoKey }),
     );
-    return true;
   } catch (error: unknown) {
     if (
       error instanceof Error &&
       (error.name === "NotFound" || error.name === "NoSuchKey")
     ) {
-      return false;
+      return null;
     }
     throw error;
   }
+}
+
+export async function photoObjectExists(photoKey: string): Promise<boolean> {
+  return (await headPhoto(photoKey)) !== null;
+}
+
+export async function isValidUploadedPhoto(
+  photoKey: string,
+  contentType: PhotoContentType,
+) {
+  const photo = await headPhoto(photoKey);
+  return (
+    photo?.ContentType === contentType &&
+    photoUploadFileSchema.safeParse({ contentType, size: photo.ContentLength })
+      .success
+  );
+}
+
+export function getPhotoUploadExpiresInSeconds() {
+  const expiresInSeconds = Number(
+    requireEnv("S3_UPLOAD_URL_EXPIRES_IN_SECONDS"),
+  );
+  if (!Number.isSafeInteger(expiresInSeconds) || expiresInSeconds <= 0) {
+    throw new Error("S3_UPLOAD_URL_EXPIRES_IN_SECONDS는 양의 정수여야 합니다.");
+  }
+  return expiresInSeconds;
+}
+
+export async function createPhotoUpload(
+  prefix: string,
+  contentType: PhotoContentType,
+  expiresInSeconds: number,
+) {
+  const photoKey = `${prefix}/${randomUUID()}.${contentType === "image/jpeg" ? "jpg" : "png"}`;
+  const { url, fields } = await createPresignedPost(getClient(), {
+    Bucket: getBucket(),
+    Key: photoKey,
+    Expires: expiresInSeconds,
+    Fields: { key: photoKey, "Content-Type": contentType },
+    Conditions: [
+      [
+        "content-length-range",
+        PHOTO_UPLOAD_MIN_SIZE_BYTES,
+        PHOTO_UPLOAD_MAX_SIZE_BYTES,
+      ],
+      { key: photoKey },
+      { "Content-Type": contentType },
+    ],
+  });
+  return { photoKey, url, fields };
 }
