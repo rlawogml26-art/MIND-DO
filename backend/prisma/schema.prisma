@@ -51,6 +51,7 @@ model User {
   createdSharedTickets SharedTicket[]
   sharedTicketInvites  SharedTicketInvitee[]
   purchases            Purchase[]
+  stickerPackPurchases StickerPackPurchase[]
   subscriptions        Subscription[]
   aiRegenerationUsages AiRegenerationUsage[]
 
@@ -75,13 +76,13 @@ model RefreshToken {
 // 참여 그룹 수 제한(4개)에서 빠진다. 보관함에서 공동 그룹 티켓과 나눠 보여줄 때도 이 값으로 구분한다.
 // deleted_at: 혼자 남은 그룹장이 나가 그룹이 삭제된 시각. 공동 티켓은 지울 수 없어서 행은 남긴다.
 model Group {
-  id         Int       @id @default(autoincrement())
-  name       String    @db.VarChar(8)
-  isDefault  Boolean   @default(false) @map("is_default")
-  leaderId   Int       @map("leader_id")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(8)
+  isDefault Boolean   @default(false) @map("is_default")
+  leaderId  Int       @map("leader_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
 
   leader               User                  @relation("GroupLeader", fields: [leaderId], references: [id])
   members              GroupMember[]
@@ -191,10 +192,10 @@ model Ticket {
   sharedTicket SharedTicket? @relation(fields: [sharedTicketId], references: [id])
   images       TicketImage[]
 
-  // 내 티켓 목록 조회(user_id + 삭제 안 됨 + 날짜 정렬)용
-  @@index([userId, deletedAt, visitDate])
   // 같은 공동 티켓에 한 사람이 개인 티켓을 두 번 만들지 못하게 한다 (NFR-08)
   @@unique([sharedTicketId, userId])
+  // 내 티켓 목록 조회(user_id + 삭제 안 됨 + 날짜 정렬)용
+  @@index([userId, deletedAt, visitDate])
   @@map("tickets")
 }
 
@@ -221,12 +222,52 @@ model Asset {
   s3Key       String    @unique @map("s3_key") @db.VarChar(255)
   price       Int
   vipIncluded Boolean   @default(false) @map("vip_included")
+  // 스티커가 속한 팩. 폰트 등 팩이 없는 에셋은 NULL
+  packId      Int?      @map("pack_id")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   purchases Purchase[]
+  pack      StickerPack? @relation(fields: [packId], references: [id])
 
+  @@index([packId])
   @@map("assets")
+}
+
+// 스티커 팩: 유료 스티커는 팩 단위로 판다 (12/2). 가격·VIP 포함 여부는 팩이 정한다
+model StickerPack {
+  id          Int      @id @default(autoincrement())
+  // 팩 고유 이름 (예: aqua-digital-v1). 스티커 에셋 name의 "팩/" 앞부분과 같다
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(100)
+  // 0이면 무료 팩
+  price       Int
+  vipIncluded Boolean  @default(false) @map("vip_included")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  assets    Asset[]
+  purchases StickerPackPurchase[]
+
+  @@map("sticker_packs")
+}
+
+// 스티커 팩 구매 내역 (팩 단위). 스티커 한 개 단위 내역은 purchases
+model StickerPackPurchase {
+  id              Int                   @id @default(autoincrement())
+  userId          Int                   @map("user_id")
+  packId          Int                   @map("pack_id")
+  paidPrice       Int                   @map("paid_price")
+  acquisitionType AssetAcquisitionType? @map("acquisition_type")
+  purchasedAt     DateTime              @default(now()) @map("purchased_at")
+  refundedAt      DateTime?             @map("refunded_at")
+
+  user User        @relation(fields: [userId], references: [id])
+  pack StickerPack @relation(fields: [packId], references: [id])
+
+  @@unique([userId, packId])
+  @@index([packId])
+  @@map("sticker_pack_purchases")
 }
 
 model Purchase {
