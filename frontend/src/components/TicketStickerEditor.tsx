@@ -18,6 +18,11 @@ import {
   type ViewStyle,
 } from "react-native";
 import { checkStickerPermissions, getStickerProducts } from "../lib/api";
+import {
+  stickerPack,
+  stickerPackLabel,
+  stickerPreviewBackground,
+} from "../lib/sticker-packs";
 import { readStickerInkBounds } from "../lib/ticket-stickers";
 
 type StickerProduct = Awaited<
@@ -30,22 +35,9 @@ export type StickerDraft = NonNullable<TicketDesign["stickers"]>[number] & {
 
 const categories = ["최근", "소품", "캐릭터", "VIP"] as const;
 const characterPacks = new Set(["bold-emoticons-v1", "pixel-chat-v1"]);
-const packLabels = new Map([
-  ["chrome-celestial-v1", "크롬 셀레스티얼"],
-  ["gothic-crystal-v1", "고딕 크리스털"],
-  ["marker-doodles-pink-v1", "핑크 마커 두들"],
-  ["pastel-jelly-v1", "파스텔 젤리"],
-  ["pixel-chat-v1", "픽셀 챗"],
-  ["retro-tech-frames-v1", "레트로 테크 프레임"],
-]);
 const columns = 3;
 export const coralAccent = "#FF7868";
 export const ticketTabBorderColor = "#E7E8EC";
-
-function stickerPack(product: StickerProduct) {
-  const separator = product.name.indexOf("/");
-  return separator > 0 ? product.name.slice(0, separator) : null;
-}
 
 export function TicketEditorTab({
   label,
@@ -235,10 +227,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
                     selectedPack === pack && styles.tabActiveLabel,
                   ]}
                 >
-                  {pack
-                    ? (packLabels.get(pack) ??
-                      pack.replace(/-v\d+$/, "").replaceAll("-", " "))
-                    : "전체"}
+                  {pack ? stickerPackLabel(pack) : "전체"}
                 </Text>
               </Pressable>
             ))}
@@ -493,7 +482,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   tile: {
-    backgroundColor: "#697386",
+    backgroundColor: stickerPreviewBackground,
     width: "100%",
     maxWidth: 100,
     aspectRatio: 1,
