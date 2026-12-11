@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ErrorCode } from "@mind-do/shared";
 import { ApiError, acquireStoreSticker, getStickerProducts } from "../lib/api";
+import { stickerPack, stickerPackLabel } from "../lib/sticker-packs";
 import VipSubscriptionActions from "./VipSubscriptionActions";
 import mascot from "../../assets/memo-re-mascot-transparent.png";
 import wordmark from "../../assets/memo-re-wordmark-transparent.png";
@@ -29,8 +30,13 @@ type FontProduct = {
   vip: boolean;
 };
 type Product = StickerProduct | FontProduct;
+type StickerTheme = {
+  pack: string | null;
+  products: StickerProduct[];
+};
 type StickerListProps = {
-  stickerProducts: StickerProduct[];
+  stickerThemes: StickerTheme[];
+  onSelectTheme: (theme: StickerTheme) => void;
   catalogFeedback: ReactNode;
 };
 const stickerPrice = new Intl.NumberFormat("ko-KR", {
@@ -99,7 +105,13 @@ export default function StoreScreen({
 }: Props) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState<
-    "store" | "arrivals" | "catalog" | "product" | "vip" | "collaboration"
+    | "store"
+    | "arrivals"
+    | "catalog"
+    | "theme"
+    | "product"
+    | "vip"
+    | "collaboration"
   >("store");
   const [catalogCategory, setCatalogCategory] = useState<"sticker" | "font">(
     "sticker",
@@ -107,11 +119,16 @@ export default function StoreScreen({
   const [catalogReturnPage, setCatalogReturnPage] = useState<
     "store" | "arrivals" | "collaboration"
   >("store");
+  const [themeSelection, setThemeSelection] = useState<{
+    pack: string | null;
+    returnPage: "store" | "arrivals" | "catalog";
+  } | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [productReturnPage, setProductReturnPage] = useState<
-    "store" | "arrivals" | "catalog" | "collaboration"
+    "store" | "arrivals" | "catalog" | "collaboration" | "theme"
   >("store");
   const [vipReturnPage, setVipReturnPage] = useState<
-    "store" | "arrivals" | "catalog" | "collaboration"
+    "store" | "arrivals" | "catalog" | "collaboration" | "theme"
   >("store");
   const [selection, setSelection] = useState<Product | null>(null);
   const [catalog, setCatalog] = useState<StickerCatalog | "error" | null>(null);
@@ -135,6 +152,17 @@ export default function StoreScreen({
   }, [catalogAttempt]);
 
   const stickerProducts = catalog && catalog !== "error" ? catalog.items : [];
+  const themes = new Map<string | null, StickerTheme>();
+  for (const product of stickerProducts) {
+    const pack = stickerPack(product);
+    const theme = themes.get(pack);
+    if (theme) {
+      theme.products.push(product);
+    } else {
+      themes.set(pack, { pack, products: [product] });
+    }
+  }
+  const stickerThemes = [...themes.values()];
   const isVip = catalog !== "error" && catalog?.isVip === true;
   const selectedProduct =
     selection && "id" in selection
@@ -160,9 +188,17 @@ export default function StoreScreen({
 
   const cardWidth = (width - 60) / 2;
 
+  const openTheme = ({ pack }: StickerTheme) => {
+    if (page !== "store" && page !== "arrivals" && page !== "catalog") return;
+    setThemeSelection({ pack, returnPage: page });
+    setPage("theme");
+  };
   const openProduct = (product: Product) => {
     setProductReturnPage(
-      page === "catalog" || page === "collaboration" || page === "arrivals"
+      page === "catalog" ||
+        page === "collaboration" ||
+        page === "arrivals" ||
+        page === "theme"
         ? page
         : "store",
     );
@@ -173,7 +209,10 @@ export default function StoreScreen({
     setVipReturnPage(
       page === "product"
         ? productReturnPage
-        : page === "catalog" || page === "collaboration" || page === "arrivals"
+        : page === "catalog" ||
+            page === "collaboration" ||
+            page === "arrivals" ||
+            page === "theme"
           ? page
           : "store",
     );
@@ -184,6 +223,7 @@ export default function StoreScreen({
     setPage("arrivals");
   };
   const openCatalog = (category: "sticker" | "font") => {
+    setCatalogQuery("");
     setCatalogCategory(category);
     setCatalogReturnPage(
       page === "arrivals"
@@ -336,12 +376,12 @@ export default function StoreScreen({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.productRow}
               >
-                {stickerProducts.slice(0, 2).map((product) => (
-                  <StickerCard
-                    key={product.id}
-                    product={product}
+                {stickerThemes.slice(0, 2).map((theme) => (
+                  <StickerThemeCard
+                    key={theme.pack ?? ""}
+                    theme={theme}
                     width={cardWidth}
-                    onPress={() => openProduct(product)}
+                    onPress={() => openTheme(theme)}
                   />
                 ))}
               </ScrollView>
@@ -396,7 +436,8 @@ export default function StoreScreen({
       ) : page === "arrivals" ? (
         <NewArrivalsScreen
           category={catalogCategory}
-          stickerProducts={stickerProducts}
+          stickerThemes={stickerThemes}
+          onSelectTheme={openTheme}
           catalogFeedback={catalogFeedback}
           onCategoryChange={setCatalogCategory}
           onBack={() => setPage("store")}
@@ -409,7 +450,10 @@ export default function StoreScreen({
       ) : page === "catalog" ? (
         <DesignStoreScreen
           initialTab={catalogCategory}
-          stickerProducts={stickerProducts}
+          query={catalogQuery}
+          onQueryChange={setCatalogQuery}
+          stickerThemes={stickerThemes}
+          onSelectTheme={openTheme}
           catalogFeedback={catalogFeedback}
           onBack={() => setPage(catalogReturnPage)}
           onTabChange={setCatalogCategory}
@@ -423,6 +467,7 @@ export default function StoreScreen({
         <CollaborationScreen
           onBack={() => setPage("store")}
           onStickerStore={() => {
+            setCatalogQuery("");
             setCatalogCategory("sticker");
             setCatalogReturnPage("collaboration");
             setPage("catalog");
@@ -431,6 +476,39 @@ export default function StoreScreen({
           onOpenGroup={onOpenGroup}
           onOpenMy={onOpenMy}
         />
+      ) : page === "theme" && themeSelection ? (
+        <View style={styles.catalogScreen}>
+          <View style={styles.catalogHeader}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="뒤로"
+              onPress={() => setPage(themeSelection.returnPage)}
+              style={styles.catalogBack}
+            >
+              <Text style={styles.catalogBackText}>‹</Text>
+            </Pressable>
+            <Text style={styles.catalogHeaderTitle}>
+              {stickerPackLabel(themeSelection.pack)}
+            </Text>
+            <View style={styles.catalogBack} />
+          </View>
+          <ScrollView
+            style={styles.catalogScroll}
+            contentContainerStyle={styles.catalogContent}
+          >
+            {catalogFeedback}
+            <View style={styles.catalogProductGrid}>
+              {themes.get(themeSelection.pack)?.products.map((product) => (
+                <StickerCard
+                  key={product.id}
+                  product={product}
+                  width={(width - 44) / 2}
+                  onPress={() => openProduct(product)}
+                />
+              ))}
+            </View>
+          </ScrollView>
+        </View>
       ) : page === "product" && selectedProduct ? (
         <ProductDetails
           product={selectedProduct}
@@ -483,7 +561,8 @@ function CollaborationAdCard({ onPress }: { onPress: () => void }) {
 
 function NewArrivalsScreen({
   category,
-  stickerProducts,
+  stickerThemes,
+  onSelectTheme,
   catalogFeedback,
   onCategoryChange,
   onBack,
@@ -576,12 +655,12 @@ function NewArrivalsScreen({
         {showingStickers ? (
           <View style={styles.arrivalsGrid}>
             {catalogFeedback}
-            {stickerProducts.slice(0, 12).map((product) => (
-              <StickerCard
-                key={product.id}
-                product={product}
+            {stickerThemes.slice(0, 12).map((theme) => (
+              <StickerThemeCard
+                key={theme.pack ?? ""}
+                theme={theme}
                 width={cardWidth}
-                onPress={() => onSelectProduct(product)}
+                onPress={() => onSelectTheme(theme)}
               />
             ))}
           </View>
@@ -704,7 +783,10 @@ function CollaborationScreen({
 
 function DesignStoreScreen({
   initialTab,
-  stickerProducts,
+  query,
+  onQueryChange,
+  stickerThemes,
+  onSelectTheme,
   catalogFeedback,
   onBack,
   onTabChange,
@@ -715,6 +797,8 @@ function DesignStoreScreen({
   onOpenMy,
 }: {
   initialTab: "sticker" | "font";
+  query: string;
+  onQueryChange: (query: string) => void;
   onBack: () => void;
   onTabChange: (tab: "sticker" | "font") => void;
   onSelectProduct: (product: Product) => void;
@@ -725,13 +809,16 @@ function DesignStoreScreen({
 } & StickerListProps) {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState(initialTab);
-  const [query, setQuery] = useState("");
-  const [stickerLimit, setStickerLimit] = useState(24);
   const [fontMood, setFontMood] = useState("고급·차분함");
   const [fontKeyword, setFontKeyword] = useState("");
   const cardWidth = (width - 44) / 2;
-  const visibleStickers = stickerProducts.filter((product) =>
-    product.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const search = query.trim().toLowerCase();
+  const visibleThemes = stickerThemes.filter(
+    (theme) =>
+      stickerPackLabel(theme.pack).toLowerCase().includes(search) ||
+      theme.products.some((product) =>
+        product.name.toLowerCase().includes(search),
+      ),
   );
   const visibleFonts = catalogFonts.filter((font) =>
     `${font.name} ${font.sample} ${font.description}`
@@ -795,13 +882,10 @@ function DesignStoreScreen({
       >
         <TextInput
           value={query}
-          onChangeText={(text) => {
-            setQuery(text);
-            setStickerLimit(24);
-          }}
+          onChangeText={onQueryChange}
           placeholder={
             tab === "sticker"
-              ? "검색   디자인 검색"
+              ? "테마명·스티커명으로 검색"
               : "검색   폰트명·분위기로 검색"
           }
           placeholderTextColor="#969AA4"
@@ -814,28 +898,17 @@ function DesignStoreScreen({
               <Text style={styles.catalogMuted}>전체</Text>
             </View>
             <View style={styles.catalogProductGrid}>
-              {visibleStickers.slice(0, stickerLimit).map((product) => (
-                <StickerCard
-                  key={product.id}
-                  product={product}
+              {visibleThemes.map((theme) => (
+                <StickerThemeCard
+                  key={theme.pack ?? ""}
+                  theme={theme}
                   width={cardWidth}
-                  compact
-                  onPress={() => onSelectProduct(product)}
+                  onPress={() => onSelectTheme(theme)}
                 />
               ))}
             </View>
             {catalogFeedback}
-            {visibleStickers.length > stickerLimit && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setStickerLimit((limit) => limit + 24)}
-              >
-                <Text style={[styles.seeAll, styles.catalogEmpty]}>
-                  스티커 더 보기
-                </Text>
-              </Pressable>
-            )}
-            {stickerProducts.length > 0 && visibleStickers.length === 0 && (
+            {stickerThemes.length > 0 && visibleThemes.length === 0 && (
               <Text style={styles.catalogEmpty}>검색 결과가 없어요.</Text>
             )}
           </>
@@ -982,15 +1055,13 @@ function CatalogFontCard({
   );
 }
 
-function StickerCard({
-  product,
+function StickerThemeCard({
+  theme,
   width,
-  compact = false,
   onPress,
 }: {
-  product: StickerProduct;
+  theme: StickerTheme;
   width: number;
-  compact?: boolean;
   onPress: () => void;
 }) {
   return (
@@ -1003,9 +1074,45 @@ function StickerCard({
         pressed && styles.pressed,
       ]}
     >
-      <View
-        style={compact ? styles.catalogStickerPreview : styles.stickerPreview}
-      >
+      <View style={styles.catalogStickerPreview}>
+        {theme.products.slice(0, 4).map((product) => (
+          <Image
+            key={product.id}
+            source={{ uri: product.previewUrl }}
+            style={styles.themePreviewImage}
+            resizeMode="contain"
+          />
+        ))}
+      </View>
+      <Text style={styles.productName}>{stickerPackLabel(theme.pack)}</Text>
+      <Text style={styles.productMeta}>스티커 {theme.products.length}개</Text>
+    </Pressable>
+  );
+}
+
+function StickerCard({
+  product,
+  width,
+  onPress,
+}: {
+  product: StickerProduct;
+  width: number;
+  onPress: () => void;
+}) {
+  const pack = stickerPack(product);
+  const name = pack ? product.name.slice(pack.length + 1) : product.name;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.productCard,
+        { width },
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.stickerPreview}>
         <Image
           source={{ uri: product.previewUrl }}
           style={styles.stickerImage}
@@ -1020,7 +1127,7 @@ function StickerCard({
             : "스티커"}
       </Text>
       <Text numberOfLines={1} style={styles.productName}>
-        {product.name}
+        {name || product.name}
       </Text>
       <Text style={styles.productPrice}>{priceLabel(product.price)}</Text>
     </Pressable>
@@ -1620,6 +1727,7 @@ const styles = StyleSheet.create({
     padding: 6,
     overflow: "hidden",
   },
+  themePreviewImage: { width: "50%", height: "50%" },
   catalogEmpty: {
     color: muted,
     textAlign: "center",
