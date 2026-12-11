@@ -1,5 +1,5 @@
 -- 스티커 팩 (12/2): 유료 스티커는 팩 단위로 판다. 18팩 중 9팩 유료(VIP는 무료), 9팩 무료.
--- 유료 팩 가격 1000원은 임시값이다. 확정되면 데이터로 바꾼다.
+-- 유료 팩 가격은 2900원이다 (12/11). 가격이 바뀌면 데이터로 바꾼다.
 
 -- CreateTable
 CREATE TABLE `sticker_packs` (
@@ -47,21 +47,21 @@ ALTER TABLE `sticker_pack_purchases` ADD CONSTRAINT `sticker_pack_purchases_pack
 
 -- 팩 18개 등록 (유료 9개는 랜덤으로 골랐다, 12/2)
 INSERT INTO `sticker_packs` (`code`, `name`, `price`, `vip_included`, `updated_at`) VALUES
-  ('aqua-digital-v1', 'Aqua Digital', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('aqua-digital-v1', 'Aqua Digital', 2900, true, CURRENT_TIMESTAMP(3)),
   ('bold-emoticons-v1', 'Bold Emoticons', 0, false, CURRENT_TIMESTAMP(3)),
-  ('chrome-celestial-v1', 'Chrome Celestial', 1000, true, CURRENT_TIMESTAMP(3)),
-  ('cutout-alphabet-v1', 'Cutout Alphabet', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('chrome-celestial-v1', 'Chrome Celestial', 2900, true, CURRENT_TIMESTAMP(3)),
+  ('cutout-alphabet-v1', 'Cutout Alphabet', 2900, true, CURRENT_TIMESTAMP(3)),
   ('gothic-crystal-v1', 'Gothic Crystal', 0, false, CURRENT_TIMESTAMP(3)),
-  ('marker-doodles-pink-v1', 'Marker Doodles Pink', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('marker-doodles-pink-v1', 'Marker Doodles Pink', 2900, true, CURRENT_TIMESTAMP(3)),
   ('marker-doodles-v1', 'Marker Doodles', 0, false, CURRENT_TIMESTAMP(3)),
   ('pastel-jelly-v1', 'Pastel Jelly', 0, false, CURRENT_TIMESTAMP(3)),
-  ('pastel-music-v1', 'Pastel Music', 1000, true, CURRENT_TIMESTAMP(3)),
-  ('pixel-chat-v1', 'Pixel Chat', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('pastel-music-v1', 'Pastel Music', 2900, true, CURRENT_TIMESTAMP(3)),
+  ('pixel-chat-v1', 'Pixel Chat', 2900, true, CURRENT_TIMESTAMP(3)),
   ('retro-desktop-v1', 'Retro Desktop', 0, false, CURRENT_TIMESTAMP(3)),
-  ('retro-tech-frames-v1', 'Retro Tech Frames', 1000, true, CURRENT_TIMESTAMP(3)),
-  ('simple-bakery-v1', 'Simple Bakery', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('retro-tech-frames-v1', 'Retro Tech Frames', 2900, true, CURRENT_TIMESTAMP(3)),
+  ('simple-bakery-v1', 'Simple Bakery', 2900, true, CURRENT_TIMESTAMP(3)),
   ('soccer-v1', 'Soccer', 0, false, CURRENT_TIMESTAMP(3)),
-  ('vintage-cassette-v1', 'Vintage Cassette', 1000, true, CURRENT_TIMESTAMP(3)),
+  ('vintage-cassette-v1', 'Vintage Cassette', 2900, true, CURRENT_TIMESTAMP(3)),
   ('vintage-paper-v1', 'Vintage Paper', 0, false, CURRENT_TIMESTAMP(3)),
   ('white-celestial-v1', 'White Celestial', 0, false, CURRENT_TIMESTAMP(3)),
   ('y2k-glam-punk-v1', 'Y2k Glam Punk', 0, false, CURRENT_TIMESTAMP(3));
