@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ErrorCode,
-  PROFILE_BIO_MAX,
   PROFILE_NICKNAME_MAX,
   updateProfileRequestSchema,
   type MyTicket,
@@ -310,7 +309,6 @@ const bottomNavStyles = StyleSheet.create({
 
 type Profile = {
   nickname: string;
-  introduction: string;
   email: string;
   photoUri: string | null;
 };
@@ -464,11 +462,10 @@ export default function MyPageScreen({
   useEffect(() => {
     let active = true;
     void getMe().then(
-      ({ name, bio, email, profileImageUrl }) => {
+      ({ name, email, profileImageUrl }) => {
         if (active) {
           setSavedProfile({
             nickname: name,
-            introduction: bio ?? "",
             email,
             photoUri: profileImageUrl,
           });
@@ -627,10 +624,9 @@ export default function MyPageScreen({
     if (!savedProfile || !draftProfile || profileBusyRef.current) return;
     const parsed = updateProfileRequestSchema.safeParse({
       nickname: draftProfile.nickname,
-      bio: draftProfile.introduction.trim() || null,
     });
     if (!parsed.success) {
-      Alert.alert("입력 확인", "닉네임과 소개를 확인해 주세요.");
+      Alert.alert("입력 확인", "닉네임을 확인해 주세요.");
       return;
     }
 
@@ -645,11 +641,9 @@ export default function MyPageScreen({
           ? await uploadProfilePhoto(photoUri)
           : null;
       }
-      const { nickname, bio, email, profileImageUrl } =
-        await updateMyProfile(input);
+      const { nickname, email, profileImageUrl } = await updateMyProfile(input);
       setSavedProfile({
         nickname,
-        introduction: bio ?? "",
         email,
         photoUri: profileImageUrl,
       });
@@ -1197,24 +1191,7 @@ export default function MyPageScreen({
                       style={[styles.input, styles.nicknameInput]}
                     />
                   </View>
-                  <View style={styles.field}>
-                    <Text style={styles.label}>소개</Text>
-                    <TextInput
-                      accessibilityLabel="소개"
-                      maxLength={PROFILE_BIO_MAX}
-                      editable={!profileBusy}
-                      value={editingProfile.introduction}
-                      onChangeText={(introduction) => {
-                        setDraftProfile(
-                          (previous) =>
-                            previous && { ...previous, introduction },
-                        );
-                      }}
-                      placeholder="소개 입력"
-                      placeholderTextColor={colors["text/secondary"]}
-                      style={[styles.input, styles.nicknameInput]}
-                    />
-                  </View>
+
                   <View style={styles.field}>
                     <Text style={styles.label}>이메일</Text>
                     <TextInput
@@ -1271,11 +1248,6 @@ export default function MyPageScreen({
                       <Text style={styles.nickname}>
                         {savedProfile.nickname.trim() || "닉네임"}
                       </Text>
-                      {savedProfile.introduction ? (
-                        <Text style={styles.username}>
-                          {savedProfile.introduction}
-                        </Text>
-                      ) : null}
                       <Pressable
                         accessibilityRole="button"
                         onPress={openEditor}
@@ -1643,7 +1615,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors["text/primary"],
   },
-  username: { fontSize: 11, lineHeight: 16, color: colors["text/secondary"] },
   editProfileLink: {
     fontSize: 11,
     lineHeight: 16,
