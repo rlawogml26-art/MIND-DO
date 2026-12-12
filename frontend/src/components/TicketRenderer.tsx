@@ -447,10 +447,9 @@ export default function TicketRenderer({
 
   const rotated = lieDown && list.orientation === "vertical";
   // 눕히면 화면에서 가로·세로가 바뀐다
-  const region =
-    part && !back
-      ? DESIGN_LAYOUTS[list.orientation][part]
-      : { x: 0, y: 0, w: list.width, h: list.height };
+  const region = part
+    ? DESIGN_LAYOUTS[list.orientation][part]
+    : { x: 0, y: 0, w: list.width, h: list.height };
   const shownW = rotated ? region.h : region.w;
   const shownH = rotated ? region.w : region.h;
   const scale = width / shownW;

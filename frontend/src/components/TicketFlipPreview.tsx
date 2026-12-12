@@ -4,7 +4,7 @@ import {
   type MyTicket,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Image,
   Modal,
@@ -25,37 +25,68 @@ const legacyTicketPadding = 6;
 const legacyTicketBorder = 1;
 const legacyTicketChromeHeight =
   legacyTicketCaptionHeight + 2 * (legacyTicketPadding + legacyTicketBorder);
-const ticketRatio =
-  DESIGN_LAYOUTS.horizontal.ticket.h / DESIGN_LAYOUTS.horizontal.ticket.w;
+function ticketRatio(part: "ticket" | "body") {
+  const { w, h } = DESIGN_LAYOUTS.horizontal[part];
+  return h / w;
+}
+
+type PortraitProps = {
+  values: TicketTextValues;
+  onClose: () => void;
+} & ({ part?: "body"; ticket: MyTicket } | { part: "stub"; ticket?: MyTicket });
 
 export function TicketPortraitModal({
   ticket,
   values,
   onClose,
-}: {
-  ticket: MyTicket;
-  values: TicketTextValues;
-  onClose: () => void;
-}) {
+  part,
+}: PortraitProps) {
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [showingBack, setShowingBack] = useState(false);
-  const design = ticket.design && findDesign(ticket.design.designId);
+  const design = ticket?.design && findDesign(ticket.design.designId);
   const upright = design?.orientation === "vertical";
-  const ratio = design ? ticketRatio : legacyPhotoHeightRatio;
+  const ratio = design
+    ? ticketRatio(part === "body" ? "body" : "ticket")
+    : legacyPhotoHeightRatio;
   const chrome = design ? 0 : legacyTicketChromeHeight;
   const length = Math.min(stage.height, (stage.width - chrome) / ratio);
   const breadth = length * ratio + chrome;
+  const stub = DESIGN_LAYOUTS.horizontal.stub;
+  const stubWidth = Math.min(stage.width, (stage.height * stub.w) / stub.h);
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={styles.modal}>
-        <View
-          style={styles.modalStage}
-          onLayout={({ nativeEvent: { layout } }) =>
-            setStage({ width: layout.width, height: layout.height })
-          }
-        >
-          {length > 0 && (
+    <TicketPortraitFrame onClose={onClose} onLayout={setStage}>
+      {part === "stub"
+        ? stubWidth > 0 &&
+          (design ? (
+            <TicketRenderer
+              designId={design.id}
+              part="stub"
+              lieDown
+              showPhotoLoading
+              photoUris={[]}
+              values={values}
+              width={stubWidth}
+            />
+          ) : (
+            <View
+              style={[
+                styles.stub,
+                { width: stubWidth, aspectRatio: stub.w / stub.h },
+              ]}
+            >
+              <Text style={styles.stubLabel}>MEMO:RE</Text>
+              <Text style={styles.stubTitle}>
+                {values.title || "공동 티켓"}
+              </Text>
+              <Text style={styles.stubLabel}>
+                {formattedDate(values.date)}
+                {"\n"}
+                {values.groupName}
+              </Text>
+            </View>
+          ))
+        : length > 0 && (
             <View style={{ width: breadth, height: length }}>
               <View
                 style={
@@ -73,6 +104,7 @@ export function TicketPortraitModal({
               >
                 <TicketFlipPreview
                   ticket={ticket}
+                  part={part}
                   values={values}
                   width={upright ? breadth : length}
                   upright={upright}
@@ -82,6 +114,27 @@ export function TicketPortraitModal({
               </View>
             </View>
           )}
+    </TicketPortraitFrame>
+  );
+}
+
+export function TicketPortraitFrame({
+  children,
+  onClose,
+  onLayout,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+  onLayout?: (size: { width: number; height: number }) => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <SafeAreaView style={styles.modal}>
+        <View
+          style={styles.modalStage}
+          onLayout={({ nativeEvent: { layout } }) => onLayout?.(layout)}
+        >
+          {children}
         </View>
         <Pressable
           accessibilityRole="button"
@@ -191,6 +244,7 @@ function PersonalTicketBack({
 
 export default function TicketFlipPreview({
   ticket,
+  part,
   values,
   width,
   showingBack,
@@ -202,6 +256,7 @@ export default function TicketFlipPreview({
   upright = false,
 }: {
   ticket: MyTicket;
+  part?: "body";
   values: TicketTextValues;
   width: number;
   showingBack: boolean;
@@ -214,10 +269,11 @@ export default function TicketFlipPreview({
 }) {
   const loadedPhotos = useRef(new Set<number>());
   const design = ticket.design && findDesign(ticket.design.designId);
+  const ratio = ticketRatio(part ?? "ticket");
   const height = design
     ? upright
-      ? width / ticketRatio
-      : width * ticketRatio
+      ? width / ratio
+      : width * ratio
     : width * legacyPhotoHeightRatio + legacyTicketChromeHeight;
 
   return (
@@ -236,37 +292,64 @@ export default function TicketFlipPreview({
         pressed && styles.slotPressed,
       ]}
     >
-      {showingBack && !design?.back ? (
-        <View ref={captureViewRef} collapsable={false}>
-          <PersonalTicketBack ticket={ticket} width={width} height={height} />
-        </View>
-      ) : design ? (
-        <TicketRenderer
-          key={showingBack ? "back" : "front"}
-          designId={design.id}
-          stickers={ticket.design?.stickers}
-          stickerUris={stickerUrisFromImages(ticket.stickerImages)}
-          photoUris={ticket.photos.map((photo) => photo.url)}
-          values={values}
-          width={width}
-          lieDown={!upright}
-          side={showingBack ? "back" : "front"}
-          memo={ticket.memo}
-          memoStyle={ticket.design?.memoStyle}
-          showPhotoLoading
-          snapshotRef={snapshotRef}
-        />
-      ) : (
-        <View ref={captureViewRef} collapsable={false}>
-          <PersonalPhotoTicket
-            ticket={ticket}
+      {/* 확대 중에는 양쪽을 유지해 뒤집을 때 사진과 디자인을 다시 읽지 않는다. */}
+      <View
+        style={showingBack && styles.hiddenFace}
+        pointerEvents={showingBack ? "none" : "auto"}
+        importantForAccessibility={showingBack ? "no-hide-descendants" : "auto"}
+      >
+        {design ? (
+          <TicketRenderer
+            designId={design.id}
+            part={part}
+            stickers={ticket.design?.stickers}
+            stickerUris={stickerUrisFromImages(ticket.stickerImages)}
+            photoUris={ticket.photos.map((photo) => photo.url)}
+            values={values}
             width={width}
-            onPhotoLoad={(index) => {
-              loadedPhotos.current.add(index);
-              const ready = loadedPhotos.current.size === ticket.photos.length;
-              onCaptureReady?.(ready);
-            }}
+            lieDown={!upright}
+            showPhotoLoading
+            snapshotRef={snapshotRef}
           />
+        ) : (
+          <View ref={captureViewRef} collapsable={false}>
+            <PersonalPhotoTicket
+              ticket={ticket}
+              width={width}
+              onPhotoLoad={(index) => {
+                loadedPhotos.current.add(index);
+                const ready =
+                  loadedPhotos.current.size === ticket.photos.length;
+                onCaptureReady?.(ready);
+              }}
+            />
+          </View>
+        )}
+      </View>
+      {!opensPortrait && (
+        <View
+          style={[StyleSheet.absoluteFill, !showingBack && styles.hiddenFace]}
+          pointerEvents={showingBack ? "auto" : "none"}
+          importantForAccessibility={
+            showingBack ? "auto" : "no-hide-descendants"
+          }
+        >
+          {design?.back ? (
+            <TicketRenderer
+              designId={design.id}
+              part={part}
+              photoUris={[]}
+              values={values}
+              width={width}
+              lieDown={!upright}
+              side="back"
+              memo={ticket.memo}
+              memoStyle={ticket.design?.memoStyle}
+              showPhotoLoading
+            />
+          ) : (
+            <PersonalTicketBack ticket={ticket} width={width} height={height} />
+          )}
         </View>
       )}
     </Pressable>
@@ -274,6 +357,15 @@ export default function TicketFlipPreview({
 }
 
 const styles = StyleSheet.create({
+  hiddenFace: { opacity: 0 },
+  stub: {
+    backgroundColor: "#E8CAC2",
+    padding: 20,
+    borderRadius: 12,
+    justifyContent: "space-between",
+  },
+  stubLabel: { fontSize: 18, color: colors.text },
+  stubTitle: { fontSize: 26, fontWeight: "600", color: colors.text },
   modal: {
     flex: 1,
     paddingHorizontal: 20,
