@@ -37,7 +37,10 @@ import {
 import { PHOTO_TOO_LARGE, uploadProfilePhoto } from "../lib/photo-upload";
 import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
-import TicketRenderer from "./TicketRenderer";
+import TicketRenderer, {
+  ArchivePreview,
+  createPreviewCache,
+} from "./TicketRenderer";
 import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import { TicketPortraitFrame, TicketPortraitModal } from "./TicketFlipPreview";
 import MonthPicker from "./MonthPicker";
@@ -482,6 +485,11 @@ export default function MyPageScreen({
     failed: ticketLoadError,
     reload,
   } = useMyTickets();
+  const [previewCache] = useState(createPreviewCache);
+  useEffect(() => {
+    if (screen !== "tickets" || ticketLoading || ticketLoadError)
+      previewCache.clear();
+  }, [previewCache, screen, ticketLoading, ticketLoadError]);
   const archivePhotos = useArchivePhotoPreviews(
     tickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
     screen === "tickets" && !ticketLoading && !ticketLoadError,
@@ -790,6 +798,8 @@ export default function MyPageScreen({
               ? "body"
               : undefined;
         const fullWidth = Math.min(windowWidth, 420) - 16;
+        const cacheKey = [ticket.key, ticket.segment, fullWidth].join("-");
+        const Preview = part === "stub" ? TicketRenderer : ArchivePreview;
         return (
           <View
             key={ticket.key}
@@ -797,7 +807,10 @@ export default function MyPageScreen({
               (part === "body" || part === "stub") && styles.savedPersonalCard
             }
           >
-            <TicketRenderer
+            <Preview
+              key={cacheKey}
+              cache={previewCache}
+              cacheKey={cacheKey}
               designId={savedTicket.design.designId}
               stickers={savedTicket.design.stickers}
               stickerUris={stickerUrisFromImages(savedTicket.stickerImages)}
@@ -972,6 +985,7 @@ export default function MyPageScreen({
             showsVerticalScrollIndicator={false}
             data={showTicketRows ? listRows : []}
             keyExtractor={(row) => row.key}
+            removeClippedSubviews={false}
             initialNumToRender={3}
             maxToRenderPerBatch={3}
             windowSize={3}

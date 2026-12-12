@@ -15,6 +15,7 @@ import {
 } from "@mind-do/shared";
 import {
   Canvas,
+  drawAsImage,
   FontSlant,
   FontWeight,
   Group,
@@ -36,13 +37,14 @@ import {
   useImperativeHandle,
   useMemo,
   useState,
+  type ReactElement,
   type Ref,
 } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
-import { loadImage } from "../lib/skia-image";
+import { createImageCache, loadImage } from "../lib/skia-image";
 import { useStickerImages } from "../lib/sticker-images";
 import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
@@ -73,6 +75,7 @@ type TicketRendererProps = {
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
+  onPreviewReady?: (image: SkImage, height: number) => void;
   snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
 };
 
@@ -308,6 +311,90 @@ const assetSource = (designId: string, file: string | undefined) => {
   return typeof src === "number" ? src : null;
 };
 
+// 보관함을 벗어나면 비우고, 스크롤 중에는 최근에 본 축소본만 남긴다.
+export function createPreviewCache() {
+  return createImageCache<{ image: SkImage; height: number }>(24 * 1024 * 1024);
+}
+
+export function ArchivePreview({
+  cache,
+  cacheKey,
+  ...props
+}: TicketRendererProps & {
+  cache: ReturnType<typeof createPreviewCache>;
+  cacheKey: string;
+}) {
+  const [preview, setPreview] = useState(() => cache.get(cacheKey));
+  useEffect(() => {
+    if (preview) cache.put(cacheKey, preview);
+  }, [cache, cacheKey, preview]);
+  if (!preview)
+    return (
+      <TicketRenderer
+        {...props}
+        onPreviewReady={(image, height) => setPreview({ image, height })}
+      />
+    );
+  return (
+    <Canvas style={{ width: props.width, height: preview.height }}>
+      <Image
+        image={preview.image}
+        x={0}
+        y={0}
+        width={props.width}
+        height={preview.height}
+        fit="fill"
+      />
+    </Canvas>
+  );
+}
+
+function PreviewDrawing({
+  children,
+  width,
+  height,
+  onReady,
+}: {
+  children: ReactElement;
+  width: number;
+  height: number;
+  onReady: (image: SkImage, height: number) => void;
+}) {
+  // 같은 목록 항목의 다른 사진이 준비되어도 완성된 그림은 한 번만 합성한다.
+  const [drawing] = useState(() => ({ children, width, height, onReady }));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const scale = 2;
+    void drawAsImage(
+      <Group transform={[{ scale }]}>{drawing.children}</Group>,
+      {
+        width: Math.ceil(drawing.width * scale),
+        height: Math.ceil(drawing.height * scale),
+      },
+    )
+      .then((image) => {
+        if (!active) return;
+        if (image) drawing.onReady(image, drawing.height);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [drawing]);
+  // 합성 전후에 캔버스를 교체하면 스크롤 중 빈 프레임이 보인다.
+  return failed ? (
+    <Canvas style={{ width, height }}>{children}</Canvas>
+  ) : (
+    <View style={[styles.photoStatus, { width, height }]}>
+      <ActivityIndicator accessibilityLabel="티켓을 불러오는 중이에요." />
+    </View>
+  );
+}
+
 export default function TicketRenderer({
   designId,
   photoUris,
@@ -322,6 +409,7 @@ export default function TicketRenderer({
   memoStyle,
   showPhotoLoading = false,
   preparedPhotoUris,
+  onPreviewReady,
   snapshotRef,
 }: TicketRendererProps) {
   const design = findDesign(designId);
@@ -452,7 +540,15 @@ export default function TicketRenderer({
     expectedImages.push(overSource === null ? null : overImg);
   }
   const failed = expectedImages.includes(null);
-  if (failed || fontsPending || expectedImages.includes(undefined)) {
+  const preparingStickers =
+    onPreviewReady &&
+    stickerUrls.some((url) => stickerImage(url) === undefined);
+  if (
+    failed ||
+    fontsPending ||
+    preparingStickers ||
+    expectedImages.includes(undefined)
+  ) {
     return (
       <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
         {!failed && (
@@ -527,21 +623,29 @@ export default function TicketRenderer({
     }
   };
 
-  return (
-    <Canvas
-      ref={snapshotRef ? canvasRef : undefined}
-      style={{ width, height: shownH * scale }}
+  const drawing = (
+    <Group
+      transform={[
+        { translateX: -offsetX * scale },
+        { translateY: -offsetY * scale },
+      ]}
     >
-      <Group
-        transform={[
-          { translateX: -offsetX * scale },
-          { translateY: -offsetY * scale },
-        ]}
-      >
-        <Group transform={transform}>
-          <Group clip={clip}>{list.ops.map(render)}</Group>
-        </Group>
+      <Group transform={transform}>
+        <Group clip={clip}>{list.ops.map(render)}</Group>
       </Group>
+    </Group>
+  );
+  const height = shownH * scale;
+  if (onPreviewReady && stickerUrls.every(stickerImage)) {
+    return (
+      <PreviewDrawing width={width} height={height} onReady={onPreviewReady}>
+        {drawing}
+      </PreviewDrawing>
+    );
+  }
+  return (
+    <Canvas ref={snapshotRef ? canvasRef : undefined} style={{ width, height }}>
+      {drawing}
     </Canvas>
   );
 }
