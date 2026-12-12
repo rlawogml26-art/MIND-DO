@@ -12,6 +12,7 @@ import GroupScreen, {
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
+import { clearStickerImageCache } from "../lib/sticker-images";
 
 type RootScreen = "home" | "group" | "my" | "store";
 export default function App() {
@@ -101,6 +102,7 @@ function AppContent() {
   // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
   const handleLogout = () => {
     clearDisplayPhotoCache();
+    clearStickerImageCache();
     void logout()
       .catch(() => {})
       .finally(() => {
