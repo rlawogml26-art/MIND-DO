@@ -9,6 +9,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +20,14 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { checkStickerPermissions, getMe, getStickerProducts } from "../lib/api";
+import { SafeAreaView } from "react-native-safe-area-context";
+import VipSubscriptionActions from "./VipSubscriptionActions";
+import {
+  canUseSticker,
+  confirmStickerPurchase,
+  priceLabel,
+  type StickerProduct,
+} from "../lib/sticker-library";
 import {
   stickerPack,
   stickerPackLabel,
@@ -26,9 +35,6 @@ import {
 } from "../lib/sticker-packs";
 import { readStickerInkBounds } from "../lib/ticket-stickers";
 
-type StickerProduct = Awaited<
-  ReturnType<typeof getStickerProducts>
->["items"][number];
 export type StickerDraft = NonNullable<TicketDesign["stickers"]>[number] & {
   previewUrl: string;
   name: string;
@@ -38,6 +44,7 @@ const categories = ["최근", "즐겨찾기", "소품", "캐릭터"] as const;
 const characterPacks = new Set(["bold-emoticons-v1", "pixel-chat-v1"]);
 const columns = 3;
 const stickerIconSize = 16;
+const lockColor = "#D1D5DB";
 export const coralAccent = "#FF7868";
 export const ticketTabBorderColor = "#E7E8EC";
 
@@ -95,6 +102,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
   );
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
   const [products, setProducts] = useState<StickerProduct[]>();
+  const [locked, setLocked] = useState<StickerProduct>();
   const [favorites, setFavorites] = useState<number[]>([]);
   const favoritesKey = useRef("");
   const saving = useRef(false);
@@ -174,9 +182,12 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
         (product) => stickerPack(product) === selectedPack,
       )
     : categoryProducts;
+  const sorted = [...visible].sort(
+    (a, b) => Number(canUseSticker(b)) - Number(canUseSticker(a)),
+  );
   const rows = Array.from(
     { length: Math.ceil(visible.length / columns) },
-    (_, index) => visible.slice(index * columns, (index + 1) * columns),
+    (_, index) => sorted.slice(index * columns, (index + 1) * columns),
   );
 
   async function addSticker(product: StickerProduct) {
@@ -192,6 +203,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
       const permission = await checkStickerPermissions([product.id]);
       if (!mounted.current) return;
       if (!permission.allowed) {
+        setAttempt((value) => value + 1);
         Alert.alert("이 스티커를 사용할 수 없어요.");
         return;
       }
@@ -289,13 +301,23 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
                   <View key={item.id} style={styles.tileColumn}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`${item.name} 스티커 추가`}
+                      accessibilityLabel={
+                        item.name +
+                        (canUseSticker(item)
+                          ? " 스티커 추가"
+                          : " 잠김, 이용 방법 보기")
+                      }
                       disabled={
                         disabled ||
                         checking ||
-                        stickerCount >= TICKET_STICKER_MAX
+                        (canUseSticker(item) &&
+                          stickerCount >= TICKET_STICKER_MAX)
                       }
-                      onPress={() => void addSticker(item)}
+                      onPress={() =>
+                        canUseSticker(item)
+                          ? void addSticker(item)
+                          : setLocked(item)
+                      }
                       style={styles.tile}
                     >
                       <Image
@@ -304,6 +326,12 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
                         contentFit="contain"
                         style={styles.sticker}
                       />
+                      {!canUseSticker(item) && (
+                        <View style={styles.lock} pointerEvents="none">
+                          <View style={styles.lockShackle} />
+                          <View style={styles.lockBody} />
+                        </View>
+                      )}
                     </Pressable>
                     <Pressable
                       accessibilityRole="checkbox"
@@ -333,11 +361,115 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
           </Text>
         )}
       </ScrollView>
+      {locked && (
+        <StickerOffer
+          item={locked}
+          products={products ?? []}
+          onClose={() => setLocked(undefined)}
+          onChanged={() => {
+            setLocked(undefined);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
     </View>
   );
 });
 
 export default TicketStickerEditor;
+
+function StickerOffer({
+  item,
+  products,
+  onClose,
+  onChanged,
+}: {
+  item: StickerProduct;
+  products: StickerProduct[];
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [vip, setVip] = useState(false);
+  const pack = stickerPack(item);
+  const previews = [
+    item,
+    ...products.filter(
+      (other) => pack && other.id !== item.id && stickerPack(other) === pack,
+    ),
+  ];
+  const back = () => (vip ? setVip(false) : onClose());
+  return (
+    <Modal transparent animationType="slide" onRequestClose={back}>
+      <View style={styles.overlay}>
+        <Pressable
+          accessibilityLabel="닫기"
+          accessibilityRole="button"
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+        />
+        <SafeAreaView edges={["bottom"]} style={styles.sheet}>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>
+                {vip
+                  ? "MEMO:RE VIP"
+                  : pack
+                    ? stickerPackLabel(pack)
+                    : item.name}
+              </Text>
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={back}>
+                <Text>{vip ? "이전" : "닫기"}</Text>
+              </Pressable>
+            </View>
+            {vip ? (
+              <>
+                <Text>
+                  구독 기간 동안 모든 VIP 스티커와 폰트를 사용할 수 있어요.
+                </Text>
+                <VipSubscriptionActions onSubscriptionChanged={onChanged} />
+              </>
+            ) : (
+              <>
+                <Text>스티커 {previews.length}개</Text>
+                <ScrollView horizontal contentContainerStyle={styles.previews}>
+                  {previews.map((product) => (
+                    <Image
+                      key={product.id}
+                      source={product.previewUrl}
+                      cachePolicy="memory"
+                      contentFit="contain"
+                      style={styles.preview}
+                    />
+                  ))}
+                </ScrollView>
+                {item.price > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.buy}
+                    onPress={() => confirmStickerPurchase(item)}
+                  >
+                    <Text style={styles.buyLabel}>
+                      {priceLabel(item.price)} 구매하기
+                    </Text>
+                  </Pressable>
+                )}
+                {item.vipIncluded && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.vipButton}
+                    onPress={() => setVip(true)}
+                  >
+                    <Text style={styles.vipLabel}>VIP 알아보기</Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
 
 export function StickerPlacementHandles({
   stickers,
@@ -468,6 +600,67 @@ export function StickerPlacementHandles({
 }
 
 const styles = StyleSheet.create({
+  lock: {
+    position: "absolute",
+    top: 6,
+    right: 9,
+    width: stickerIconSize,
+    height: stickerIconSize,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lockShackle: {
+    width: 8,
+    height: 5,
+    borderWidth: 1.3,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    borderColor: lockColor,
+  },
+  lockBody: {
+    width: 12,
+    height: 9,
+    borderWidth: 1.3,
+    borderRadius: 2,
+    borderColor: lockColor,
+  },
+  overlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "#10182866",
+  },
+  sheet: {
+    maxHeight: "85%",
+    backgroundColor: "white",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  sheetBody: { padding: 22, gap: 12 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
+  sheetTitle: { flex: 1, fontWeight: "700", fontSize: 18, color: "#282B33" },
+  previews: { gap: 8, paddingVertical: 6 },
+  preview: {
+    width: 84,
+    height: 84,
+    borderRadius: 14,
+    backgroundColor: stickerPreviewBackground,
+  },
+  buy: {
+    backgroundColor: "#0750ED",
+    borderRadius: 16,
+    padding: 16,
+    alignItems: "center",
+  },
+  buyLabel: { color: "white", fontWeight: "600" },
+  vipButton: {
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#C6D6FF",
+    alignItems: "center",
+  },
+  vipLabel: { color: "#0750ED", fontWeight: "600" },
   tab: {
     minWidth: 56,
     height: 34,
