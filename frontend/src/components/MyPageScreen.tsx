@@ -309,7 +309,6 @@ const bottomNavStyles = StyleSheet.create({
 
 type Profile = {
   nickname: string;
-  introduction: string;
   email: string;
   photoUri: string | null;
 };
@@ -463,11 +462,10 @@ export default function MyPageScreen({
   useEffect(() => {
     let active = true;
     void getMe().then(
-      ({ name, bio, email, profileImageUrl }) => {
+      ({ name, email, profileImageUrl }) => {
         if (active) {
           setSavedProfile({
             nickname: name,
-            introduction: bio ?? "",
             email,
             photoUri: profileImageUrl,
           });
@@ -643,11 +641,9 @@ export default function MyPageScreen({
           ? await uploadProfilePhoto(photoUri)
           : null;
       }
-      const { nickname, bio, email, profileImageUrl } =
-        await updateMyProfile(input);
+      const { nickname, email, profileImageUrl } = await updateMyProfile(input);
       setSavedProfile({
         nickname,
-        introduction: bio ?? "",
         email,
         photoUri: profileImageUrl,
       });
@@ -1252,11 +1248,6 @@ export default function MyPageScreen({
                       <Text style={styles.nickname}>
                         {savedProfile.nickname.trim() || "닉네임"}
                       </Text>
-                      {savedProfile.introduction ? (
-                        <Text style={styles.username}>
-                          {savedProfile.introduction}
-                        </Text>
-                      ) : null}
                       <Pressable
                         accessibilityRole="button"
                         onPress={openEditor}
@@ -1624,7 +1615,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors["text/primary"],
   },
-  username: { fontSize: 11, lineHeight: 16, color: colors["text/secondary"] },
   editProfileLink: {
     fontSize: 11,
     lineHeight: 16,
