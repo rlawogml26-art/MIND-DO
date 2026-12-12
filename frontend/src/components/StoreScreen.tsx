@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ErrorCode } from "@mind-do/shared";
-import { ApiError, acquireStoreSticker, getStickerProducts } from "../lib/api";
+import { useEffect, useState, type ReactNode } from "react";
+import { getStickerProducts } from "../lib/api";
+import {
+  canUseSticker,
+  priceLabel,
+  confirmStickerPurchase,
+} from "../lib/sticker-library";
 import { stickerPack, stickerPackLabel } from "../lib/sticker-packs";
 import VipSubscriptionActions from "./VipSubscriptionActions";
 import mascot from "../../assets/memo-re-mascot-transparent.png";
@@ -39,12 +43,6 @@ type StickerListProps = {
   onSelectTheme: (theme: StickerTheme) => void;
   catalogFeedback: ReactNode;
 };
-const stickerPrice = new Intl.NumberFormat("ko-KR", {
-  style: "currency",
-  currency: "KRW",
-});
-const priceLabel = (price: number) =>
-  price === 0 ? "무료" : stickerPrice.format(price);
 
 type Props = {
   onOpenHome: () => void;
@@ -57,14 +55,6 @@ const ink = "#282B33";
 const muted = "#767A85";
 const soft = "#F4F5F7";
 const stickerPreviewBackground = "#697386";
-/* eslint-disable @typescript-eslint/no-require-imports -- Metro bundles these static image paths. */
-const collaborationArt = {
-  ad_1: require("../../assets/store/ad-1.webp"),
-  ad_2: require("../../assets/store/ad-2.webp"),
-  hero_1: require("../../assets/store/hero-1.webp"),
-  hero_2: require("../../assets/store/hero-2.webp"),
-};
-/* eslint-enable @typescript-eslint/no-require-imports */
 
 const fontProducts = [
   {
@@ -133,8 +123,6 @@ export default function StoreScreen({
   const [selection, setSelection] = useState<Product | null>(null);
   const [catalog, setCatalog] = useState<StickerCatalog | "error" | null>(null);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [acquiring, setAcquiring] = useState(false);
-  const acquirePending = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +151,12 @@ export default function StoreScreen({
     }
   }
   const stickerThemes = [...themes.values()];
+  const featured = themes.get("pastel-jelly-v1")?.products;
+  const collaborationStickers = (
+    featured && featured.length >= 2 ? featured : stickerProducts
+  ).slice(0, 2);
   const isVip = catalog !== "error" && catalog?.isVip === true;
+
   const selectedProduct =
     selection && "id" in selection
       ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
@@ -238,57 +231,6 @@ export default function StoreScreen({
     Alert.alert("구매 복원", "스토어 구매 복원 기능을 준비하고 있어요.");
   const purchase = (name: string) =>
     Alert.alert("구매", `${name} 결제 기능을 준비하고 있어요.`);
-
-  async function receiveSticker(product: StickerProduct) {
-    if (acquirePending.current || product.isOwned) return;
-    if (!(product.vipIncluded ? isVip : product.price === 0)) {
-      if (product.vipIncluded) openVip();
-
-      return;
-    }
-
-    acquirePending.current = true;
-    setAcquiring(true);
-    try {
-      await acquireStoreSticker(product.id);
-      markStickerOwned(product.id);
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        error.code === ErrorCode.ALREADY_OWNED_ASSET
-      ) {
-        markStickerOwned(product.id);
-      } else {
-        const message =
-          error instanceof ApiError &&
-          error.code === ErrorCode.ASSET_ALREADY_REFUNDED
-            ? "환불한 스티커는 받을 수 없어요."
-            : error instanceof ApiError &&
-                error.code === ErrorCode.PAYMENT_REQUIRED
-              ? "이 스티커를 받으려면 구매 또는 VIP 이용권이 필요해요."
-              : error instanceof ApiError && error.status === 401
-                ? "다시 로그인한 뒤 시도해 주세요."
-                : "잠시 후 다시 시도해 주세요.";
-        Alert.alert("스티커를 받지 못했어요", message);
-      }
-    } finally {
-      acquirePending.current = false;
-      setAcquiring(false);
-    }
-  }
-
-  function markStickerOwned(assetId: number) {
-    setCatalog((current) =>
-      current && current !== "error"
-        ? {
-            ...current,
-            items: current.items.map((item) =>
-              item.id === assetId ? { ...item, isOwned: true } : item,
-            ),
-          }
-        : current,
-    );
-  }
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -421,7 +363,12 @@ export default function StoreScreen({
                   </Pressable>
                 ))}
               </View>
-              <CollaborationAdCard onPress={() => setPage("collaboration")} />
+              {collaborationStickers.length > 0 && (
+                <CollaborationAdCard
+                  stickers={collaborationStickers}
+                  onPress={() => setPage("collaboration")}
+                />
+              )}
             </View>
           </ScrollView>
           <BottomNavigation
@@ -465,6 +412,7 @@ export default function StoreScreen({
         />
       ) : page === "collaboration" ? (
         <CollaborationScreen
+          stickers={collaborationStickers}
           onBack={() => setPage("store")}
           onStickerStore={() => {
             setCatalogQuery("");
@@ -497,6 +445,7 @@ export default function StoreScreen({
             contentContainerStyle={styles.catalogContent}
           >
             {catalogFeedback}
+
             <View style={styles.catalogProductGrid}>
               {themes.get(themeSelection.pack)?.products.map((product) => (
                 <StickerCard
@@ -515,10 +464,12 @@ export default function StoreScreen({
           width={width}
           onBack={() => setPage(productReturnPage)}
           isVip={isVip}
-          acquiring={acquiring}
+
           onBuy={() =>
             "id" in selectedProduct
-              ? void receiveSticker(selectedProduct)
+              ? selectedProduct.price > 0
+                ? confirmStickerPurchase(selectedProduct)
+                : openVip()
               : purchase(selectedProduct.name)
           }
           onVip={openVip}
@@ -533,7 +484,13 @@ export default function StoreScreen({
   );
 }
 
-function CollaborationAdCard({ onPress }: { onPress: () => void }) {
+function CollaborationAdCard({
+  stickers,
+  onPress,
+}: {
+  stickers: StickerProduct[];
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -544,16 +501,14 @@ function CollaborationAdCard({ onPress }: { onPress: () => void }) {
       <Text style={styles.collabAdTitle}>memo:re × ARTIST</Text>
       <Text style={styles.collabAdCopy}>일상에 더하는 작은 취향</Text>
       <View style={styles.collabAdArtRow}>
-        <Image
-          source={collaborationArt.ad_1}
-          style={styles.collabAdArt}
-          resizeMode="contain"
-        />
-        <Image
-          source={collaborationArt.ad_2}
-          style={styles.collabAdArt}
-          resizeMode="contain"
-        />
+        {stickers.map((item) => (
+          <Image
+            key={item.id}
+            source={{ uri: item.previewUrl }}
+            style={styles.collabAdArt}
+            resizeMode="contain"
+          />
+        ))}
       </View>
     </Pressable>
   );
@@ -710,6 +665,7 @@ function NewArrivalsScreen({
 }
 
 function CollaborationScreen({
+  stickers,
   onBack,
   onStickerStore,
   onOpenHome,
@@ -717,6 +673,7 @@ function CollaborationScreen({
   onOpenMy,
 }: {
   onBack: () => void;
+  stickers: StickerProduct[];
   onStickerStore: () => void;
   onOpenHome: () => void;
   onOpenGroup: () => void;
@@ -743,16 +700,17 @@ function CollaborationScreen({
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.collabHero, { width: width - 48 }]}>
-          <Image
-            source={collaborationArt.hero_1}
-            style={styles.collabHeroStar}
-            resizeMode="contain"
-          />
-          <Image
-            source={collaborationArt.hero_2}
-            style={styles.collabHeroHeart}
-            resizeMode="contain"
-          />
+          {stickers.map((item, index) => (
+            <Image
+              key={item.id}
+              source={{ uri: item.previewUrl }}
+              style={[
+                styles.collabHeroSticker,
+                index === 0 && styles.collabHeroFirst,
+              ]}
+              resizeMode="contain"
+            />
+          ))}
           <Text style={styles.collabHeroMark}>MEMO:RE × ARTIST</Text>
         </View>
         <Text style={styles.collabDetailLabel}>COLLABORATION · AD</Text>
@@ -1064,6 +1022,13 @@ function StickerThemeCard({
   width: number;
   onPress: () => void;
 }) {
+  const first = theme.products[0];
+  const price =
+    first.price === 0 && first.vipIncluded ? "VIP" : priceLabel(first.price);
+  const samePrice = theme.products.every(
+    (item) =>
+      item.price === first.price && item.vipIncluded === first.vipIncluded,
+  );
   return (
     <Pressable
       accessibilityRole="button"
@@ -1085,7 +1050,9 @@ function StickerThemeCard({
         ))}
       </View>
       <Text style={styles.productName}>{stickerPackLabel(theme.pack)}</Text>
-      <Text style={styles.productMeta}>스티커 {theme.products.length}개</Text>
+      <Text style={styles.productMeta}>
+        {samePrice ? price : "개별 가격"} · 스티커 {theme.products.length}개
+      </Text>
     </Pressable>
   );
 }
@@ -1120,7 +1087,7 @@ function StickerCard({
         />
       </View>
       <Text style={styles.productMeta}>
-        {product.isOwned
+        {canUseSticker(product)
           ? "이용 가능"
           : product.vipIncluded
             ? "VIP 이용 가능"
@@ -1138,7 +1105,7 @@ function ProductDetails({
   product,
   width,
   isVip,
-  acquiring,
+
   onBack,
   onBuy,
   onVip,
@@ -1146,7 +1113,7 @@ function ProductDetails({
   product: Product;
   width: number;
   isVip: boolean;
-  acquiring: boolean;
+
   onBack: () => void;
   onBuy: () => void;
   onVip: () => void;
@@ -1157,18 +1124,12 @@ function ProductDetails({
   const stickerName =
     sticker && separator > 0 ? sticker.name.slice(separator + 1) : null;
   const price = "id" in product ? priceLabel(product.price) : product.price;
-  const purchaseDisabled =
-    acquiring ||
-    (sticker !== null && !sticker.vipIncluded && sticker.price > 0);
-  const action = !sticker
-    ? price + " 구매하기"
-    : acquiring
-      ? "받는 중"
-      : sticker.vipIncluded && !isVip
-        ? "VIP 알아보기"
-        : sticker.vipIncluded || sticker.price === 0
-          ? "받기"
-          : "유료 구매 준비 중";
+
+  const showVip =
+    !sticker ||
+    (!isVip && !sticker.isOwned && sticker.vipIncluded && sticker.price > 0);
+  const action =
+    sticker && sticker.price === 0 ? "VIP 알아보기" : price + " 구매하기";
   return (
     <View style={styles.detailScreen}>
       <View style={styles.detailHeader}>
@@ -1223,39 +1184,40 @@ function ProductDetails({
         )}
       </ScrollView>
       <SafeAreaView
-        edges={sticker ? ["bottom"] : []}
-        style={[styles.purchaseBar, sticker && styles.stickerPurchaseBar]}
+        edges={showVip ? [] : ["bottom"]}
+        style={[styles.purchaseBar, !showVip && styles.stickerPurchaseBar]}
       >
-        {sticker?.isOwned ? (
+        {sticker && canUseSticker(sticker) ? (
           <Text style={styles.stickerOwned}>이용 가능</Text>
         ) : (
           <Pressable
             accessibilityRole="button"
-            disabled={purchaseDisabled}
+
             onPress={onBuy}
             style={[
               styles.purchaseButton,
-              sticker
-                ? styles.stickerPurchaseButton
-                : styles.fontPurchaseButton,
-              sticker && purchaseDisabled && styles.stickerPurchaseDisabled,
+              showVip
+                ? styles.fontPurchaseButton
+                : styles.stickerPurchaseButton,
             ]}
           >
             <Text style={styles.purchaseButtonText}>{action}</Text>
           </Pressable>
         )}
       </SafeAreaView>
-      {!sticker && (
-        <Pressable
-          onPress={onVip}
-          style={[
-            styles.purchaseButton,
-            styles.fontPurchaseButton,
-            styles.vipAlt,
-          ]}
-        >
-          <Text style={styles.vipAltText}>VIP 알아보기</Text>
-        </Pressable>
+      {showVip && (
+        <SafeAreaView edges={["bottom"]}>
+          <Pressable
+            onPress={onVip}
+            style={[
+              styles.purchaseButton,
+              styles.fontPurchaseButton,
+              styles.vipAlt,
+            ]}
+          >
+            <Text style={styles.vipAltText}>VIP 알아보기</Text>
+          </Pressable>
+        </SafeAreaView>
       )}
     </View>
   );
@@ -1902,23 +1864,17 @@ const styles = StyleSheet.create({
   },
   collabHero: {
     height: 240,
+    flexDirection: "row",
+    justifyContent: "center",
+    paddingTop: 16,
     position: "relative",
     overflow: "hidden",
     borderRadius: 16,
     backgroundColor: soft,
   },
-  collabHeroStar: {
-    position: "absolute",
-    left: 0,
-    top: 45,
-    width: 185,
-    height: 170,
-  },
-  collabHeroHeart: {
-    position: "absolute",
-    left: 155,
-    top: 20,
-    width: 185,
+  collabHeroFirst: { marginTop: 16 },
+  collabHeroSticker: {
+    width: "46%",
     height: 170,
   },
   collabHeroMark: {
@@ -2221,7 +2177,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   stickerPurchaseButton: { flex: 1 },
-  stickerPurchaseDisabled: { opacity: 0.65 },
+
   stickerOwned: {
     flex: 1,
     paddingVertical: 14,

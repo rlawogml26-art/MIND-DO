@@ -20,18 +20,26 @@ export class StickerPermissionError extends Error {
   }
 }
 
-const ownsProduct = (
-  purchase: Purchase | undefined,
-  isVip: boolean,
-  vipIncluded: boolean,
-) => {
+const ownsProduct = (purchase: Purchase | undefined, isVip: boolean) => {
   if (purchase?.refundedAt) return false;
   return (
     purchase?.acquisitionType === "FREE" ||
     (purchase !== undefined && purchase.paidPrice > 0) ||
-    (isVip && (vipIncluded || purchase?.acquisitionType === "VIP"))
+    (isVip && purchase?.acquisitionType === "VIP")
   );
 };
+
+function stickerAccess(
+  asset: Awaited<ReturnType<typeof repository.findProducts>>[number],
+  isVip: boolean,
+) {
+  const { price, vipIncluded } = asset.pack ?? asset;
+  const isOwned =
+    (isVip && vipIncluded) ||
+    ownsProduct(asset.purchases[0], isVip) ||
+    ownsProduct(asset.pack?.purchases[0], isVip);
+  return { price, vipIncluded, isOwned };
+}
 
 export async function getProducts(userId: number) {
   const [products, isVip] = await Promise.all([
@@ -39,11 +47,12 @@ export async function getProducts(userId: number) {
     repository.hasActiveSubscription(userId, new Date()),
   ]);
   const items = await Promise.all(
-    products.map(async ({ s3Key, purchases, ...product }) => ({
-      ...product,
+    products.map(async (product) => ({
+      id: product.id,
+      name: product.name,
       type: "STICKER" as const,
-      previewUrl: await createPhotoViewUrl(s3Key),
-      isOwned: ownsProduct(purchases[0], isVip, product.vipIncluded),
+      previewUrl: await createPhotoViewUrl(product.s3Key),
+      ...stickerAccess(product, isVip),
     })),
   );
   return { isVip, items };
@@ -122,10 +131,10 @@ async function getStickerAccess(userId: number, stickerIds: readonly number[]) {
   const items = ids.flatMap((stickerId) => {
     const asset = assetsById.get(stickerId);
     if (!asset) return [];
-    const { name, vipIncluded, purchases } = asset;
-    const canUse =
-      isFreeSticker(asset) ||
-      ownsProduct(purchases[0], isVipActive, vipIncluded);
+    const { name } = asset;
+    const access = stickerAccess(asset, isVipActive);
+    const { vipIncluded } = access;
+    const canUse = isFreeSticker(access) || access.isOwned;
     const reason = canUse
       ? null
       : vipIncluded && !isVipActive

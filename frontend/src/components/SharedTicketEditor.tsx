@@ -1228,7 +1228,7 @@ const styles = StyleSheet.create({
   draftCandidates: { flexDirection: "row", gap: 12, marginBottom: 4 },
   draftCandidate: {
     flex: 1,
-    height: 82,
+    minHeight: 82,
     paddingTop: 10,
     paddingBottom: 8,
     alignItems: "center",

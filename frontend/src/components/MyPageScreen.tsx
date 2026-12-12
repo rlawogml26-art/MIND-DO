@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ErrorCode,
-  PROFILE_BIO_MAX,
   PROFILE_NICKNAME_MAX,
   updateProfileRequestSchema,
   type MyTicket,
@@ -40,7 +39,7 @@ import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import TicketRenderer from "./TicketRenderer";
 import { stickerUrisFromImages } from "../lib/ticket-stickers";
-import TicketFlipPreview from "./TicketFlipPreview";
+import { TicketPortraitFrame, TicketPortraitModal } from "./TicketFlipPreview";
 import MonthPicker from "./MonthPicker";
 
 const colors = {
@@ -310,7 +309,6 @@ const bottomNavStyles = StyleSheet.create({
 
 type Profile = {
   nickname: string;
-  introduction: string;
   email: string;
   photoUri: string | null;
 };
@@ -330,27 +328,63 @@ type TicketListEntry = {
   segment: "full" | "shared" | "personal";
 };
 
+function sharedPreview(
+  entry: TicketListEntry,
+  detail: Awaited<ReturnType<typeof getSharedTicketDetail>>,
+): TicketListEntry {
+  const representative = detail.slots.find(
+    (slot) => slot.ticket?.design,
+  )?.ticket;
+
+  return {
+    ...entry,
+    ticket: representative?.design
+      ? {
+          ticketId: representative.ticketId,
+          visitDate: detail.ticketDate,
+          photos: entry.thumbnail
+            ? [{ url: entry.thumbnail, sortOrder: 1 }]
+            : [],
+          memo: null,
+          design: representative.design,
+          stickerImages: [],
+        }
+      : undefined,
+    values: {
+      title: detail.title ?? "",
+      date: detail.ticketDate,
+      groupName: detail.groupName,
+      participants: detail.slots.map((slot) => slot.name),
+    },
+  };
+}
+
+async function loadPreview(entry: TicketListEntry): Promise<TicketListEntry> {
+  if (entry.sharedTicketId)
+    return sharedPreview(
+      entry,
+      await getSharedTicketDetail(entry.sharedTicketId),
+    );
+  if (!entry.ticket) return entry;
+  return { ...entry, ticket: await getPersonalTicket(entry.ticket.ticketId) };
+}
+
 function ArchiveTicketDetail({
-  ticketId,
-  width,
+  entry,
   onClose,
 }: {
-  ticketId: number;
-  width: number;
+  entry: TicketListEntry;
   onClose: () => void;
 }) {
-  const [ticket, setTicket] = useState<Awaited<
-    ReturnType<typeof getPersonalTicket>
-  > | null>(null);
+  const [preview, setPreview] = useState<TicketListEntry>();
   const [error, setError] = useState<"notFound" | "failed" | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [showingBack, setShowingBack] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void getPersonalTicket(ticketId).then(
+    void loadPreview(entry).then(
       (detail) => {
-        if (active) setTicket(detail);
+        if (active) setPreview(detail);
       },
       (failure: unknown) => {
         if (active) {
@@ -365,68 +399,66 @@ function ArchiveTicketDetail({
     return () => {
       active = false;
     };
-  }, [ticketId, attempt]);
+  }, [entry, attempt]);
+
+  if (preview) {
+    const values = preview.values ?? {
+      date: preview.visitDate,
+      groupName: "",
+      participants: [],
+    };
+    if (preview.segment === "shared") {
+      return (
+        <TicketPortraitModal
+          part="stub"
+          ticket={preview.ticket}
+          values={values}
+          onClose={onClose}
+        />
+      );
+    }
+    if (preview.ticket) {
+      return (
+        <TicketPortraitModal
+          part={preview.segment === "personal" ? "body" : undefined}
+          ticket={preview.ticket}
+          values={values}
+          onClose={onClose}
+        />
+      );
+    }
+  }
 
   return (
-    <Modal visible onRequestClose={onClose}>
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.app}>
-          <View style={styles.ticketListHeader}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="내 티켓 목록으로 돌아가기"
-              onPress={onClose}
-              style={styles.ticketListBackButton}
+    <TicketPortraitFrame onClose={onClose}>
+      <View style={styles.archiveStatus}>
+        {error === "notFound" ? (
+          <Text style={styles.ticketListEmpty}>티켓을 찾을 수 없어요.</Text>
+        ) : error ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setError(null);
+              setAttempt((previous) => previous + 1);
+            }}
+          >
+            <Text style={styles.ticketListEmpty}>
+              티켓을 불러오지 못했어요. 다시 시도
+            </Text>
+          </Pressable>
+        ) : (
+          <>
+            <ActivityIndicator size="small" color={colors["brand/primary"]} />
+            <Text
+              accessibilityLiveRegion="polite"
+              style={styles.ticketListLoadingText}
             >
-              <Text style={styles.ticketListBackText}>‹</Text>
-            </Pressable>
-            <Text style={styles.ticketListTitle}>내 티켓</Text>
-          </View>
-          <View style={styles.ticketListLoading}>
-            {ticket ? (
-              <TicketFlipPreview
-                ticket={ticket}
-                values={{
-                  date: ticket.visitDate,
-                  groupName: "",
-                  participants: [],
-                }}
-                width={width}
-                showingBack={showingBack}
-                onPress={() => setShowingBack((previous) => !previous)}
-              />
-            ) : error === "notFound" ? (
-              <Text style={styles.ticketListEmpty}>티켓을 찾을 수 없어요.</Text>
-            ) : error ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setError(null);
-                  setAttempt((previous) => previous + 1);
-                }}
-              >
-                <Text style={styles.ticketListEmpty}>
-                  티켓을 불러오지 못했어요. 다시 시도
-                </Text>
-              </Pressable>
-            ) : (
-              <>
-                <ActivityIndicator
-                  size="small"
-                  color={colors["brand/primary"]}
-                />
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={styles.ticketListLoadingText}
-                >
-                  티켓을 불러오는 중이에요.
-                </Text>
-              </>
-            )}
-          </View>
-        </View>
-      </SafeAreaView>
-    </Modal>
+              티켓을 불러오는 중이에요.
+            </Text>
+          </>
+        )}
+      </View>
+    </TicketPortraitFrame>
   );
 }
 
@@ -442,7 +474,7 @@ export default function MyPageScreen({
   onLogout?: () => void;
 }) {
   const [screen, setScreen] = useState<MyScreen>("profile");
-  const [detailTicketId, setDetailTicketId] = useState<number | null>(null);
+  const [detailEntry, setDetailEntry] = useState<TicketListEntry>();
   const { width: windowWidth } = useWindowDimensions();
   const {
     tickets,
@@ -464,11 +496,10 @@ export default function MyPageScreen({
   useEffect(() => {
     let active = true;
     void getMe().then(
-      ({ name, bio, email, profileImageUrl }) => {
+      ({ name, email, profileImageUrl }) => {
         if (active) {
           setSavedProfile({
             nickname: name,
-            introduction: bio ?? "",
             email,
             photoUri: profileImageUrl,
           });
@@ -540,29 +571,7 @@ export default function MyPageScreen({
               entry.sharedTicketId,
             ).catch(() => null);
             if (!active || !detail) return entry;
-            const representative = detail.slots.find(
-              (slot) => slot.ticket?.design,
-            )?.ticket;
-            if (!representative?.design) return entry;
-            return {
-              ...entry,
-              ticket: {
-                ticketId: representative.ticketId,
-                visitDate: detail.ticketDate,
-                photos: entry.thumbnail
-                  ? [{ url: entry.thumbnail, sortOrder: 1 }]
-                  : [],
-                memo: representative.memo,
-                design: representative.design,
-                stickerImages: representative.stickerImages,
-              },
-              values: {
-                title: detail.title ?? "",
-                date: detail.ticketDate,
-                groupName: detail.groupName,
-                participants: detail.slots.map((slot) => slot.name),
-              },
-            };
+            return sharedPreview(entry, detail);
           }),
         );
         if (active) setSharedTickets(decoratedEntries);
@@ -627,10 +636,9 @@ export default function MyPageScreen({
     if (!savedProfile || !draftProfile || profileBusyRef.current) return;
     const parsed = updateProfileRequestSchema.safeParse({
       nickname: draftProfile.nickname,
-      bio: draftProfile.introduction.trim() || null,
     });
     if (!parsed.success) {
-      Alert.alert("입력 확인", "닉네임과 소개를 확인해 주세요.");
+      Alert.alert("입력 확인", "닉네임을 확인해 주세요.");
       return;
     }
 
@@ -645,11 +653,9 @@ export default function MyPageScreen({
           ? await uploadProfilePhoto(photoUri)
           : null;
       }
-      const { nickname, bio, email, profileImageUrl } =
-        await updateMyProfile(input);
+      const { nickname, email, profileImageUrl } = await updateMyProfile(input);
       setSavedProfile({
         nickname,
-        introduction: bio ?? "",
         email,
         photoUri: profileImageUrl,
       });
@@ -978,10 +984,7 @@ export default function MyPageScreen({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${item.ticket.visitDate} 내 티켓 상세 보기`}
-                  onPress={() => {
-                    if (item.ticket.ticket)
-                      setDetailTicketId(item.ticket.ticket.ticketId);
-                  }}
+                  onPress={() => setDetailEntry(item.ticket)}
                 >
                   {renderTicketCard(item.ticket)}
                 </Pressable>
@@ -1056,17 +1059,27 @@ export default function MyPageScreen({
                     },
                   ]}
                 >
-                  {visibleTickets.map(renderTicketCard)}
+                  {visibleTickets.map((entry) => (
+                    <Pressable
+                      key={entry.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        entry.visitDate + " 공동 티켓 크게 보기"
+                      }
+                      onPress={() => setDetailEntry(entry)}
+                    >
+                      {renderTicketCard(entry)}
+                    </Pressable>
+                  ))}
                 </View>
               ) : null
             }
           />
-          {detailTicketId !== null && (
+          {detailEntry && (
             <ArchiveTicketDetail
-              key={detailTicketId}
-              ticketId={detailTicketId}
-              width={Math.min(windowWidth - 32, 390)}
-              onClose={() => setDetailTicketId(null)}
+              key={detailEntry.key}
+              entry={detailEntry}
+              onClose={() => setDetailEntry(undefined)}
             />
           )}
           {monthPickerOpen && (
@@ -1197,24 +1210,7 @@ export default function MyPageScreen({
                       style={[styles.input, styles.nicknameInput]}
                     />
                   </View>
-                  <View style={styles.field}>
-                    <Text style={styles.label}>소개</Text>
-                    <TextInput
-                      accessibilityLabel="소개"
-                      maxLength={PROFILE_BIO_MAX}
-                      editable={!profileBusy}
-                      value={editingProfile.introduction}
-                      onChangeText={(introduction) => {
-                        setDraftProfile(
-                          (previous) =>
-                            previous && { ...previous, introduction },
-                        );
-                      }}
-                      placeholder="소개 입력"
-                      placeholderTextColor={colors["text/secondary"]}
-                      style={[styles.input, styles.nicknameInput]}
-                    />
-                  </View>
+
                   <View style={styles.field}>
                     <Text style={styles.label}>이메일</Text>
                     <TextInput
@@ -1271,11 +1267,6 @@ export default function MyPageScreen({
                       <Text style={styles.nickname}>
                         {savedProfile.nickname.trim() || "닉네임"}
                       </Text>
-                      {savedProfile.introduction ? (
-                        <Text style={styles.username}>
-                          {savedProfile.introduction}
-                        </Text>
-                      ) : null}
                       <Pressable
                         accessibilityRole="button"
                         onPress={openEditor}
@@ -1643,7 +1634,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors["text/primary"],
   },
-  username: { fontSize: 11, lineHeight: 16, color: colors["text/secondary"] },
   editProfileLink: {
     fontSize: 11,
     lineHeight: 16,
@@ -1928,6 +1918,12 @@ const styles = StyleSheet.create({
   },
   sharedTicketCard: { aspectRatio: 0.5 },
   personalTicketCard: { width: "80%", aspectRatio: 2, alignSelf: "center" },
+  archiveStatus: {
+    backgroundColor: "#FFFFFF",
+    padding: 16,
+    borderRadius: 16,
+    alignItems: "center",
+  },
   savedPersonalCard: { alignSelf: "center" },
   sharedTicketRowViewport: { width: "100%", height: 154, flexGrow: 0 },
   sharedTicketRow: {

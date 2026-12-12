@@ -43,6 +43,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { DESIGN_ASSETS } from "../designs/assets.generated";
 import { useDisplayPhotos } from "../lib/display-photos";
 import { loadImage } from "../lib/skia-image";
+import { useStickerImages } from "../lib/sticker-images";
 import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
 // 개인 티켓 한 장(공동 쪽 + 개인 쪽)을 디자인 파일대로 그린다 (AGENTS.md "티켓 디자인").
@@ -370,33 +371,16 @@ export default function TicketRenderer({
     if (url) stickerUrlById.set(Number(id), url);
   for (const { stickerId, previewUrl } of stickers ?? [])
     if (previewUrl) stickerUrlById.set(stickerId, previewUrl);
-  const stickerUrls = JSON.stringify(
-    showBody
-      ? [
-          ...new Set(
-            (stickers ?? []).flatMap(
-              ({ stickerId }) => stickerUrlById.get(stickerId) ?? [],
-            ),
+  const stickerUrls = showBody
+    ? [
+        ...new Set(
+          (stickers ?? []).flatMap(
+            ({ stickerId }) => stickerUrlById.get(stickerId) ?? [],
           ),
-        ]
-      : [],
-  );
-  const [stickerImages, setStickerImages] =
-    useState<ReadonlyMap<string, SkImage | null>>();
-  useEffect(() => {
-    let active = true;
-    const urls: string[] = JSON.parse(stickerUrls);
-    if (urls.length > 0) {
-      void Promise.all(
-        urls.map(async (url) => [url, await loadImage(url)] as const),
-      ).then((images) => {
-        if (active) setStickerImages(new Map(images));
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [stickerUrls]);
+        ),
+      ]
+    : [];
+  const stickerImage = useStickerImages(stickerUrls);
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
   const stubImg = useTicketImage(stubSource, !back);
@@ -447,10 +431,9 @@ export default function TicketRenderer({
 
   const rotated = lieDown && list.orientation === "vertical";
   // 눕히면 화면에서 가로·세로가 바뀐다
-  const region =
-    part && !back
-      ? DESIGN_LAYOUTS[list.orientation][part]
-      : { x: 0, y: 0, w: list.width, h: list.height };
+  const region = part
+    ? DESIGN_LAYOUTS[list.orientation][part]
+    : { x: 0, y: 0, w: list.width, h: list.height };
   const shownW = rotated ? region.h : region.w;
   const shownH = rotated ? region.w : region.h;
   const scale = width / shownW;
@@ -519,7 +502,7 @@ export default function TicketRenderer({
       case "sticker": {
         if (!showBody) return null;
         const url = stickerUrlById.get(op.stickerId);
-        const image = url ? stickerImages?.get(url) : null;
+        const image = url ? stickerImage(url) : null;
         return image ? (
           <Group
             key={i}
