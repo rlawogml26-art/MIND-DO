@@ -23,6 +23,13 @@ export const findProducts = (userId: number, assetIds?: readonly number[]) =>
     orderBy: { id: "asc" },
     select: {
       ...assetSelect,
+      pack: {
+        select: {
+          price: true,
+          vipIncluded: true,
+          purchases: { where: { userId }, select: purchaseSelect },
+        },
+      },
       purchases: { where: { userId }, select: purchaseSelect },
     },
   });

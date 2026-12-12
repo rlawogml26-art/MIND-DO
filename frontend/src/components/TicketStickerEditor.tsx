@@ -17,7 +17,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { checkStickerPermissions, getStickerProducts } from "../lib/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { checkStickerPermissions, getMe, getStickerProducts } from "../lib/api";
 import {
   stickerPack,
   stickerPackLabel,
@@ -33,9 +34,10 @@ export type StickerDraft = NonNullable<TicketDesign["stickers"]>[number] & {
   name: string;
 };
 
-const categories = ["최근", "소품", "캐릭터", "VIP"] as const;
+const categories = ["최근", "즐겨찾기", "소품", "캐릭터"] as const;
 const characterPacks = new Set(["bold-emoticons-v1", "pixel-chat-v1"]);
 const columns = 3;
+const stickerIconSize = 16;
 export const coralAccent = "#FF7868";
 export const ticketTabBorderColor = "#E7E8EC";
 
@@ -93,6 +95,25 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
   );
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
   const [products, setProducts] = useState<StickerProduct[]>();
+  const [favorites, setFavorites] = useState<number[]>([]);
+  const favoritesKey = useRef("");
+  const saving = useRef(false);
+
+  async function toggleFavorite(id: number) {
+    if (saving.current) return;
+    saving.current = true;
+    const next = favorites.includes(id)
+      ? favorites.filter((value) => value !== id)
+      : [id, ...favorites];
+    try {
+      await AsyncStorage.setItem(favoritesKey.current, JSON.stringify(next));
+      if (mounted.current) setFavorites(next);
+    } catch {
+      Alert.alert("즐겨찾기를 저장하지 못했어요.");
+    } finally {
+      saving.current = false;
+    }
+  }
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [checking, setChecking] = useState(false);
@@ -108,9 +129,20 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
 
   useEffect(() => {
     let active = true;
-    void getStickerProducts()
-      .then(({ items }) => {
-        if (active) setProducts(items);
+    void Promise.all([getStickerProducts(), getMe()])
+      .then(async ([{ items }, { userId }]) => {
+        const key = "sticker-favorites:" + userId;
+        const saved: unknown = JSON.parse(
+          (await AsyncStorage.getItem(key)) ?? "[]",
+        );
+        if (!active) return;
+        favoritesKey.current = key;
+        setFavorites(
+          Array.isArray(saved)
+            ? [...new Set<number>(saved.filter(Number.isSafeInteger))]
+            : [],
+        );
+        setProducts(items);
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -120,20 +152,21 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
     };
   }, [attempt]);
 
-  const categoryProducts =
+  const orderedIds =
     category === "최근"
-      ? recentIds.flatMap(
-          (id) => products?.filter((product) => product.id === id) ?? [],
-        )
-      : (products?.filter((product) => {
-          if (category === "VIP") return product.vipIncluded;
-          const pack = stickerPack(product);
-          const character = pack !== null && characterPacks.has(pack);
-          return (
-            !product.vipIncluded &&
-            (category === "캐릭터" ? character : !character)
-          );
-        }) ?? []);
+      ? recentIds
+      : category === "즐겨찾기"
+        ? favorites
+        : null;
+  const categoryProducts = orderedIds
+    ? orderedIds.flatMap(
+        (id) => products?.filter((item) => item.id === id) ?? [],
+      )
+    : (products?.filter((product) => {
+        const pack = stickerPack(product);
+        const character = pack !== null && characterPacks.has(pack);
+        return category === "캐릭터" ? character : !character;
+      }) ?? []);
   const packs = new Set(categoryProducts.map(stickerPack));
   packs.delete(null);
   const visible = selectedPack
@@ -272,6 +305,19 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
                         style={styles.sticker}
                       />
                     </Pressable>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{
+                        checked: favorites.includes(item.id),
+                      }}
+                      accessibilityLabel={item.name + " 즐겨찾기"}
+                      onPress={() => void toggleFavorite(item.id)}
+                      style={styles.favorite}
+                    >
+                      <Text style={styles.star} allowFontScaling={false}>
+                        {favorites.includes(item.id) ? "★" : "☆"}
+                      </Text>
+                    </Pressable>
                   </View>
                 ))}
               </View>
@@ -281,7 +327,9 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
           <Text style={styles.message}>
             {category === "최근"
               ? "최근에 사용한 스티커가 없어요."
-              : "이 분류에 등록된 스티커가 없어요."}
+              : category === "즐겨찾기"
+                ? "스티커 왼쪽 위의 별을 눌러 즐겨찾기에 추가해 보세요."
+                : "이 분류에 등록된 스티커가 없어요."}
           </Text>
         )}
       </ScrollView>
@@ -481,8 +529,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 5,
   },
+  favorite: {
+    position: "absolute",
+    left: 5,
+    top: 0,
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingBottom: 6,
+  },
+  star: { fontSize: stickerIconSize, lineHeight: 20, color: "#FFDA59" },
   tile: {
     backgroundColor: stickerPreviewBackground,
+    paddingTop: 24,
+    paddingBottom: 4,
     width: "100%",
     maxWidth: 100,
     aspectRatio: 1,
