@@ -23,7 +23,10 @@ import {
   Image,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import {
   ApiError,
@@ -67,8 +70,9 @@ function BottomNavigation({
   activeTab: BottomTab;
   onSelect: (tab: BottomTab) => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={bottomNavStyles.outer}>
+    <View style={[bottomNavStyles.outer, { paddingBottom: 4 + insets.bottom }]}>
       <View style={bottomNavStyles.bar}>
         {(
           [
@@ -152,7 +156,6 @@ const bottomNavStyles = StyleSheet.create({
   outer: {
     paddingHorizontal: 12,
     paddingTop: 4,
-    paddingBottom: 4,
     backgroundColor: "#FFFFFF",
   },
   bar: {

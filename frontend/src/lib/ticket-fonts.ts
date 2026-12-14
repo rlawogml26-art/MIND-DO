@@ -12,7 +12,7 @@ import paperlogy from "../../assets/fonts/Paperlogy-Regular.ttf";
 
 // 앱에 파일로 넣은 글꼴 (12/2 확정). 용량 때문에 글꼴마다 한 굵기만 넣는다 (6개 약 19MB).
 // 티켓 렌더러(Skia)는 기기 글꼴과 따로 글꼴을 등록해야 해서, 앱이 켜져 있는 동안 한 번만 읽어 모든 티켓이 같이 쓴다
-const FONT_FILES: Partial<Record<DesignFontId, number>> = {
+export const FONT_FILES: Partial<Record<DesignFontId, number>> = {
   paperlogy,
   chai_hwaljjak: chaiHwaljjak,
   incheon_himchan: incheonHimchan,

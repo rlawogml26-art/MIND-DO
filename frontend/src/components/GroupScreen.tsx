@@ -173,8 +173,9 @@ function BottomNavigation({
   activeTab: BottomTab;
   onSelect: (tab: BottomTab) => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={bottomNavStyles.outer}>
+    <View style={[bottomNavStyles.outer, { paddingBottom: 4 + insets.bottom }]}>
       <View style={bottomNavStyles.bar}>
         {(
           [
@@ -255,7 +256,6 @@ const bottomNavStyles = StyleSheet.create({
   outer: {
     paddingHorizontal: 12,
     paddingTop: 4,
-    paddingBottom: 4,
     backgroundColor: "#FFFFFF",
   },
   bar: {
