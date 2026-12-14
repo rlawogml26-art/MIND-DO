@@ -1,4 +1,4 @@
-import BottomNavigation from "./BottomNavigation";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ErrorCode,
@@ -1127,6 +1127,7 @@ export default function MyPageScreen({
                 </View>
               </>
             )}
+            {!isEditing && <BottomNavigationSpacer />}
           </ScrollView>
           {!isEditing && (
             <BottomNavigation

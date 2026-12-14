@@ -1,4 +1,4 @@
-import BottomNavigation from "./BottomNavigation";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   SLOT_STATUS_COMPLETED,
   SLOT_STATUS_EMPTY,
@@ -642,6 +642,7 @@ export default function HomeScreen({
                   </Text>
                 </Pressable>
               )}
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="home"
@@ -881,6 +882,7 @@ export default function HomeScreen({
                   </Pressable>
                 )}
               </View>
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="home"

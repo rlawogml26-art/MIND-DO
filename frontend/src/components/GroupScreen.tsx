@@ -1,4 +1,4 @@
-import BottomNavigation from "./BottomNavigation";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   ErrorCode,
   GROUP_ROLE_LEADER,
@@ -2121,6 +2121,7 @@ export default function GroupScreen({
                   </Text>
                 )}
               </View>
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="group"
@@ -2335,6 +2336,7 @@ export default function GroupScreen({
                       </Text>
                     )}
                   </View>
+                  <BottomNavigationSpacer />
                 </ScrollView>
                 <BottomNavigation
                   activeTab="group"

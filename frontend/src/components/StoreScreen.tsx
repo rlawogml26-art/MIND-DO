@@ -1,4 +1,4 @@
-import BottomNavigation from "./BottomNavigation";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import { DESIGN_FONT_LABELS, type DesignFontId } from "@mind-do/shared";
 import { useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
@@ -329,6 +329,7 @@ export default function StoreScreen({
                 />
               )}
             </View>
+            <BottomNavigationSpacer />
           </ScrollView>
           <BottomNavigation
             activeTab="store"
@@ -590,6 +591,7 @@ function NewArrivalsScreen({
             ))}
           </View>
         )}
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"
@@ -665,6 +667,7 @@ function CollaborationScreen({
         >
           <Text style={styles.collabStoreButtonText}>스티커 스토어</Text>
         </Pressable>
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"
@@ -894,6 +897,7 @@ function DesignStoreScreen({
             <Text style={styles.catalogVipButtonText}>VIP 혜택 보기</Text>
           </Pressable>
         </View>
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"

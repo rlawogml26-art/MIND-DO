@@ -26,6 +26,14 @@ const tabs = [
 ] as const;
 type BottomTab = (typeof tabs)[number]["key"];
 
+const barHeight = 68;
+const bottomGap = 4;
+
+export function BottomNavigationSpacer() {
+  const { bottom } = useSafeAreaInsets();
+  return <View style={{ height: barHeight + bottomGap + bottom }} />;
+}
+
 export default function BottomNavigation({
   activeTab,
   onSelect,
@@ -35,7 +43,10 @@ export default function BottomNavigation({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.outer, { paddingBottom: 4 + insets.bottom }]}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.outer, { bottom: bottomGap + insets.bottom }]}
+    >
       <View style={styles.bar}>
         {tabs.map(({ key, label, path }) => {
           const selected = key === activeTab;
@@ -77,9 +88,9 @@ export default function BottomNavigation({
   );
 }
 const styles = StyleSheet.create({
-  outer: { paddingHorizontal: 12, paddingTop: 4 },
+  outer: { position: "absolute", left: 12, right: 12 },
   bar: {
-    minHeight: 68,
+    minHeight: barHeight,
     flexDirection: "row",
     borderRadius: 18,
     backgroundColor: "#FFFFFF",
