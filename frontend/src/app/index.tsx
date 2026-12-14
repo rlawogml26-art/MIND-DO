@@ -2,6 +2,7 @@ import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { router, useLocalSearchParams } from "expo-router";
 import HomeScreen from "../components/HomeScreen";
 import MyPageScreen from "../components/MyPageScreen";
 import StoreScreen from "../components/StoreScreen";
@@ -46,6 +47,21 @@ function AppContent() {
   }, []);
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
+  // 초대 링크로 앱이 열리면 +native-intent가 ?invite={토큰}을 붙여 준다.
+  // 로그인 전이면 토큰을 들고 있다가, 로그인한 뒤 그룹 화면에서 참여 화면을 연다
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const [pendingInvite, setPendingInvite] = useState<string | null>(null);
+  useEffect(() => {
+    if (!invite) return;
+    setPendingInvite(invite);
+    router.setParams({ invite: undefined });
+  }, [invite]);
+  useEffect(() => {
+    if (user && pendingInvite) {
+      setHomeTicket(null);
+      setScreen("group");
+    }
+  }, [user, pendingInvite]);
   const [homeTicket, setHomeTicket] = useState<{
     groupId: string;
     date: string;
@@ -207,6 +223,8 @@ function AppContent() {
             onGroupLeft={handleGroupLeft}
             currentUserId={user.userId}
             homeTicket={homeTicket}
+            inviteToken={pendingInvite}
+            onInviteHandled={() => setPendingInvite(null)}
           />
         </View>
       )}
