@@ -77,22 +77,20 @@ export default function BottomNavigation({
   );
 }
 const styles = StyleSheet.create({
-  outer: { paddingHorizontal: 12, paddingTop: 4, backgroundColor: "#FFFFFF" },
+  outer: { paddingHorizontal: 12, paddingTop: 4 },
   bar: {
     minHeight: 68,
     flexDirection: "row",
     borderRadius: 18,
     backgroundColor: "#FFFFFF",
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: "#E3E7EF",
+    borderWidth: 1,
+    overflow: "hidden",
   },
   item: {
     flex: 1,
-    paddingTop: 10,
-    paddingBottom: 14,
+    paddingTop: 9,
+    paddingBottom: 13,
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
@@ -104,7 +102,7 @@ const styles = StyleSheet.create({
   activeLabel: { fontWeight: "700" },
   indicator: {
     position: "absolute",
-    bottom: 5,
+    bottom: 4,
     width: 18,
     height: 3,
     borderRadius: 2,
