@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moodTagSchema } from "../mood-tags.js";
+import { STICKER_PACK_CODES } from "../sticker-packs.js";
 import {
   DESIGN_CATEGORIES,
   DESIGN_FONT_IDS,
@@ -172,6 +173,9 @@ export const designFileSchema = z
     tags: z.array(moodTagSchema).min(1).max(5),
     // 사진 색과 어울리는지 코드가 비교하는 대표 색
     mainColor: hex,
+    // 이 디자인에 맞춰 만든 스티커 팩 (12/14). 이 디자인을 고르면 꾸미기 화면이 이 팩 스티커를 맨 위에 보여 준다.
+    // 스티커와 맞춰 만들지 않은 디자인은 비워 둔다. 초안을 고르는 점수에는 쓰지 않는다
+    stickerPack: z.enum(STICKER_PACK_CODES).optional(),
     // 사진이 티켓 밖으로 나가지 않게 자르는 바깥 모양
     shape: z.object({
       cornerRadius: z.number().min(0).max(80).default(24),
