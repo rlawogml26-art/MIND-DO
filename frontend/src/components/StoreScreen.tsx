@@ -805,9 +805,30 @@ function DesignStoreScreen({
           </>
         ) : (
           <>
-            <Text style={styles.filterTitle}>분위기·느낌</Text>
+            <View style={styles.moodHeading}>
+              <Text style={styles.filterTitle}>분위기·느낌</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: fontMood === "전체" }}
+                onPress={() => setFontMood("전체")}
+                hitSlop={6}
+                style={[
+                  styles.allMoods,
+                  fontMood === "전체" && styles.moodChipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.moodChipText,
+                    fontMood === "전체" && styles.moodChipTextActive,
+                  ]}
+                >
+                  전체
+                </Text>
+              </Pressable>
+            </View>
             <View style={styles.moodGrid}>
-              {["전체", ...Object.keys(fontMoods)].map((mood) => (
+              {Object.keys(fontMoods).map((mood) => (
                 <Pressable
                   key={mood}
                   accessibilityRole="button"
@@ -1578,30 +1599,44 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
     fontSize: 12,
   },
-  filterTitle: {
-    color: ink,
-    fontSize: 11,
-    fontWeight: "600",
-    marginTop: 2,
-    marginBottom: 8,
+  moodHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  filterTitle: { color: ink, fontSize: 14, fontWeight: "600" },
+  allMoods: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#D8E0F0",
   },
   moodGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 20,
   },
   moodChip: {
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: 9,
+    flexBasis: "45%",
+    flexGrow: 1,
+    minHeight: 42,
+    paddingVertical: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: "#D8E0F0",
     alignItems: "center",
     justifyContent: "center",
   },
   moodChipActive: { backgroundColor: blue, borderColor: blue },
-  moodChipText: { color: blue, fontSize: 12 },
+  moodChipText: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: "500",
+    textAlign: "center",
+  },
   moodChipTextActive: { color: "white", fontWeight: "600" },
   fontUsageHint: {
     color: muted,
