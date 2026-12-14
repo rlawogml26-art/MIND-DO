@@ -1,3 +1,4 @@
+import HomeNavIcon from "./HomeNavIcon";
 import { DESIGN_FONT_LABELS, type DesignFontId } from "@mind-do/shared";
 import { useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
@@ -1261,14 +1262,7 @@ function BottomNavigation({
 function NavIcon({ tab }: { tab: StoreTab }) {
   return (
     <View style={styles.navIcon}>
-      {tab === "home" && (
-        <>
-          <View style={styles.homeRoof} />
-          <View style={styles.homeBody}>
-            <View style={styles.homeDoor} />
-          </View>
-        </>
-      )}
+      {tab === "home" && <HomeNavIcon />}
       {tab === "group" && (
         <View style={styles.ticketIcon}>
           <View style={styles.ticketHoleLeft} />
@@ -1927,36 +1921,6 @@ const styles = StyleSheet.create({
     height: 24,
     alignItems: "center",
     justifyContent: "center",
-  },
-  homeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 11,
-    height: 11,
-    borderTopWidth: 1.8,
-    borderLeftWidth: 1.8,
-    borderColor: "#767A85",
-    transform: [{ rotate: "45deg" }],
-  },
-  homeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 14,
-    height: 11,
-    borderWidth: 1.8,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  homeDoor: {
-    width: 3,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
   },
   ticketIcon: {
     width: 28,
