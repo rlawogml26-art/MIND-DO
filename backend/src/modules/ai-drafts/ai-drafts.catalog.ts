@@ -20,6 +20,10 @@ export const TAG_MATCH_SCORE = 1;
 export const COLOR_SCORE_WEIGHT = 0.8;
 export const MOOD_CLASH_PENALTY = 2;
 
+// 초안 3개를 뽑는 후보 수 (12/14). 점수 상위 이만큼 안에서 순위가 높을수록 잘 뽑히게 무작위로 3개를 고른다.
+// 점수 1~3등만 고정으로 주면 비슷한 사진에는 늘 같은 3개가 나와서, 어울리는 후보 안에서 매번 조합이 달라지게 한다
+export const DRAFT_CANDIDATE_POOL = 6;
+
 // OKLab 거리가 이 값 이상이면 색 점수 0. 0이면 1
 export const COLOR_DISTANCE_MAX = 0.5;
 
