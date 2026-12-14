@@ -7,7 +7,15 @@ import {
 import { isLoaded, useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
 import { useEffect, useState, type ReactNode } from "react";
-import { getStickerProducts } from "../lib/api";
+import type { getStickerProducts } from "../lib/api";
+import { Image as StickerImage } from "expo-image";
+import { stickerSource, stickerPreviewSource } from "../lib/sticker-images";
+import {
+  cachedStickerCatalog,
+  storeStickers,
+  themePreviews,
+  loadStickerCatalog,
+} from "../lib/sticker-catalog";
 import {
   canUseSticker,
   priceLabel,
@@ -110,12 +118,14 @@ export default function StoreScreen({
     "store" | "arrivals" | "catalog" | "collaboration" | "theme"
   >("store");
   const [selection, setSelection] = useState<Product | null>(null);
-  const [catalog, setCatalog] = useState<StickerCatalog | "error" | null>(null);
+  const [catalog, setCatalog] = useState<StickerCatalog | "error" | null>(
+    () => cachedStickerCatalog() ?? null,
+  );
   const [catalogAttempt, setCatalogAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void getStickerProducts().then(
+    void loadStickerCatalog().then(
       (result) => {
         if (active) setCatalog(result);
       },
@@ -129,21 +139,8 @@ export default function StoreScreen({
   }, [catalogAttempt]);
 
   const stickerProducts = catalog && catalog !== "error" ? catalog.items : [];
-  const themes = new Map<string | null, StickerTheme>();
-  for (const product of stickerProducts) {
-    const pack = stickerPack(product);
-    const theme = themes.get(pack);
-    if (theme) {
-      theme.products.push(product);
-    } else {
-      themes.set(pack, { pack, products: [product] });
-    }
-  }
-  const stickerThemes = [...themes.values()];
-  const featured = themes.get("pastel-jelly-v1")?.products;
-  const collaborationStickers = (
-    featured && featured.length >= 2 ? featured : stickerProducts
-  ).slice(0, 2);
+  const { themes, stickerThemes, homeThemes, collaborationStickers } =
+    storeStickers(stickerProducts);
   const isVip = catalog !== "error" && catalog?.isVip === true;
 
   const selectedProduct =
@@ -151,7 +148,7 @@ export default function StoreScreen({
       ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
       : selection;
   function reloadCatalog() {
-    setCatalog(null);
+    setCatalog((previous) => (previous === "error" ? null : previous));
     setCatalogAttempt((attempt) => attempt + 1);
   }
 
@@ -305,7 +302,7 @@ export default function StoreScreen({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.productRow}
               >
-                {stickerThemes.slice(0, 2).map((theme) => (
+                {homeThemes.map((theme) => (
                   <StickerThemeCard
                     key={theme.pack ?? ""}
                     theme={theme}
@@ -470,11 +467,12 @@ function CollaborationAdCard({
       <Text style={styles.collabAdCopy}>일상에 더하는 작은 취향</Text>
       <View style={styles.collabAdArtRow}>
         {stickers.map((item) => (
-          <Image
+          <StickerImage
             key={item.id}
-            source={{ uri: item.previewUrl }}
+            source={stickerPreviewSource(item.previewUrl)}
+            cachePolicy="memory-disk"
             style={styles.collabAdArt}
-            resizeMode="contain"
+            contentFit="contain"
           />
         ))}
       </View>
@@ -653,14 +651,15 @@ function CollaborationScreen({
       >
         <View style={[styles.collabHero, { width: width - 48 }]}>
           {stickers.map((item, index) => (
-            <Image
+            <StickerImage
               key={item.id}
-              source={{ uri: item.previewUrl }}
+              source={stickerSource(item.previewUrl)}
+              cachePolicy="memory-disk"
               style={[
                 styles.collabHeroSticker,
                 index === 0 && styles.collabHeroFirst,
               ]}
-              resizeMode="contain"
+              contentFit="contain"
             />
           ))}
           <Text style={styles.collabHeroMark}>MEMO:RE × ARTIST</Text>
@@ -973,12 +972,13 @@ function StickerThemeCard({
       ]}
     >
       <View style={styles.catalogStickerPreview}>
-        {theme.products.slice(0, 4).map((product) => (
-          <Image
+        {themePreviews(theme).map((product) => (
+          <StickerImage
             key={product.id}
-            source={{ uri: product.previewUrl }}
+            source={stickerPreviewSource(product.previewUrl)}
+            cachePolicy="memory-disk"
             style={styles.themePreviewImage}
-            resizeMode="contain"
+            contentFit="contain"
           />
         ))}
       </View>
@@ -1013,10 +1013,11 @@ function StickerCard({
       ]}
     >
       <View style={styles.stickerPreview}>
-        <Image
-          source={{ uri: product.previewUrl }}
+        <StickerImage
+          source={stickerSource(product.previewUrl)}
+          cachePolicy="memory-disk"
           style={styles.stickerImage}
-          resizeMode="contain"
+          contentFit="contain"
         />
       </View>
       <Text style={styles.productMeta}>
@@ -1100,10 +1101,11 @@ function ProductDetails({
         ) : (
           <View style={styles.stickerGallery}>
             <View style={styles.detailStickerPreview}>
-              <Image
-                source={{ uri: product.previewUrl }}
+              <StickerImage
+                source={stickerSource(product.previewUrl)}
+                cachePolicy="memory-disk"
                 style={styles.detailStickerImage}
-                resizeMode="contain"
+                contentFit="contain"
               />
             </View>
             {product.vipIncluded && !sticker?.isOwned && (

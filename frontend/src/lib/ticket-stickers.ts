@@ -1,11 +1,11 @@
 import type { MyTicket, StickerInkBounds } from "@mind-do/shared";
 import { AlphaType, ColorType } from "@shopify/react-native-skia";
-import { loadImage } from "./skia-image";
+import { loadSticker } from "./sticker-images";
 
 export async function readStickerInkBounds(
   uri: string,
 ): Promise<StickerInkBounds | undefined> {
-  const image = await loadImage(uri);
+  const image = await loadSticker(uri);
   if (!image) return;
   try {
     const width = image.width();
@@ -45,8 +45,6 @@ export async function readStickerInkBounds(
     };
   } catch {
     return undefined;
-  } finally {
-    image.dispose();
   }
 }
 

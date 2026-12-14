@@ -1,3 +1,5 @@
+import { PixelRatio } from "react-native";
+import { Image, type ImageRef } from "expo-image";
 import type { SkImage } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
 import { createImageCache, loadImage } from "./skia-image";
@@ -10,11 +12,59 @@ const imageKey = (url: string) =>
   /^https?:\/\//.test(url) ? url.split("?")[0] : url;
 
 export function clearStickerImageCache() {
+  previews.clear();
   images.clear();
   pending.clear();
 }
 
-function loadSticker(url: string) {
+export const stickerSource = (uri: string) => ({
+  uri,
+  cacheKey: imageKey(uri),
+});
+
+// 첫 화면에 보이는 작은 그림만 준비하고 원본 크기가 필요한 상세 화면과 구분한다.
+const previews = new Map<string, { image?: ImageRef }>();
+export function prepareStickerPreviews(urls: string[]) {
+  const keys = new Set(urls.map(imageKey));
+  for (const key of previews.keys()) if (!keys.has(key)) previews.delete(key);
+  const size = PixelRatio.getPixelSizeForLayoutSize(90);
+  for (const url of urls) {
+    const key = imageKey(url);
+    if (previews.has(key)) continue;
+    const entry: { image?: ImageRef } = {};
+    previews.set(key, entry);
+    void Image.loadAsync(stickerSource(url), {
+      maxWidth: size,
+      maxHeight: size,
+    }).then(
+      (image) => {
+        entry.image = image;
+      },
+      () => {
+        if (previews.get(key) === entry) previews.delete(key);
+      },
+    );
+  }
+}
+
+export function stickerPreviewSource(url: string) {
+  return previews.get(imageKey(url))?.image ?? stickerSource(url);
+}
+
+async function readSticker(url: string, key: string) {
+  if (/^https?:\/\//.test(url)) {
+    const path = await Image.getCachePathAsync(key).catch(() => null);
+    if (path) {
+      const image = await loadImage(
+        path.startsWith("file:") ? path : "file://" + path,
+      );
+      if (image) return image;
+    }
+  }
+  return loadImage(url);
+}
+
+export function loadSticker(url: string) {
   const key = imageKey(url);
   const cached = images.get(key);
   if (cached) {
@@ -23,7 +73,7 @@ function loadSticker(url: string) {
   }
   const current = pending.get(key);
   if (current) return current;
-  const request = loadImage(url).then((image) => {
+  const request = readSticker(url, key).then((image) => {
     // 로그아웃 전에 시작한 요청으로 캐시가 다시 채워지지 않게 한다.
     if (pending.get(key) === request) {
       pending.delete(key);

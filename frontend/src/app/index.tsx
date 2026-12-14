@@ -18,6 +18,10 @@ import GroupScreen, {
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
+import {
+  clearStickerCatalog,
+  loadStickerCatalog,
+} from "../lib/sticker-catalog";
 import { clearStickerImageCache } from "../lib/sticker-images";
 
 type RootScreen = "home" | "group" | "my" | "store";
@@ -50,6 +54,12 @@ function AppContent() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    // 스토어 진입 전 목록을 준비한다. 실패하면 스토어에서 다시 시도한다.
+    void loadStickerCatalog().catch(() => {});
+  }, [user]);
+
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
   // 초대 링크로 앱이 열리면 +native-intent가 ?invite={토큰}을 붙여 준다.
@@ -112,6 +122,8 @@ function AppContent() {
           setGroups([]);
           setHomeTicket(null);
           setIssuedTickets(undefined);
+          clearStickerCatalog();
+          clearStickerImageCache();
           setUser(null);
           Alert.alert("로그인 만료", "다시 로그인해 주세요.");
           return;
@@ -127,6 +139,7 @@ function AppContent() {
   // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
   const handleLogout = () => {
     clearDisplayPhotoCache();
+    clearStickerCatalog();
     clearStickerImageCache();
     void logout()
       .catch(() => {})
