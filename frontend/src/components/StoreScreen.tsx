@@ -169,7 +169,7 @@ export default function StoreScreen({
       ? (stickerProducts.find((item) => item.id === selection.id) ?? selection)
       : selection;
   function reloadCatalog() {
-    setCatalog(null);
+    setCatalog((previous) => (previous === "error" ? null : previous));
     setCatalogAttempt((attempt) => attempt + 1);
   }
 

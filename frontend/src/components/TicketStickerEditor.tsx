@@ -21,6 +21,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { stickerSource } from "../lib/sticker-images";
 import {
+  cachedStickerCatalog,
   loadStickerCatalog,
   clearStickerCatalog,
 } from "../lib/sticker-catalog";
@@ -106,14 +107,16 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
     recentIds.length > 0 ? "최근" : "소품",
   );
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
-  const [products, setProducts] = useState<StickerProduct[]>();
+  const [products, setProducts] = useState<StickerProduct[] | undefined>(
+    () => cachedStickerCatalog()?.items,
+  );
   const [locked, setLocked] = useState<StickerProduct>();
   const [favorites, setFavorites] = useState<number[]>([]);
   const favoritesKey = useRef("");
   const saving = useRef(false);
 
   async function toggleFavorite(id: number) {
-    if (saving.current) return;
+    if (saving.current || !favoritesKey.current) return;
     saving.current = true;
     const next = favorites.includes(id)
       ? favorites.filter((value) => value !== id)

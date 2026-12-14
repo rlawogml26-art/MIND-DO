@@ -4,7 +4,7 @@ type Catalog = Awaited<ReturnType<typeof getStickerProducts>>;
 let cached: { catalog: Catalog; expiresAt: number } | undefined;
 let pending: Promise<Catalog> | undefined;
 
-// S3 서명 중 가장 먼저 만료되는 시각까지만 목록을 메모리에서 공유한다.
+// 가장 먼저 만료되는 서명을 기준으로 목록을 갱신한다.
 function expiresAt(uri: string) {
   const query = new URL(uri).searchParams;
   const date = query
@@ -22,13 +22,13 @@ export function clearStickerCatalog() {
 }
 
 export function cachedStickerCatalog() {
-  if (cached && Date.now() >= cached.expiresAt) cached = undefined;
+  // 새 링크를 받는 동안에도 화면에는 이전 목록과 캐시된 그림을 보여 준다.
   return cached?.catalog;
 }
 
 export function loadStickerCatalog() {
-  const catalog = cachedStickerCatalog();
-  if (catalog) return Promise.resolve(catalog);
+  if (cached && Date.now() < cached.expiresAt)
+    return Promise.resolve(cached.catalog);
   if (pending) return pending;
   const request = getStickerProducts()
     .then((result) => {
