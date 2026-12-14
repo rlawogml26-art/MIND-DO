@@ -38,6 +38,11 @@ let pending: Promise<Catalog> | undefined;
 // 가장 먼저 만료되는 서명을 기준으로 목록을 갱신한다.
 function expiresAt(uri: string) {
   const query = new URL(uri).searchParams;
+  // CloudFront는 만료 시각을 Unix 초로, S3는 서명 시각과 유효 기간으로 전달한다.
+  const cloudFront = Number(query.get("Expires"));
+  if (Number.isSafeInteger(cloudFront) && cloudFront > 0)
+    return cloudFront * 1000;
+
   const date = query
     .get("X-Amz-Date")
     ?.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/);
