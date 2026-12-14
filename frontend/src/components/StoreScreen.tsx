@@ -1,3 +1,11 @@
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
+import {
+  DESIGN_FONT_IDS,
+  DESIGN_FONT_LABELS,
+  type DesignFontId,
+} from "@mind-do/shared";
+import { isLoaded, useFonts } from "expo-font";
+import { FONT_FILES } from "../lib/ticket-fonts";
 import { useEffect, useState, type ReactNode } from "react";
 import { getStickerProducts } from "../lib/api";
 import {
@@ -17,22 +25,21 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextStyle,
   View,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type StoreTab = "home" | "group" | "store" | "my";
 type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
 type StickerProduct = StickerCatalog["items"][number];
 type FontProduct = {
   kind: "font";
   name: string;
-  price: string;
-  description: string;
-  sample: string;
-  vip: boolean;
+  family: DesignFontId;
+  file: number;
 };
+
 type Product = StickerProduct | FontProduct;
 type StickerTheme = {
   pack: string | null;
@@ -56,37 +63,19 @@ const muted = "#767A85";
 const soft = "#F4F5F7";
 const stickerPreviewBackground = "#697386";
 
-const fontProducts = [
-  {
-    name: "모리 둥근 글씨",
-    sample: "오늘의 기억을\n오래 간직해요",
-    description: "부드럽고 둥근 느낌의 폰트",
-  },
-  {
-    name: "기록의 온도",
-    sample: "우리의 순간을\n차곡차곡 기록",
-    description: "차분한 분위기의 기록용 폰트",
-  },
-];
-const catalogFonts = [
-  {
-    name: "오늘의 명조",
-    sample: "오늘을\n기억해",
-    description: "차분한 명조체 폰트",
-  },
-  {
-    name: "메모 산스",
-    sample: "소중한\n우리의 날",
-    description: "또렷하고 단정한 산스 폰트",
-  },
-];
-const fontMoods = [
-  "깔끔·모던",
-  "귀여움·발랄함",
-  "감성·손글씨",
-  "강렬·굵음",
-  "고급·차분함",
-];
+const fontProducts: FontProduct[] = DESIGN_FONT_IDS.flatMap((family) => {
+  const file = FONT_FILES[family];
+  return file === undefined
+    ? []
+    : [{ kind: "font", family, file, name: DESIGN_FONT_LABELS[family] }];
+});
+
+const fontMoods: Record<string, readonly DesignFontId[]> = {
+  "깔끔·모던": ["paperlogy"],
+  "귀여움·발랄함": ["tteokbokki", "ownglyph_okticon"],
+  "감성·손글씨": ["ownglyph_daisy"],
+  "강렬·굵음": ["incheon_himchan", "chai_hwaljjak"],
+};
 
 export default function StoreScreen({
   onOpenHome,
@@ -229,8 +218,6 @@ export default function StoreScreen({
   };
   const restore = () =>
     Alert.alert("구매 복원", "스토어 구매 복원 기능을 준비하고 있어요.");
-  const purchase = (name: string) =>
-    Alert.alert("구매", `${name} 결제 기능을 준비하고 있어요.`);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -277,7 +264,7 @@ export default function StoreScreen({
               />
               <Text style={styles.vipEyebrow}>MEMO:RE VIP</Text>
               <Text style={styles.vipHeadline}>모든 디자인 제한 없이</Text>
-              <Text style={styles.vipDescription}>프리미엄 스티커와 폰트</Text>
+              <Text style={styles.vipDescription}>프리미엄 스티커</Text>
               <View style={styles.vipActionRow}>
                 <Pressable
                   accessibilityRole="button"
@@ -334,32 +321,15 @@ export default function StoreScreen({
                 </Pressable>
               </View>
               <View style={styles.fontRow}>
-                {fontProducts.map((font, index) => (
+                {fontProducts.map((font) => (
                   <Pressable
-                    key={font.name}
-                    onPress={() =>
-                      openProduct({
-                        name: font.name,
-                        price: "₩2,900",
-                        description: font.description,
-
-                        vip: true,
-                        kind: "font",
-                        sample: font.sample,
-                      })
-                    }
+                    key={font.family}
+                    onPress={() => openProduct(font)}
                     style={[styles.fontCard, { width: cardWidth }]}
                   >
-                    <Text
-                      style={[
-                        styles.fontSample,
-                        index === 1 && styles.fontSampleSerif,
-                      ]}
-                    >
-                      {font.sample}
-                    </Text>
+                    <FontSample font={font} style={styles.fontSample} />
                     <Text style={styles.fontName}>{font.name}</Text>
-                    <Text style={styles.fontPrice}>₩2,900</Text>
+                    <Text style={styles.fontPrice}>기본 제공</Text>
                   </Pressable>
                 ))}
               </View>
@@ -370,6 +340,7 @@ export default function StoreScreen({
                 />
               )}
             </View>
+            <BottomNavigationSpacer />
           </ScrollView>
           <BottomNavigation
             activeTab="store"
@@ -465,13 +436,10 @@ export default function StoreScreen({
           onBack={() => setPage(productReturnPage)}
           isVip={isVip}
 
-          onBuy={() =>
-            "id" in selectedProduct
-              ? selectedProduct.price > 0
-                ? confirmStickerPurchase(selectedProduct)
-                : openVip()
-              : purchase(selectedProduct.name)
+          onBuy={(sticker) =>
+            sticker.price > 0 ? confirmStickerPurchase(sticker) : openVip()
           }
+
           onVip={openVip}
         />
       ) : (
@@ -621,36 +589,20 @@ function NewArrivalsScreen({
           </View>
         ) : (
           <View style={styles.arrivalsGrid}>
-            {fontProducts.map((font, index) => (
+            {fontProducts.map((font) => (
               <Pressable
-                key={font.name}
-                onPress={() =>
-                  onSelectProduct({
-                    name: font.name,
-                    price: "₩2,900",
-                    description: font.description,
-
-                    vip: true,
-                    kind: "font",
-                    sample: font.sample,
-                  })
-                }
+                key={font.family}
+                onPress={() => onSelectProduct(font)}
                 style={[styles.fontCard, { width: cardWidth }]}
               >
-                <Text
-                  style={[
-                    styles.fontSample,
-                    index === 1 && styles.fontSampleSerif,
-                  ]}
-                >
-                  {font.sample}
-                </Text>
+                <FontSample font={font} style={styles.fontSample} />
                 <Text style={styles.fontName}>{font.name}</Text>
-                <Text style={styles.fontPrice}>₩2,900</Text>
+                <Text style={styles.fontPrice}>기본 제공</Text>
               </Pressable>
             ))}
           </View>
         )}
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"
@@ -726,6 +678,7 @@ function CollaborationScreen({
         >
           <Text style={styles.collabStoreButtonText}>스티커 스토어</Text>
         </Pressable>
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"
@@ -767,8 +720,7 @@ function DesignStoreScreen({
 } & StickerListProps) {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState(initialTab);
-  const [fontMood, setFontMood] = useState("고급·차분함");
-  const [fontKeyword, setFontKeyword] = useState("");
+  const [fontMood, setFontMood] = useState("전체");
   const cardWidth = (width - 44) / 2;
   const search = query.trim().toLowerCase();
   const visibleThemes = stickerThemes.filter(
@@ -778,18 +730,11 @@ function DesignStoreScreen({
         product.name.toLowerCase().includes(search),
       ),
   );
-  const visibleFonts = catalogFonts.filter((font) =>
-    `${font.name} ${font.sample} ${font.description}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const visibleFonts = fontProducts.filter(
+    (font) =>
+      (fontMood === "전체" || fontMoods[fontMood].includes(font.family)) &&
+      font.name.toLowerCase().includes(search),
   );
-  const moodKeywords: Record<string, string[]> = {
-    "깔끔·모던": ["산세리프", "단정한", "미니멀", "가독성"],
-    "귀여움·발랄함": ["둥근", "통통한", "귀여운", "밝은"],
-    "감성·손글씨": ["손글씨", "일기", "부드러운", "따뜻한"],
-    "강렬·굵음": ["두꺼운", "강조", "선명한", "개성"],
-    "고급·차분함": ["명조", "세리프", "고전", "격식", "우아한"],
-  };
   const toggleTab = (next: "sticker" | "font") => {
     setTab(next);
     onTabChange(next);
@@ -844,7 +789,7 @@ function DesignStoreScreen({
           placeholder={
             tab === "sticker"
               ? "테마명·스티커명으로 검색"
-              : "검색   폰트명·분위기로 검색"
+              : "검색   폰트명으로 검색"
           }
           placeholderTextColor="#969AA4"
           style={styles.catalogSearch}
@@ -874,13 +819,12 @@ function DesignStoreScreen({
           <>
             <Text style={styles.filterTitle}>분위기·느낌</Text>
             <View style={styles.moodGrid}>
-              {fontMoods.map((mood) => (
+              {["전체", ...Object.keys(fontMoods)].map((mood) => (
                 <Pressable
                   key={mood}
-                  onPress={() => {
-                    setFontMood(mood);
-                    setFontKeyword("");
-                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: fontMood === mood }}
+                  onPress={() => setFontMood(mood)}
                   style={[
                     styles.moodChip,
                     fontMood === mood && styles.moodChipActive,
@@ -896,39 +840,11 @@ function DesignStoreScreen({
                   </Text>
                 </Pressable>
               ))}
-            </View>
-            <View style={styles.keywordHeading}>
-              <Text style={styles.keywordTitle}>{fontMood} 검색어</Text>
-              <Pressable onPress={() => setFontKeyword("")}>
-                <Text style={styles.resetText}>초기화</Text>
-              </Pressable>
-            </View>
-            <View style={styles.keywordRow}>
-              {moodKeywords[fontMood].map((keyword) => (
-                <Pressable
-                  key={keyword}
-                  onPress={() =>
-                    setFontKeyword(fontKeyword === keyword ? "" : keyword)
-                  }
-                  style={[
-                    styles.keywordChip,
-                    fontKeyword === keyword && styles.keywordChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.keywordText,
-                      fontKeyword === keyword && styles.keywordTextActive,
-                    ]}
-                  >
-                    {keyword}
-                  </Text>
-                </Pressable>
-              ))}
+              <View style={styles.moodSpacer} />
             </View>
             <View style={styles.catalogSectionHeader}>
               <View>
-                <Text style={styles.catalogSectionTitle}>전체 폰트</Text>
+                <Text style={styles.catalogSectionTitle}>{fontMood} 폰트</Text>
                 <Text style={styles.catalogMuted}>{visibleFonts.length}개</Text>
               </View>
             </View>
@@ -937,34 +853,26 @@ function DesignStoreScreen({
             )}
             <Text style={styles.fontUsageHint}>티켓 뒷면 메모에 적용</Text>
             <View style={styles.catalogProductGrid}>
-              {visibleFonts.map((font, index) => (
+              {visibleFonts.map((font) => (
                 <CatalogFontCard
                   key={font.name}
                   font={font}
-                  index={index}
+
                   width={cardWidth}
-                  onPress={() =>
-                    onSelectProduct({
-                      name: font.name,
-                      price: "₩2,900",
-                      description: font.description,
-                      vip: true,
-                      kind: "font",
-                      sample: font.sample,
-                    })
-                  }
+                  onPress={() => onSelectProduct(font)}
                 />
               ))}
             </View>
           </>
         )}
         <View style={styles.catalogVipCard}>
-          <Text style={styles.catalogVipTitle}>VIP · 모든 스티커와 폰트</Text>
+          <Text style={styles.catalogVipTitle}>VIP · 모든 스티커</Text>
           <Text style={styles.catalogMuted}>구독 기간 동안 무제한 이용</Text>
           <Pressable onPress={onVip} style={styles.catalogVipButton}>
             <Text style={styles.catalogVipButtonText}>VIP 혜택 보기</Text>
           </Pressable>
         </View>
+        <BottomNavigationSpacer />
       </ScrollView>
       <BottomNavigation
         activeTab="store"
@@ -977,15 +885,48 @@ function DesignStoreScreen({
     </View>
   );
 }
+function FontSample({ font, style }: { font: FontProduct; style: TextStyle }) {
+  return isLoaded(font.family) ? (
+    <LoadedFontSample font={font} style={style} />
+  ) : (
+    <LoadingFontSample key={font.family} font={font} style={style} />
+  );
+}
+function LoadedFontSample({
+  font,
+  style,
+}: {
+  font: FontProduct;
+  style: TextStyle;
+}) {
+  return (
+    <Text style={[style, { fontFamily: font.family }]}>
+      {"우리의 순간을\n오래 간직해요"}
+    </Text>
+  );
+}
 
+function LoadingFontSample({
+  font,
+  style,
+}: {
+  font: FontProduct;
+  style: TextStyle;
+}) {
+  const [loaded, error] = useFonts({ [font.family]: font.file });
+  if (loaded) return <LoadedFontSample font={font} style={style} />;
+  return (
+    <Text style={[style, styles.fontSampleStatus]}>
+      {error ? "미리보기 불가" : "불러오는 중…"}
+    </Text>
+  );
+}
 function CatalogFontCard({
   font,
-  index,
   width,
   onPress,
 }: {
-  font: (typeof catalogFonts)[number];
-  index: number;
+  font: FontProduct;
   width: number;
   onPress: () => void;
 }) {
@@ -998,17 +939,9 @@ function CatalogFontCard({
         pressed && styles.pressed,
       ]}
     >
-      <Text
-        style={[
-          styles.catalogFontSample,
-          index === 0 && styles.catalogFontSerif,
-        ]}
-      >
-        {font.sample}
-      </Text>
-      <Text style={styles.productMeta}>FONT · VIP 이용 가능</Text>
+      <FontSample font={font} style={styles.catalogFontSample} />
       <Text style={styles.catalogFontName}>{font.name}</Text>
-      <Text style={styles.catalogMuted}>스토어 가격 확인</Text>
+      <Text style={styles.catalogMuted}>기본 제공</Text>
     </Pressable>
   );
 }
@@ -1115,7 +1048,7 @@ function ProductDetails({
   isVip: boolean;
 
   onBack: () => void;
-  onBuy: () => void;
+  onBuy: (sticker: StickerProduct) => void;
   onVip: () => void;
 }) {
   const cardWidth = width - 48;
@@ -1123,13 +1056,13 @@ function ProductDetails({
   const separator = sticker ? sticker.name.indexOf("/") : -1;
   const stickerName =
     sticker && separator > 0 ? sticker.name.slice(separator + 1) : null;
-  const price = "id" in product ? priceLabel(product.price) : product.price;
-
   const showVip =
-    !sticker ||
-    (!isVip && !sticker.isOwned && sticker.vipIncluded && sticker.price > 0);
-  const action =
-    sticker && sticker.price === 0 ? "VIP 알아보기" : price + " 구매하기";
+    sticker &&
+    !isVip &&
+    !sticker.isOwned &&
+    sticker.vipIncluded &&
+    sticker.price > 0;
+
   return (
     <View style={styles.detailScreen}>
       <View style={styles.detailHeader}>
@@ -1154,17 +1087,13 @@ function ProductDetails({
       >
         {"kind" in product ? (
           <>
-            <Text style={styles.productMeta}>
-              {product.vip ? "VIP 이용 가능" : "개별 상품"}
-            </Text>
+            <Text style={styles.productMeta}>기본 제공</Text>
             <Text style={styles.detailTitle}>{product.name}</Text>
             <Text style={styles.detailSub}>폰트</Text>
-            <Text style={styles.detailDescription}>{product.description}</Text>
+            <Text style={styles.detailDescription}>티켓 뒷면 메모에 적용</Text>
             <View style={[styles.fontDetailPreview, { width: cardWidth }]}>
               <Text style={styles.fontDetailLabel}>MEMO:RE</Text>
-              <Text style={styles.fontDetailSample}>
-                {product.sample || "우리의 순간을\n오래 간직해요"}
-              </Text>
+              <FontSample font={product} style={styles.fontDetailSample} />
               <Text style={styles.fontDetailDate}>2026.11.24</Text>
             </View>
           </>
@@ -1183,28 +1112,34 @@ function ProductDetails({
           </View>
         )}
       </ScrollView>
-      <SafeAreaView
-        edges={showVip ? [] : ["bottom"]}
-        style={[styles.purchaseBar, !showVip && styles.stickerPurchaseBar]}
-      >
-        {sticker && canUseSticker(sticker) ? (
-          <Text style={styles.stickerOwned}>이용 가능</Text>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
+      {sticker && (
+        <SafeAreaView
+          edges={showVip ? [] : ["bottom"]}
+          style={[styles.purchaseBar, !showVip && styles.stickerPurchaseBar]}
+        >
+          {canUseSticker(sticker) ? (
+            <Text style={styles.stickerOwned}>이용 가능</Text>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
 
-            onPress={onBuy}
-            style={[
-              styles.purchaseButton,
-              showVip
-                ? styles.fontPurchaseButton
-                : styles.stickerPurchaseButton,
-            ]}
-          >
-            <Text style={styles.purchaseButtonText}>{action}</Text>
-          </Pressable>
-        )}
-      </SafeAreaView>
+              onPress={() => onBuy(sticker)}
+              style={[
+                styles.purchaseButton,
+                showVip
+                  ? styles.fontPurchaseButton
+                  : styles.stickerPurchaseButton,
+              ]}
+            >
+              <Text style={styles.purchaseButtonText}>
+                {sticker.price === 0
+                  ? "VIP 알아보기"
+                  : priceLabel(sticker.price) + " 구매하기"}
+              </Text>
+            </Pressable>
+          )}
+        </SafeAreaView>
+      )}
       {showVip && (
         <SafeAreaView edges={["bottom"]}>
           <Pressable
@@ -1250,103 +1185,17 @@ function VipDetails({
           모든 디자인을{"\n"}제한 없이 사용해요
         </Text>
         <Text style={styles.vipDetailCopy}>
-          스티커와 폰트 디자인을 자유롭게 이용하고{"\n"}나만의 티켓을 더
-          다채롭게 꾸며보세요.
+          스티커 디자인을 자유롭게 이용하고{"\n"}나만의 티켓을 더 다채롭게
+          꾸며보세요.
         </Text>
         <View style={styles.vipPerk}>
           <Text style={styles.vipPerkText}>✓ 프리미엄 스티커 무제한</Text>
-          <Text style={styles.vipPerkText}>✓ 모든 폰트 이용 가능</Text>
           <Text style={styles.vipPerkText}>✓ 새로운 디자인 계속 추가</Text>
         </View>
       </View>
       <View style={styles.vipBottom}>
         <VipSubscriptionActions onSubscriptionChanged={onSubscriptionChanged} />
       </View>
-    </View>
-  );
-}
-
-function BottomNavigation({
-  activeTab,
-  onSelect,
-}: {
-  activeTab: StoreTab;
-  onSelect: (tab: StoreTab) => void;
-}) {
-  const tabs: { key: StoreTab; label: string }[] = [
-    { key: "home", label: "홈" },
-    { key: "group", label: "그룹" },
-    { key: "store", label: "스토어" },
-    { key: "my", label: "마이" },
-  ];
-  return (
-    <View style={styles.navOuter}>
-      <View style={styles.navBar}>
-        {tabs.map(({ key, label }) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ selected: activeTab === key }}
-            onPress={() => onSelect(key)}
-            style={({ pressed }) => [
-              styles.navItem,
-              pressed && styles.navPressed,
-            ]}
-          >
-            <NavIcon tab={key} />
-            <Text
-              style={[styles.navLabel, activeTab === key && styles.navActive]}
-            >
-              {label}
-            </Text>
-            <View
-              style={[
-                styles.navMarker,
-                activeTab !== key && styles.navMarkerHidden,
-              ]}
-            />
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-function NavIcon({ tab }: { tab: StoreTab }) {
-  return (
-    <View style={styles.navIcon}>
-      {tab === "home" && (
-        <>
-          <View style={styles.homeRoof} />
-          <View style={styles.homeBody}>
-            <View style={styles.homeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "group" && (
-        <View style={styles.ticketIcon}>
-          <View style={styles.ticketHoleLeft} />
-          <View style={styles.ticketLine} />
-          <View style={styles.ticketHoleRight} />
-        </View>
-      )}
-      {tab === "store" && (
-        <>
-          <View style={styles.storeRoof}>
-            <View style={styles.storeStripe} />
-            <View style={styles.storeStripe} />
-          </View>
-          <View style={styles.storeBody}>
-            <View style={styles.storeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "my" && (
-        <>
-          <View style={styles.personHead} />
-          <View style={styles.personBody} />
-        </>
-      )}
     </View>
   );
 }
@@ -1528,6 +1377,7 @@ const styles = StyleSheet.create({
   productPrice: { color: ink, fontSize: 14, lineHeight: 20 },
   fontRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 12,
     paddingHorizontal: 24,
     paddingBottom: 20,
@@ -1539,13 +1389,20 @@ const styles = StyleSheet.create({
     minHeight: 158,
     justifyContent: "space-between",
   },
+  fontSampleStatus: {
+    color: muted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    textAlignVertical: "center",
+  },
   fontSample: {
+    minHeight: 54,
     color: "#313B5C",
     fontSize: 18,
     lineHeight: 27,
-    fontWeight: "700",
   },
-  fontSampleSerif: { fontFamily: "serif", fontWeight: "400" },
+
   fontName: { color: ink, fontSize: 13 },
   fontPrice: { color: ink, fontSize: 14 },
   arrivalsScreen: { flex: 1, backgroundColor: "#FFFFFF" },
@@ -1730,56 +1587,36 @@ const styles = StyleSheet.create({
   },
   filterTitle: {
     color: ink,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: "600",
-    marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 10,
   },
+  moodSpacer: { flexBasis: "45%", flexGrow: 1 },
   moodGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 20,
   },
   moodChip: {
-    width: "48%",
-    height: 32,
-    borderRadius: 9,
+    flexBasis: "45%",
+    flexGrow: 1,
+    minHeight: 42,
+    paddingVertical: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: "#D8E0F0",
     alignItems: "center",
     justifyContent: "center",
   },
   moodChipActive: { backgroundColor: blue, borderColor: blue },
-  moodChipText: { color: blue, fontSize: 10 },
+  moodChipText: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: "500",
+    textAlign: "center",
+  },
   moodChipTextActive: { color: "white", fontWeight: "600" },
-  keywordHeading: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 2,
-    marginBottom: 8,
-  },
-  keywordTitle: { color: muted, fontSize: 10 },
-  resetText: { color: blue, fontSize: 10 },
-  keywordRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 14,
-  },
-  keywordChip: {
-    minWidth: 40,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: "#D8E0F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  keywordChipActive: { backgroundColor: blue, borderColor: blue },
-  keywordText: { color: blue, fontSize: 10 },
-  keywordTextActive: { color: "white" },
   fontUsageHint: {
     color: muted,
     fontSize: 10,
@@ -1793,12 +1630,12 @@ const styles = StyleSheet.create({
     backgroundColor: soft,
     color: ink,
     fontSize: 21,
-    fontWeight: "700",
+
     lineHeight: 29,
     padding: 12,
     textAlignVertical: "center",
   },
-  catalogFontSerif: { fontFamily: "serif", fontWeight: "400" },
+
   catalogFontName: { color: ink, fontSize: 11, fontWeight: "600" },
   catalogVipCard: {
     marginTop: 18,
@@ -1926,170 +1763,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   collabStoreButtonText: { color: blue, fontSize: 13, fontWeight: "500" },
-  navOuter: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    paddingBottom: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  navBar: {
-    height: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  navItem: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    borderRadius: 18,
-  },
-  navPressed: { opacity: 0.65 },
-  navLabel: {
-    color: "#767A85",
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "500",
-  },
-  navActive: { color: "#0750ED", fontWeight: "700" },
-  navMarker: {
-    position: "absolute",
-    bottom: 4,
-    width: 18,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "#FF7868",
-  },
-  navMarkerHidden: { opacity: 0 },
-  navIcon: {
-    width: 30,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  homeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 11,
-    height: 11,
-    borderTopWidth: 1.8,
-    borderLeftWidth: 1.8,
-    borderColor: "#767A85",
-    transform: [{ rotate: "45deg" }],
-  },
-  homeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 14,
-    height: 11,
-    borderWidth: 1.8,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  homeDoor: {
-    width: 3,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  ticketIcon: {
-    width: 28,
-    height: 18,
-    borderWidth: 2,
-    borderColor: "#767A85",
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketLine: {
-    width: 0,
-    height: 11,
-    borderLeftWidth: 1.4,
-    borderStyle: "dashed",
-    borderColor: "#767A85",
-  },
-  ticketHoleLeft: {
-    position: "absolute",
-    left: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  ticketHoleRight: {
-    position: "absolute",
-    right: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  storeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 17,
-    height: 6,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-  },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
-  storeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 15,
-    height: 10,
-    borderWidth: 1.7,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  storeDoor: {
-    width: 4,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  personHead: {
-    position: "absolute",
-    top: 2,
-    width: 7,
-    height: 7,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderRadius: 4,
-  },
-  personBody: {
-    position: "absolute",
-    bottom: 2,
-    width: 15,
-    height: 9,
-    borderWidth: 1.7,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
   detailScreen: { flex: 1, backgroundColor: "white" },
   detailHeader: {
     height: 56,
@@ -2159,10 +1832,10 @@ const styles = StyleSheet.create({
   },
   fontDetailLabel: { color: blue, fontSize: 12, fontWeight: "700" },
   fontDetailSample: {
+    minHeight: 88,
     color: ink,
     fontSize: 30,
     lineHeight: 44,
-    fontWeight: "600",
   },
   fontDetailDate: { color: muted, fontSize: 13 },
   purchaseBar: {
