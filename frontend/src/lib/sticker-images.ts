@@ -1,0 +1,71 @@
+import type { SkImage } from "@shopify/react-native-skia";
+import { useEffect, useState } from "react";
+import { createImageCache, loadImage } from "./skia-image";
+
+const images = createImageCache<{ image: SkImage }>(16 * 1024 * 1024);
+const pending = new Map<string, Promise<SkImage | null>>();
+
+// 같은 스티커라도 목록과 상세 조회의 서명은 다를 수 있다.
+const imageKey = (url: string) =>
+  /^https?:\/\//.test(url) ? url.split("?")[0] : url;
+
+export function clearStickerImageCache() {
+  images.clear();
+  pending.clear();
+}
+
+function loadSticker(url: string) {
+  const key = imageKey(url);
+  const cached = images.get(key);
+  if (cached) {
+    images.put(key, cached);
+    return Promise.resolve(cached.image);
+  }
+  const current = pending.get(key);
+  if (current) return current;
+  const request = loadImage(url).then((image) => {
+    // 로그아웃 전에 시작한 요청으로 캐시가 다시 채워지지 않게 한다.
+    if (pending.get(key) === request) {
+      pending.delete(key);
+      if (image) images.put(key, { image });
+    }
+    return image;
+  });
+  pending.set(key, request);
+  return request;
+}
+
+export function useStickerImages(urls: readonly string[]) {
+  const key = JSON.stringify(urls);
+  const [loaded, setLoaded] = useState(() => {
+    const initial = new Map<string, SkImage | null>();
+    for (const url of urls) {
+      const cached = images.get(imageKey(url));
+      if (cached) initial.set(url, cached.image);
+    }
+    return initial;
+  });
+  useEffect(() => {
+    let active = true;
+    const sources: string[] = JSON.parse(key);
+    setLoaded((previous) => {
+      if ([...previous.keys()].every((url) => sources.includes(url)))
+        return previous;
+      return new Map([...previous].filter(([url]) => sources.includes(url)));
+    });
+    for (const url of sources) {
+      void loadSticker(url).then((image) => {
+        if (active)
+          setLoaded((previous) =>
+            previous.get(url) === image
+              ? previous
+              : new Map(previous).set(url, image),
+          );
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return (url: string) => loaded.get(url);
+}

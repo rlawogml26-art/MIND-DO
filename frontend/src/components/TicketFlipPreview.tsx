@@ -1,17 +1,21 @@
 import {
   DESIGN_LAYOUTS,
+  findDesign,
   type MyTicket,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useRef, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import TicketRenderer from "./TicketRenderer";
 
 const colors = { text: "#252B45", secondary: "#78819A" };
@@ -19,6 +23,130 @@ const legacyPhotoHeightRatio = 0.39;
 const legacyTicketCaptionHeight = 25;
 const legacyTicketPadding = 6;
 const legacyTicketBorder = 1;
+const legacyTicketChromeHeight =
+  legacyTicketCaptionHeight + 2 * (legacyTicketPadding + legacyTicketBorder);
+function ticketRatio(part: "ticket" | "body") {
+  const { w, h } = DESIGN_LAYOUTS.horizontal[part];
+  return h / w;
+}
+
+type PortraitProps = {
+  values: TicketTextValues;
+  onClose: () => void;
+} & ({ part?: "body"; ticket: MyTicket } | { part: "stub"; ticket?: MyTicket });
+
+export function TicketPortraitModal({
+  ticket,
+  values,
+  onClose,
+  part,
+}: PortraitProps) {
+  const [stage, setStage] = useState({ width: 0, height: 0 });
+  const [showingBack, setShowingBack] = useState(false);
+  const design = ticket?.design && findDesign(ticket.design.designId);
+  const upright = design?.orientation === "vertical";
+  const ratio = design
+    ? ticketRatio(part === "body" ? "body" : "ticket")
+    : legacyPhotoHeightRatio;
+  const chrome = design ? 0 : legacyTicketChromeHeight;
+  const length = Math.min(stage.height, (stage.width - chrome) / ratio);
+  const breadth = length * ratio + chrome;
+  const stub = DESIGN_LAYOUTS.horizontal.stub;
+  const stubWidth = Math.min(stage.width, (stage.height * stub.w) / stub.h);
+
+  return (
+    <TicketPortraitFrame onClose={onClose} onLayout={setStage}>
+      {part === "stub"
+        ? stubWidth > 0 &&
+          (design ? (
+            <TicketRenderer
+              designId={design.id}
+              part="stub"
+              lieDown
+              showPhotoLoading
+              photoUris={[]}
+              values={values}
+              width={stubWidth}
+            />
+          ) : (
+            <View
+              style={[
+                styles.stub,
+                { width: stubWidth, aspectRatio: stub.w / stub.h },
+              ]}
+            >
+              <Text style={styles.stubLabel}>MEMO:RE</Text>
+              <Text style={styles.stubTitle}>
+                {values.title || "공동 티켓"}
+              </Text>
+              <Text style={styles.stubLabel}>
+                {formattedDate(values.date)}
+                {"\n"}
+                {values.groupName}
+              </Text>
+            </View>
+          ))
+        : length > 0 && (
+            <View style={{ width: breadth, height: length }}>
+              <View
+                style={
+                  upright
+                    ? undefined
+                    : {
+                        position: "absolute",
+                        width: length,
+                        height: breadth,
+                        left: (breadth - length) / 2,
+                        top: (length - breadth) / 2,
+                        transform: [{ rotate: "90deg" }],
+                      }
+                }
+              >
+                <TicketFlipPreview
+                  ticket={ticket}
+                  part={part}
+                  values={values}
+                  width={upright ? breadth : length}
+                  upright={upright}
+                  showingBack={showingBack}
+                  onPress={() => setShowingBack((current) => !current)}
+                />
+              </View>
+            </View>
+          )}
+    </TicketPortraitFrame>
+  );
+}
+
+export function TicketPortraitFrame({
+  children,
+  onClose,
+  onLayout,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+  onLayout?: (size: { width: number; height: number }) => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <SafeAreaView style={styles.modal}>
+        <View
+          style={styles.modalStage}
+          onLayout={({ nativeEvent: { layout } }) => onLayout?.(layout)}
+        >
+          {children}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          style={styles.modalClose}
+        >
+          <Text style={styles.modalCloseLabel}>돌아가기</Text>
+        </Pressable>
+      </SafeAreaView>
+    </Modal>
+  );
+}
 
 function formattedDate(date: string) {
   return date.replace(/-/g, ".");
@@ -116,67 +244,112 @@ function PersonalTicketBack({
 
 export default function TicketFlipPreview({
   ticket,
+  part,
   values,
   width,
   showingBack,
-  onFlip,
+  onPress,
   snapshotRef,
   captureViewRef,
   onCaptureReady,
+  opensPortrait = false,
+  upright = false,
 }: {
   ticket: MyTicket;
+  part?: "body";
   values: TicketTextValues;
   width: number;
   showingBack: boolean;
-  onFlip: () => void;
+  onPress: () => void;
   snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
   captureViewRef?: Ref<View>;
   onCaptureReady?: (ready: boolean) => void;
+  opensPortrait?: boolean;
+  upright?: boolean;
 }) {
   const loadedPhotos = useRef(new Set<number>());
-  const { w, h } = DESIGN_LAYOUTS.horizontal.ticket;
-  const height = ticket.design
-    ? width * (h / w)
-    : width * legacyPhotoHeightRatio +
-      legacyTicketCaptionHeight +
-      2 * (legacyTicketPadding + legacyTicketBorder);
+  const design = ticket.design && findDesign(ticket.design.designId);
+  const ratio = ticketRatio(part ?? "ticket");
+  const height = design
+    ? upright
+      ? width / ratio
+      : width * ratio
+    : width * legacyPhotoHeightRatio + legacyTicketChromeHeight;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={showingBack ? "티켓 앞면 보기" : "티켓 뒷면 보기"}
-      accessibilityHint="티켓을 누르면 앞면과 뒷면이 바뀝니다"
-      onPress={onFlip}
+      accessibilityLabel={
+        opensPortrait
+          ? "티켓 크게 보기"
+          : showingBack
+            ? "티켓 앞면 보기"
+            : "티켓 뒷면 보기"
+      }
+      onPress={onPress}
       style={({ pressed }) => [
         styles.groupTicketPreview,
         pressed && styles.slotPressed,
       ]}
     >
-      {showingBack ? (
-        <View ref={captureViewRef} collapsable={false}>
-          <PersonalTicketBack ticket={ticket} width={width} height={height} />
-        </View>
-      ) : ticket.design ? (
-        <TicketRenderer
-          designId={ticket.design.designId}
-          photoUris={ticket.photos.map((photo) => photo.url)}
-          values={values}
-          width={width}
-          lieDown
-          showPhotoLoading
-          snapshotRef={snapshotRef}
-        />
-      ) : (
-        <View ref={captureViewRef} collapsable={false}>
-          <PersonalPhotoTicket
-            ticket={ticket}
+      {/* 확대 중에는 양쪽을 유지해 뒤집을 때 사진과 디자인을 다시 읽지 않는다. */}
+      <View
+        style={showingBack && styles.hiddenFace}
+        pointerEvents={showingBack ? "none" : "auto"}
+        importantForAccessibility={showingBack ? "no-hide-descendants" : "auto"}
+      >
+        {design ? (
+          <TicketRenderer
+            designId={design.id}
+            part={part}
+            stickers={ticket.design?.stickers}
+            stickerUris={stickerUrisFromImages(ticket.stickerImages)}
+            photoUris={ticket.photos.map((photo) => photo.url)}
+            values={values}
             width={width}
-            onPhotoLoad={(index) => {
-              loadedPhotos.current.add(index);
-              const ready = loadedPhotos.current.size === ticket.photos.length;
-              onCaptureReady?.(ready);
-            }}
+            lieDown={!upright}
+            showPhotoLoading
+            snapshotRef={snapshotRef}
           />
+        ) : (
+          <View ref={captureViewRef} collapsable={false}>
+            <PersonalPhotoTicket
+              ticket={ticket}
+              width={width}
+              onPhotoLoad={(index) => {
+                loadedPhotos.current.add(index);
+                const ready =
+                  loadedPhotos.current.size === ticket.photos.length;
+                onCaptureReady?.(ready);
+              }}
+            />
+          </View>
+        )}
+      </View>
+      {!opensPortrait && (
+        <View
+          style={[StyleSheet.absoluteFill, !showingBack && styles.hiddenFace]}
+          pointerEvents={showingBack ? "auto" : "none"}
+          importantForAccessibility={
+            showingBack ? "auto" : "no-hide-descendants"
+          }
+        >
+          {design?.back ? (
+            <TicketRenderer
+              designId={design.id}
+              part={part}
+              photoUris={[]}
+              values={values}
+              width={width}
+              lieDown={!upright}
+              side="back"
+              memo={ticket.memo}
+              memoStyle={ticket.design?.memoStyle}
+              showPhotoLoading
+            />
+          ) : (
+            <PersonalTicketBack ticket={ticket} width={width} height={height} />
+          )}
         </View>
       )}
     </Pressable>
@@ -184,6 +357,31 @@ export default function TicketFlipPreview({
 }
 
 const styles = StyleSheet.create({
+  hiddenFace: { opacity: 0 },
+  stub: {
+    backgroundColor: "#E8CAC2",
+    padding: 20,
+    borderRadius: 12,
+    justifyContent: "space-between",
+  },
+  stubLabel: { fontSize: 18, color: colors.text },
+  stubTitle: { fontSize: 26, fontWeight: "600", color: colors.text },
+  modal: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    gap: 24,
+    backgroundColor: "rgba(28, 30, 44, 0.48)",
+  },
+  modalStage: { flex: 1, alignItems: "center", justifyContent: "center" },
+  modalClose: {
+    backgroundColor: "#2E3DB5",
+    borderRadius: 24,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCloseLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
   slotPressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   groupTicketPreview: {
     alignItems: "center",

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
+import type { PurchaseHistoryResponse } from "@mind-do/shared";
+import VipSubscriptionActions from "./VipSubscriptionActions";
+import { getMyPurchaseHistory } from "../lib/api";
 import {
   Alert,
   Animated,
@@ -687,12 +690,69 @@ type Confirmation = "logout" | "withdraw" | null;
 type InfoDialog = { title: string; message: string };
 type FaqCategory = "전체" | "티켓" | "그룹" | "결제";
 type HistoryCategory = "전체" | "구독" | "디자인";
-type PurchaseRecord = {
-  title: string;
-  category: "구독" | "디자인";
-  detail: string;
-  date: string;
-};
+const historyDate = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const historyPrice = new Intl.NumberFormat("ko-KR", {
+  style: "currency",
+  currency: "KRW",
+});
+
+function paymentHistoryRows(
+  history: PurchaseHistoryResponse | null,
+  category: HistoryCategory,
+) {
+  if (!history || (category === "구독" && history.isVipActive)) return [];
+  const purchases =
+    category === "구독"
+      ? []
+      : history.purchases.map((purchase) => ({
+          key: `purchase-${purchase.id}`,
+          timestamp: purchase.purchasedAt,
+          isActiveSubscription: false,
+          title: purchase.title,
+          detail:
+            historyPrice.format(purchase.paidPrice) +
+            (purchase.status === "REFUNDED" ? " · 환불됨" : ""),
+          date: historyDate.format(new Date(purchase.purchasedAt)),
+        }));
+  const now = Date.now();
+  const subscriptions =
+    category === "디자인"
+      ? []
+      : history.subscriptions.map((subscription) => {
+          const expiresAt = new Date(subscription.expiresAt);
+          const isActiveSubscription = expiresAt.getTime() > now;
+          const details = [`만료 ${historyDate.format(expiresAt)}`];
+          if (isActiveSubscription) {
+            details.unshift(
+              subscription.canceledAt ? "이용 중 (해지 예정)" : "이용 중",
+            );
+          }
+          if (subscription.canceledAt) {
+            details.push(
+              `해지 ${historyDate.format(new Date(subscription.canceledAt))}`,
+            );
+          }
+          return {
+            key: `subscription-${subscription.id}`,
+            timestamp: subscription.startedAt,
+            isActiveSubscription,
+            title: `MEMO:RE VIP ${subscription.plan === "MONTHLY" ? "월간" : "연간"}`,
+            detail: details.join(" · "),
+            date: historyDate.format(new Date(subscription.startedAt)),
+          };
+        });
+  return [...purchases, ...subscriptions].sort(
+    (left, right) =>
+      Number(right.isActiveSubscription) - Number(left.isActiveSubscription) ||
+      right.timestamp.localeCompare(left.timestamp),
+  );
+}
+
 type NotificationSettingKey =
   "groupTicketInvites" | "inquiryReplies" | "marketing";
 type NotificationSettings = Record<NotificationSettingKey, boolean>;
@@ -747,27 +807,6 @@ const FAQ_ENTRIES: {
       "구독 및 구매 화면에서 구매 복원을 눌러 주세요. 결제에 사용한 스토어 계정도 확인해 주세요.",
   },
 ];
-const PURCHASE_HISTORY: PurchaseRecord[] = [
-  {
-    title: "MEMO:RE VIP",
-    category: "구독",
-    detail: "구독 갱신",
-    date: "2026.10.20",
-  },
-  {
-    title: "소프트 리본",
-    category: "디자인",
-    detail: "₩2,900",
-    date: "2026.10.20",
-  },
-  {
-    title: "로즈 스티커",
-    category: "디자인",
-    detail: "₩1,900",
-    date: "2026.10.18",
-  },
-];
-
 type MenuExperienceProps = {
   visible: boolean;
   onClose: () => void;
@@ -788,6 +827,30 @@ export default function MenuExperience({
   const [faqCategory, setFaqCategory] = useState<FaqCategory>("전체");
   const [historyCategory, setHistoryCategory] =
     useState<HistoryCategory>("전체");
+  const [purchaseHistory, setPurchaseHistory] = useState<
+    PurchaseHistoryResponse | "error" | null
+  >(null);
+
+  const [purchaseHistoryAttempt, setPurchaseHistoryAttempt] = useState(0);
+  const showingPurchaseHistory =
+    visible && (page === "paymentHistory" || page === "purchasedDesigns");
+
+  useEffect(() => {
+    if (!showingPurchaseHistory) return;
+    let current = true;
+    void getMyPurchaseHistory().then(
+      (result) => {
+        if (current) setPurchaseHistory(result);
+      },
+      () => {
+        if (current) setPurchaseHistory("error");
+      },
+    );
+    return () => {
+      current = false;
+      setPurchaseHistory(null);
+    };
+  }, [showingPurchaseHistory, purchaseHistoryAttempt]);
   const [inquiries, setInquiries] =
     useState<PreviewInquiry[]>(exampleInquiries);
   const [notificationSettings, setNotificationSettings] =
@@ -1016,22 +1079,7 @@ export default function MenuExperience({
         >
           <View style={menuStyles.subscriptionStatus}>
             <Text style={menuStyles.subscriptionBrand}>MEMO:RE VIP</Text>
-            <Text style={menuStyles.subscriptionTitle}>구독 중</Text>
-            <Text style={menuStyles.subscriptionNextDate}>
-              다음 결제일 2026.12.20
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                showInfoDialog(
-                  "구독 관리",
-                  "구독 변경 및 해지는 App Store 또는 Google Play의 구독 관리에서 진행해요.",
-                )
-              }
-              style={menuStyles.subscriptionManage}
-            >
-              <Text style={menuStyles.subscriptionManageText}>구독 관리 →</Text>
-            </Pressable>
+            <VipSubscriptionActions />
           </View>
           <Pressable
             accessibilityRole="button"
@@ -1099,12 +1147,32 @@ export default function MenuExperience({
     );
   }
 
+  function purchaseHistoryFeedback(emptyMessage: string) {
+    return purchaseHistory === "error" ? (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          setPurchaseHistory(null);
+          setPurchaseHistoryAttempt((attempt) => attempt + 1);
+        }}
+      >
+        <Text style={menuStyles.settingsVersionValue}>
+          결제 내역을 불러오지 못했어요. 다시 시도
+        </Text>
+      </Pressable>
+    ) : (
+      <Text style={menuStyles.settingsVersionValue}>
+        {purchaseHistory ? emptyMessage : "결제 내역을 불러오는 중입니다."}
+      </Text>
+    );
+  }
+
   function paymentHistoryPage() {
     const categories: HistoryCategory[] = ["전체", "구독", "디자인"];
-    const records = PURCHASE_HISTORY.filter(
-      (record) =>
-        historyCategory === "전체" || record.category === historyCategory,
-    );
+    const history = purchaseHistory === "error" ? null : purchaseHistory;
+    const records = paymentHistoryRows(history, historyCategory);
+    const hideSubscriptionHistory =
+      historyCategory === "구독" && history?.isVipActive;
     return (
       <View style={menuStyles.fill}>
         <MenuHeader title="결제 내역" onBack={back} />
@@ -1138,9 +1206,16 @@ export default function MenuExperience({
             })}
           </View>
           <View style={menuStyles.historyRows}>
+            {records.length === 0 &&
+              !hideSubscriptionHistory &&
+              purchaseHistoryFeedback(
+                historyCategory === "구독"
+                  ? "구독 내역이 없습니다."
+                  : "결제 내역이 없습니다.",
+              )}
             {records.map((record) => (
               <Pressable
-                key={`${record.title}-${record.date}`}
+                key={record.key}
                 accessibilityRole="button"
                 onPress={() =>
                   showInfoDialog(
@@ -1170,8 +1245,15 @@ export default function MenuExperience({
   }
 
   function purchasedDesignsPage() {
-    const designs = PURCHASE_HISTORY.filter(
-      (record) => record.category === "디자인",
+    const history = purchaseHistory === "error" ? null : purchaseHistory;
+    const designs = paymentHistoryRows(
+      history && {
+        ...history,
+        purchases: history.purchases.filter(
+          (purchase) => purchase.status === "PURCHASED",
+        ),
+      },
+      "디자인",
     );
     return (
       <View style={menuStyles.fill}>
@@ -1182,8 +1264,10 @@ export default function MenuExperience({
           showsVerticalScrollIndicator={false}
         >
           <View style={menuStyles.historyRows}>
+            {designs.length === 0 &&
+              purchaseHistoryFeedback("구매한 디자인이 없습니다.")}
             {designs.map((record) => (
-              <View key={record.title} style={menuStyles.historyRow}>
+              <View key={record.key} style={menuStyles.historyRow}>
                 <View style={menuStyles.subscriptionRowText}>
                   <Text style={menuStyles.settingsLabel}>{record.title}</Text>
                   <Text style={menuStyles.settingsVersionValue}>

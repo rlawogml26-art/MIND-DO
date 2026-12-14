@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DESIGN_ORIENTATIONS } from "./designs/constants.js";
 import {
   PHOTO_UPLOAD_MAX_COUNT,
   PHOTO_UPLOAD_MIN_COUNT,
@@ -40,6 +41,7 @@ export const aiDraftsRequestSchema = z.object({
     .max(PHOTO_UPLOAD_MAX_COUNT)
     .refine((photoKeys) => new Set(photoKeys).size === photoKeys.length),
   moodPrompt: moodPromptSchema.optional(),
+  orientation: z.enum(DESIGN_ORIENTATIONS).optional(),
   regenerateFrom: z
     .array(ticketDesignSchema.shape.designId)
     .length(AI_DRAFT_COUNT)

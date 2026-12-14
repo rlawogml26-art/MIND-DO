@@ -5,7 +5,12 @@ import {
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Image } from "react-native";
 
-import { ApiError, NETWORK_ERROR, getPhotoUploadUrls } from "./api";
+import {
+  ApiError,
+  NETWORK_ERROR,
+  getPhotoUploadUrls,
+  getProfilePhotoUpload,
+} from "./api";
 
 // 서버 제한(10MB)을 넘는 사진만 줄일 때의 긴 변과 화질. 넘지 않으면 원본 크기 그대로 JPEG로만 바꾼다
 // 후속 Issue #93: 앱 쪽 축소 기준(긴 변·화질)을 팀에서 확정하면 이 값을 shared/로 옮긴다
@@ -66,7 +71,10 @@ async function preparePhoto(uri: string): Promise<PreparedPhoto> {
 }
 
 async function postToS3(
-  upload: SharedTicketPhotoUploadUrlsResponse["uploads"][number],
+  upload: Pick<
+    SharedTicketPhotoUploadUrlsResponse["uploads"][number],
+    "url" | "fields"
+  >,
   photo: PreparedPhoto,
 ): Promise<void> {
   const form = new FormData();
@@ -106,4 +114,14 @@ export async function uploadTicketPhotos(
   });
   await Promise.all(uploads.map((upload, i) => postToS3(upload, prepared[i])));
   return uploads.map((upload) => upload.photoKey);
+}
+
+export async function uploadProfilePhoto(uri: string): Promise<string> {
+  const photo = await preparePhoto(uri);
+  const upload = await getProfilePhotoUpload({
+    contentType: "image/jpeg",
+    size: photo.size,
+  });
+  await postToS3(upload, photo);
+  return upload.profileImageKey;
 }

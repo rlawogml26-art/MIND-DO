@@ -1,8 +1,4 @@
-import {
-  DESIGNS,
-  type AiDraftsRequest,
-  type AiDraftsResponse,
-} from "@mind-do/shared";
+import { type AiDraftsRequest, type AiDraftsResponse } from "@mind-do/shared";
 import {
   AccessTokenExpiredError,
   getAccessTokenFromCookieHeader,
@@ -15,17 +11,22 @@ import { preparePhoto } from "./ai-drafts.image.js";
 import {
   checkAiDraftAccess,
   completeAiRegeneration,
+  findAiDraftResult,
   readAiRegenerationState,
   readPhotoObject,
   releaseAiDraft,
   reserveAiDraft,
+  saveAiDraftResult,
   verifyPhotoObject,
 } from "./ai-drafts.repository.js";
 import {
   createFallbackDrafts,
+  designsForOrientation,
   eligibleCategories,
+  fromSavedResult,
   NoEligibleCategoryError,
   selectionToDrafts,
+  toSavedResult,
 } from "./ai-drafts.selection.js";
 import type { PreparedPhoto } from "./ai-drafts.image.js";
 
@@ -69,7 +70,8 @@ export async function createAiDrafts(
   }
 
   // 디자인 목록은 배포된 코드에 들어 있어 요청마다 달라지지 않는다. 생성 횟수를 쓰기 전에 막는다
-  const categories = eligibleCategories();
+  const designs = designsForOrientation(input.orientation);
+  const categories = eligibleCategories(designs);
   if (categories.length === 0) throw new NoEligibleCategoryError();
 
   const prefix = `tickets/${sharedTicketId}/${userId}/`;
@@ -83,7 +85,18 @@ export async function createAiDrafts(
 
   if (!previous && !(await reserveAiDraft(sharedTicketId, userId))) {
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
-    throw new AiDraftAlreadyGeneratedError();
+    // 앱이 초안 응답을 받기 전에 꺼졌다가 다시 요청한 경우: 횟수를 더 쓰지 않고 같은 초안을 돌려준다 (12/2).
+    // 아직 첫 요청이 처리 중이라 저장된 초안이 없으면 지금처럼 이미 생성됨으로 막는다
+    const saved = fromSavedResult(
+      await findAiDraftResult(sharedTicketId, userId),
+    );
+    if (!saved) throw new AiDraftAlreadyGeneratedError();
+    const state = await readAiRegenerationState(sharedTicketId, userId);
+    return {
+      ...saved,
+      regeneration:
+        state.status === "vip" ? { remaining: state.remaining } : null,
+    };
   }
 
   try {
@@ -103,8 +116,8 @@ export async function createAiDrafts(
     );
     const photoColors = preparedPhotos.flatMap((photo) => photo.accentColors);
     const response = selection
-      ? selectionToDrafts(selection, photoColors, DESIGNS, previous)
-      : createFallbackDrafts(photoColors, DESIGNS, previous);
+      ? selectionToDrafts(selection, photoColors, designs, previous)
+      : createFallbackDrafts(photoColors, designs, previous);
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
     let regeneration: AiDraftsResponse["regeneration"] = null;
     if (previous) {
@@ -117,6 +130,17 @@ export async function createAiDrafts(
     } else {
       const state = await readAiRegenerationState(sharedTicketId, userId);
       if (state.status === "vip") regeneration = { remaining: state.remaining };
+    }
+    try {
+      await saveAiDraftResult(sharedTicketId, userId, toSavedResult(response));
+    } catch (saveError: unknown) {
+      // 저장은 다시 요청했을 때를 위한 것이라, 실패해도 이번 초안은 그대로 돌려준다
+      process.stderr.write(
+        `${JSON.stringify({
+          event: "AI draft result save failed",
+          errorName: getErrorName(saveError),
+        })}\n`,
+      );
     }
     const source = response.drafts[0]?.source ?? "fallback";
     process.stdout.write(

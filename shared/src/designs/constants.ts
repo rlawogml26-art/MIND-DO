@@ -60,17 +60,67 @@ export const DESIGN_LAYOUTS: Record<
 // 사진 수별 판
 export const DESIGN_PHOTO_COUNTS = ["1", "2", "3", "4"] as const;
 
-// 앱에 들어 있는 글꼴 (임시값, 11/16). 피그마 글꼴 이름 → 형식의 글꼴 id
+// 글꼴 id → 피그마 글꼴 이름 (플러그인이 이 이름으로 id를 찾는다).
+// 위 4개는 기기 기본 글꼴로 그리는 예전 임시값(11/16)이고, 아래 6개는 앱에 글꼴 파일을 넣은 글꼴이다 (12/2 확정,
+// 상업적 사용 가능, 라이선스는 frontend/assets/fonts/LICENSES.md). 이미 저장된 값이 깨지지 않게 지우지 않고 늘리기만 한다
 export const DESIGN_FONTS = {
   sans: "Noto Sans KR",
   serif: "Noto Serif KR",
   script: "Nanum Pen Script",
   display: "Black Han Sans",
+  paperlogy: "Paperlogy",
+  chai_hwaljjak: "Chai Hwaljjak TTF",
+  incheon_himchan: "iceHimchan",
+  tteokbokki: "Hakgyoansim TTeokbokki B",
+  ownglyph_daisy: "Ownglyph daisy",
+  ownglyph_okticon: "Ownglyph okticon",
 } as const;
 export const DESIGN_FONT_IDS = Object.keys(DESIGN_FONTS) as [
   keyof typeof DESIGN_FONTS,
   ...(keyof typeof DESIGN_FONTS)[],
 ];
+export type DesignFontId = keyof typeof DESIGN_FONTS;
+
+// 화면에 보여 줄 글꼴 이름
+export const DESIGN_FONT_LABELS: Record<DesignFontId, string> = {
+  sans: "고딕",
+  serif: "명조",
+  script: "손글씨",
+  display: "제목",
+  paperlogy: "페이퍼로지",
+  chai_hwaljjak: "차이 활짝체",
+  incheon_himchan: "인천교육힘찬",
+  tteokbokki: "학교안심 떡볶이",
+  ownglyph_daisy: "온글잎 데이지",
+  ownglyph_okticon: "온글잎 오케이티콘",
+};
+
+// 사용자가 꾸미기에서 고를 수 있는 메모 글꼴. script·display는 글꼴 파일이 없어 기기 기본 고딕으로
+// 그려지므로 고를 수 없게 뺀다 (디자이너가 예전에 쓴 디자인은 그대로 그린다)
+export const MEMO_FONT_IDS = [
+  "sans",
+  "serif",
+  "paperlogy",
+  "chai_hwaljjak",
+  "incheon_himchan",
+  "tteokbokki",
+  "ownglyph_daisy",
+  "ownglyph_okticon",
+] as const satisfies readonly DesignFontId[];
+
+// 뒷면 메모 글자 크기 범위 (캔버스 px). 디자이너가 정하는 값과 사용자가 꾸미기에서 바꾸는 값이 같은 범위를 쓴다
+export const DESIGN_MEMO_SIZE_MIN = 16;
+export const DESIGN_MEMO_SIZE_MAX = 120;
+
+// 꾸미기 화면의 뒷면 메모 서식 범위 (12/2, 꾸미기 화면 #190의 조절 막대와 같은 값).
+// 크기·자간·외곽선 두께는 편집기 단위(기준 글자 크기 14)이고, 렌더러는 디자이너 메모 크기에 비례해 바꿔 그린다
+export const MEMO_STYLE_BASE_SIZE = 14;
+export const MEMO_STYLE_LIMITS = {
+  size: { min: 8, max: 32 },
+  letterSpacing: { min: 0, max: 5 },
+  lineSpacing: { min: 1, max: 2.5 },
+  outlineWidth: { min: 0, max: 4 },
+} as const;
 
 // 글자 칸에 넣는 값. static이면 디자인에 적힌 고정 문구.
 // participants는 공동 티켓 초대자 이름 목록 (초대자를 고르면 자동으로 채워짐)

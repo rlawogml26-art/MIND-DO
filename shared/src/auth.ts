@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROFILE_NICKNAME_MAX } from "./profile.js";
+import { PROFILE_NICKNAME_MAX, profileDetailsSchema } from "./profile.js";
 
 export const SIGNUP_EMAIL_MAX = 255;
 export const SIGNUP_PASSWORD_MIN = 8;
@@ -40,7 +40,7 @@ export const loginResponseSchema = z.object({
   name: signupNameSchema,
 });
 
-export const currentUserResponseSchema = z.object({
+export const currentUserResponseSchema = profileDetailsSchema.extend({
   userId: z.number().int().positive(),
   email: authEmailSchema,
   name: signupNameSchema,

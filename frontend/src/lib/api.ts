@@ -3,6 +3,7 @@ import {
   createGroupInviteResponseSchema,
   createGroupRequestSchema,
   createSharedTicketRequestSchema,
+  replaceSharedTicketInviteesRequestSchema,
   currentUserResponseSchema,
   groupResponseSchema,
   inviteInfoResponseSchema,
@@ -11,6 +12,8 @@ import {
   signupResponseSchema,
   groupDetailResponseSchema,
   groupListResponseSchema,
+  leaveGroupRequestSchema,
+  leaveGroupResponseSchema,
   loginRequestSchema,
   loginResponseSchema,
   sharedTicketListResponseSchema,
@@ -19,6 +22,28 @@ import {
   aiDraftsResponseSchema,
   issuedTicketResponseSchema,
   myTicketListResponseSchema,
+  personalTicketDetailResponseSchema,
+  purchaseHistoryResponseSchema,
+  createVipSubscriptionRequestSchema,
+  vipStatusResponseSchema,
+  vipSubscriptionResponseSchema,
+  type VipPlan,
+  profilePhotoUploadRequestSchema,
+  profilePhotoUploadResponseSchema,
+  updateProfileRequestSchema,
+  updateProfileResponseSchema,
+  type ProfilePhotoUploadRequest,
+  type UpdateProfileRequest,
+  storeProductsResponseSchema,
+  acquireAssetParamsSchema,
+  acquireAssetResponseSchema,
+  stickerPermissionResponseSchema,
+  deleteTicketResponseSchema,
+  unlinkFormerMemberTicketResponseSchema,
+  unlinkFormerMemberTicketsResponseSchema,
+  removeGroupMemberResponseSchema,
+  transferGroupLeaderRequestSchema,
+  transferGroupLeaderResponseSchema,
   type CreateGroupRequest,
   type CreateSharedTicketRequest,
   type LoginRequest,
@@ -28,6 +53,27 @@ import {
   type TicketDesign,
 } from "@mind-do/shared";
 import { z } from "zod";
+
+export const getStickerProducts = () =>
+  request("/api/store/products?type=STICKER", storeProductsResponseSchema);
+
+export const acquireStoreSticker = (assetId: number) => {
+  const params = acquireAssetParamsSchema.parse({ assetId: String(assetId) });
+  return request(
+    `/api/store/assets/${params.assetId}/acquire`,
+    acquireAssetResponseSchema,
+    { method: "POST" },
+  );
+};
+export const checkStickerPermissions = (stickerIds: number[]) =>
+  request(
+    "/api/store/stickers/permission-check",
+    stickerPermissionResponseSchema,
+    {
+      method: "POST",
+      body: { stickerIds },
+    },
+  );
 
 // 앱의 공통 서버 호출 코드 (AGENTS.md "보안")
 // - 로그인 토큰은 서버가 httpOnly 쿠키로 주고받는다. 앱은 토큰을 읽거나 저장하지 않는다
@@ -156,9 +202,50 @@ export const signup = (input: SignupRequest) =>
 export const logout = () =>
   request("/api/auth/logout", z.object({}), { method: "POST" });
 
+export const getMyVipStatus = () =>
+  request("/api/users/me/vip", vipStatusResponseSchema);
+
+export const subscribeToVip = (plan: VipPlan) =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "POST",
+    body: createVipSubscriptionRequestSchema.parse({ plan }),
+  });
+
+export const cancelMyVipSubscription = () =>
+  request("/api/users/me/vip", vipSubscriptionResponseSchema, {
+    method: "DELETE",
+  });
+
+export const getMyPurchaseHistory = () =>
+  request("/api/users/me/purchases", purchaseHistoryResponseSchema);
+
 export const getMe = () => request("/api/users/me", currentUserResponseSchema);
+export const updateMyProfile = (input: UpdateProfileRequest) =>
+  request("/api/users/me/profile", updateProfileResponseSchema, {
+    method: "PATCH",
+    body: updateProfileRequestSchema.parse(input),
+  });
+
+export const getProfilePhotoUpload = (input: ProfilePhotoUploadRequest) =>
+  request(
+    "/api/users/me/profile/photo-upload",
+    profilePhotoUploadResponseSchema,
+    {
+      method: "POST",
+      body: profilePhotoUploadRequestSchema.parse(input),
+    },
+  );
+
 export const getMyTickets = () =>
   request("/api/users/me/tickets", myTicketListResponseSchema);
+
+export const getPersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, personalTicketDetailResponseSchema);
+
+export const deletePersonalTicket = (ticketId: number) =>
+  request(`/api/tickets/${ticketId}`, deleteTicketResponseSchema, {
+    method: "DELETE",
+  });
 
 // 그룹
 export const getMyGroups = () =>
@@ -166,6 +253,47 @@ export const getMyGroups = () =>
 
 export const getGroupDetail = (groupId: number) =>
   request(`/api/groups/${groupId}`, groupDetailResponseSchema);
+
+export const leaveGroup = (groupId: number, keepTickets: boolean) =>
+  request(`/api/groups/${groupId}/leave`, leaveGroupResponseSchema, {
+    method: "POST",
+    body: leaveGroupRequestSchema.parse({ keepTickets }),
+  });
+
+export const unlinkFormerMemberTickets = (groupId: number, userId: number) =>
+  request(
+    `/api/groups/${groupId}/members/${userId}/ticket-links`,
+    unlinkFormerMemberTicketsResponseSchema,
+    { method: "DELETE" },
+  );
+
+export const unlinkFormerMemberTicket = (
+  groupId: number,
+  sharedTicketId: number,
+  userId: number,
+) =>
+  request(
+    `/api/groups/${groupId}/shared-tickets/${sharedTicketId}/members/${userId}/tickets`,
+    unlinkFormerMemberTicketResponseSchema,
+    { method: "DELETE" },
+  );
+
+export const removeGroupMember = (
+  groupId: number,
+  userId: number,
+  removeTickets: boolean,
+) =>
+  request(
+    `/api/groups/${groupId}/members/${userId}`,
+    removeGroupMemberResponseSchema,
+    { method: "DELETE", body: { removeTickets } },
+  );
+
+export const transferGroupLeader = (groupId: number, userId: number) =>
+  request(`/api/groups/${groupId}/leader`, transferGroupLeaderResponseSchema, {
+    method: "PATCH",
+    body: transferGroupLeaderRequestSchema.parse({ userId }),
+  });
 
 export const createGroup = (input: CreateGroupRequest) =>
   request("/api/groups", groupResponseSchema, {
@@ -208,6 +336,19 @@ export const createSharedTicket = (
     `/api/groups/${groupId}/shared-tickets`,
     sharedTicketDetailResponseSchema,
     { method: "POST", body: createSharedTicketRequestSchema.parse(input) },
+  );
+
+export const replaceSharedTicketInvitees = (
+  sharedTicketId: number,
+  inviteeIds: number[],
+) =>
+  request(
+    `/api/shared-tickets/${sharedTicketId}/invitees`,
+    sharedTicketDetailResponseSchema,
+    {
+      method: "PUT",
+      body: replaceSharedTicketInviteesRequestSchema.parse({ inviteeIds }),
+    },
   );
 
 export const getSharedTicketDetail = (sharedTicketId: number) =>

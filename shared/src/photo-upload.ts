@@ -6,6 +6,15 @@ export const PHOTO_UPLOAD_MIN_SIZE_BYTES = 1;
 export const PHOTO_UPLOAD_MAX_SIZE_BYTES = 10 * 1024 * 1024;
 
 export const PHOTO_CONTENT_TYPES = ["image/jpeg", "image/png"] as const;
+export type PhotoContentType = (typeof PHOTO_CONTENT_TYPES)[number];
+export const photoUploadFileSchema = z.object({
+  contentType: z.enum(PHOTO_CONTENT_TYPES),
+  size: z
+    .number()
+    .int()
+    .min(PHOTO_UPLOAD_MIN_SIZE_BYTES)
+    .max(PHOTO_UPLOAD_MAX_SIZE_BYTES),
+});
 
 export const sharedTicketPhotoUploadParamsSchema = z.object({
   sharedTicketId: z
@@ -17,16 +26,7 @@ export const sharedTicketPhotoUploadParamsSchema = z.object({
 
 export const sharedTicketPhotoUploadRequestSchema = z.object({
   files: z
-    .array(
-      z.object({
-        contentType: z.enum(PHOTO_CONTENT_TYPES),
-        size: z
-          .number()
-          .int()
-          .min(PHOTO_UPLOAD_MIN_SIZE_BYTES)
-          .max(PHOTO_UPLOAD_MAX_SIZE_BYTES),
-      }),
-    )
+    .array(photoUploadFileSchema)
     .min(PHOTO_UPLOAD_MIN_COUNT)
     .max(PHOTO_UPLOAD_MAX_COUNT),
 });

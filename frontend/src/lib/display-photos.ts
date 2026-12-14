@@ -1,3 +1,4 @@
+import { Directory, File, Paths } from "expo-file-system";
 import { Image as ExpoImage } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useEffect, useState } from "react";
@@ -19,6 +20,42 @@ const isLocal = (uri: string) => /^(file|content|ph|assets-library):/.test(uri);
 const isRemote = (uri: string) => /^https?:\/\//.test(uri);
 // 서버 사진 주소(Presigned URL)는 받을 때마다 서명(쿼리)이 바뀌므로 경로만으로 같은 사진인지 본다
 const cacheKey = (uri: string) => (isRemote(uri) ? uri.split("?")[0] : uri);
+
+// 서버 사진의 줄인 사본은 기기 캐시 폴더에도 남겨, 앱을 다시 켜도 내려받지 않고 바로 그린다 (12/1).
+// 저장하는 건 사진 파일이고 링크가 아니다. 어떤 사진을 보여 줄지는 매번 서버 응답이 정한다.
+// 사본의 크기·화질을 바꾸면 이름이 바뀌어 예전 사본을 쓰지 않는다
+const DISK_CACHE_VERSION = `v1-${DISPLAY_PHOTO_MAX_SIDE}-${DISPLAY_PHOTO_QUALITY}`;
+const diskCacheDir = () => new Directory(Paths.cache, "display-photos");
+
+// 경로를 파일 이름으로 쓸 수 있게 짧은 해시로 바꾼다 (cyrb53, 53비트라 겹칠 일이 사실상 없다)
+function hashKey(key: string) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < key.length; i++) {
+    const ch = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+const diskCacheFile = (key: string) =>
+  new File(diskCacheDir(), `${DISK_CACHE_VERSION}-${hashKey(key)}.jpg`);
+
+// 로그아웃할 때 지운다. 같은 기기에서 다른 계정으로 들어와도 앞 사람 사진 파일이 남지 않게
+export function clearDisplayPhotoCache() {
+  cache.clear();
+  try {
+    const dir = diskCacheDir();
+    if (dir.exists) dir.delete();
+  } catch {
+    // 지우지 못해도 기기 캐시 폴더라 OS가 정리한다
+  }
+}
 
 let running = 0;
 const waiting: (() => void)[] = [];
@@ -57,11 +94,22 @@ async function shrinkLocal(uri: string): Promise<string> {
 
 // manipulator는 서버 주소를 직접 받지 않는다. expo-image가 내려받으면서 줄여 푼 이미지를 넘겨 파일로 저장한다
 async function shrinkRemote(uri: string): Promise<string> {
+  const target = diskCacheFile(cacheKey(uri));
+  if (target.exists && target.size > 0) return target.uri;
+
   const ref = await ExpoImage.loadAsync(uri, {
     maxWidth: DISPLAY_PHOTO_MAX_SIDE,
     maxHeight: DISPLAY_PHOTO_MAX_SIDE,
   });
-  return save(ImageManipulator.manipulate(ref));
+  const saved = await save(ImageManipulator.manipulate(ref));
+  try {
+    diskCacheDir().create({ intermediates: true, idempotent: true });
+    await new File(saved).move(target, { overwrite: true });
+    return target.uri;
+  } catch {
+    // 캐시에 못 남겨도 이번에는 방금 줄인 사본으로 그린다
+    return saved;
+  }
 }
 
 export function displayPhotoUri(uri: string): Promise<string> {
