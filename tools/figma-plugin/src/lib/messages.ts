@@ -3,6 +3,7 @@ import type {
   DesignFile,
   DesignOrientation,
   MoodTag,
+  StickerPackCode,
 } from "@mind-do/shared";
 import type { TextBind } from "./names";
 
@@ -13,6 +14,7 @@ export type Meta = {
   name: string;
   tags: MoodTag[];
   mainColor: string;
+  stickerPack: StickerPackCode | null;
 };
 
 export type Issue = {

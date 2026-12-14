@@ -3,6 +3,8 @@ import {
   DESIGN_PHOTO_COUNTS,
   DESIGN_TEXT_BINDS,
   MOOD_TAGS,
+  STICKER_PACK_CODES,
+  STICKER_PACK_NAMES,
   type DesignBackFile,
   type DesignFile,
   type MoodTag,
@@ -37,6 +39,12 @@ for (const tag of MOOD_TAGS) {
   tagBox.append(label);
 }
 
+// 스티커 팩 고르기 (비워 두면 이 디자인은 스티커 추천이 없다)
+const packSelect = $<HTMLSelectElement>("stickerPack");
+packSelect.append(new Option("없음", ""));
+for (const code of STICKER_PACK_CODES)
+  packSelect.append(new Option(`${STICKER_PACK_NAMES[code]} (${code})`, code));
+
 function readForm(): Meta {
   const tags = [
     ...tagBox.querySelectorAll<HTMLInputElement>("input:checked"),
@@ -46,6 +54,8 @@ function readForm(): Meta {
     id: $<HTMLInputElement>("id").value.trim(),
     mainColor: $<HTMLInputElement>("mainColor").value.toUpperCase(),
     tags,
+    stickerPack:
+      STICKER_PACK_CODES.find((code) => code === packSelect.value) ?? null,
   };
 }
 
@@ -59,6 +69,7 @@ function saveSoon() {
 }
 for (const id of ["name", "id", "mainColor"])
   $(id).addEventListener("input", saveSoon);
+packSelect.addEventListener("change", saveSoon);
 tagBox.addEventListener("change", (e) => {
   const checked = tagBox.querySelectorAll("input:checked");
   if (checked.length > 5) {
@@ -73,6 +84,7 @@ function fillForm(m: Meta, category: string | null, pageName: string) {
   $<HTMLInputElement>("name").value = m.name;
   $<HTMLInputElement>("id").value = m.id;
   $<HTMLInputElement>("mainColor").value = m.mainColor.toLowerCase();
+  packSelect.value = m.stickerPack ?? "";
   tagBox
     .querySelectorAll<HTMLInputElement>("input")
     .forEach((i) => (i.checked = m.tags.includes(i.value as MoodTag)));

@@ -89,6 +89,7 @@ function readMeta(frame: FrameNode): Meta {
     name: frame.name.replace(/^design:/, ""),
     tags: [],
     mainColor: "#E794AE",
+    stickerPack: null,
   };
   try {
     const saved = frame.getPluginData(META);
@@ -1590,6 +1591,7 @@ async function convert(frame: FrameNode): Promise<{
     orientation,
     tags: meta.tags,
     mainColor: meta.mainColor,
+    ...(meta.stickerPack ? { stickerPack: meta.stickerPack } : {}),
     shape: { cornerRadius, notchRadius },
     stub: { image: "stub.webp", texts: stubTexts },
     body,
