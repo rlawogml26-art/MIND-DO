@@ -1,6 +1,37 @@
-﻿import { getStickerProducts } from "./api";
+import { stickerPack } from "./sticker-packs";
+import { prepareStickerPreviews } from "./sticker-images";
+import { getStickerProducts } from "./api";
 
 type Catalog = Awaited<ReturnType<typeof getStickerProducts>>;
+type Product = Catalog["items"][number];
+
+export function storeStickers(items: Product[]) {
+  const themes = new Map<
+    string | null,
+    { pack: string | null; products: Product[] }
+  >();
+  for (const product of items) {
+    const pack = stickerPack(product);
+    const theme = themes.get(pack);
+    if (theme) theme.products.push(product);
+    else themes.set(pack, { pack, products: [product] });
+  }
+  const stickerThemes = [...themes.values()];
+  const featured = themes.get("pastel-jelly-v1")?.products;
+  const collaborationStickers = (
+    featured && featured.length >= 2 ? featured : items
+  ).slice(0, 2);
+  return {
+    themes,
+    stickerThemes,
+    homeThemes: stickerThemes.slice(0, 2),
+    collaborationStickers,
+  };
+}
+
+export const themePreviews = (theme: { products: Product[] }) =>
+  theme.products.slice(0, 4);
+
 let cached: { catalog: Catalog; expiresAt: number } | undefined;
 let pending: Promise<Catalog> | undefined;
 
@@ -34,6 +65,14 @@ export function loadStickerCatalog() {
     .then((result) => {
       // 로그아웃이나 구독 변경 전에 시작한 요청은 캐시에 다시 넣지 않는다.
       if (pending === request && result.items.length) {
+        const { homeThemes, collaborationStickers } = storeStickers(
+          result.items,
+        );
+        prepareStickerPreviews(
+          [...homeThemes.flatMap(themePreviews), ...collaborationStickers].map(
+            (item) => item.previewUrl,
+          ),
+        );
         cached = {
           catalog: result,
           expiresAt: Math.min(

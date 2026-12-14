@@ -18,7 +18,10 @@ import GroupScreen, {
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
-import { clearStickerCatalog } from "../lib/sticker-catalog";
+import {
+  clearStickerCatalog,
+  loadStickerCatalog,
+} from "../lib/sticker-catalog";
 import { clearStickerImageCache } from "../lib/sticker-images";
 
 type RootScreen = "home" | "group" | "my" | "store";
@@ -51,6 +54,12 @@ function AppContent() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    // 스토어 진입 전 목록을 준비한다. 실패하면 스토어에서 다시 시도한다.
+    void loadStickerCatalog().catch(() => {});
+  }, [user]);
+
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
   // 초대 링크로 앱이 열리면 +native-intent가 ?invite={토큰}을 붙여 준다.

@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { getStickerProducts } from "../lib/api";
 import { Image as StickerImage } from "expo-image";
-import { stickerSource } from "../lib/sticker-images";
+import { stickerSource, stickerPreviewSource } from "../lib/sticker-images";
 import {
   cachedStickerCatalog,
+  storeStickers,
+  themePreviews,
   loadStickerCatalog,
 } from "../lib/sticker-catalog";
 import {
@@ -148,21 +150,8 @@ export default function StoreScreen({
   }, [catalogAttempt]);
 
   const stickerProducts = catalog && catalog !== "error" ? catalog.items : [];
-  const themes = new Map<string | null, StickerTheme>();
-  for (const product of stickerProducts) {
-    const pack = stickerPack(product);
-    const theme = themes.get(pack);
-    if (theme) {
-      theme.products.push(product);
-    } else {
-      themes.set(pack, { pack, products: [product] });
-    }
-  }
-  const stickerThemes = [...themes.values()];
-  const featured = themes.get("pastel-jelly-v1")?.products;
-  const collaborationStickers = (
-    featured && featured.length >= 2 ? featured : stickerProducts
-  ).slice(0, 2);
+  const { themes, stickerThemes, homeThemes, collaborationStickers } =
+    storeStickers(stickerProducts);
   const isVip = catalog !== "error" && catalog?.isVip === true;
 
   const selectedProduct =
@@ -326,7 +315,7 @@ export default function StoreScreen({
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.productRow}
               >
-                {stickerThemes.slice(0, 2).map((theme) => (
+                {homeThemes.map((theme) => (
                   <StickerThemeCard
                     key={theme.pack ?? ""}
                     theme={theme}
@@ -512,7 +501,7 @@ function CollaborationAdCard({
         {stickers.map((item) => (
           <StickerImage
             key={item.id}
-            source={stickerSource(item.previewUrl)}
+            source={stickerPreviewSource(item.previewUrl)}
             cachePolicy="memory-disk"
             style={styles.collabAdArt}
             contentFit="contain"
@@ -1050,10 +1039,10 @@ function StickerThemeCard({
       ]}
     >
       <View style={styles.catalogStickerPreview}>
-        {theme.products.slice(0, 4).map((product) => (
+        {themePreviews(theme).map((product) => (
           <StickerImage
             key={product.id}
-            source={stickerSource(product.previewUrl)}
+            source={stickerPreviewSource(product.previewUrl)}
             cachePolicy="memory-disk"
             style={styles.themePreviewImage}
             contentFit="contain"
