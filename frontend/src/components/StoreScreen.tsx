@@ -1,5 +1,9 @@
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
-import { DESIGN_FONT_LABELS, type DesignFontId } from "@mind-do/shared";
+import {
+  DESIGN_FONT_IDS,
+  DESIGN_FONT_LABELS,
+  type DesignFontId,
+} from "@mind-do/shared";
 import { isLoaded, useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -29,7 +33,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
 type StickerProduct = StickerCatalog["items"][number];
-type FontProduct = { kind: "font"; name: string; family: DesignFontId };
+type FontProduct = {
+  kind: "font";
+  name: string;
+  family: DesignFontId;
+  file: number;
+};
 
 type Product = StickerProduct | FontProduct;
 type StickerTheme = {
@@ -54,9 +63,12 @@ const muted = "#767A85";
 const soft = "#F4F5F7";
 const stickerPreviewBackground = "#697386";
 
-const fontProducts: FontProduct[] = (
-  Object.keys(FONT_FILES) as DesignFontId[]
-).map((family) => ({ kind: "font", family, name: DESIGN_FONT_LABELS[family] }));
+const fontProducts: FontProduct[] = DESIGN_FONT_IDS.flatMap((family) => {
+  const file = FONT_FILES[family];
+  return file === undefined
+    ? []
+    : [{ kind: "font", family, file, name: DESIGN_FONT_LABELS[family] }];
+});
 
 const fontMoods: Record<string, readonly DesignFontId[]> = {
   "깔끔·모던": ["paperlogy"],
@@ -901,7 +913,7 @@ function LoadingFontSample({
   font: FontProduct;
   style: TextStyle;
 }) {
-  const [loaded, error] = useFonts({ [font.family]: FONT_FILES[font.family]! });
+  const [loaded, error] = useFonts({ [font.family]: font.file });
   if (loaded) return <LoadedFontSample font={font} style={style} />;
   return (
     <Text style={[style, styles.fontSampleStatus]}>
@@ -911,12 +923,10 @@ function LoadingFontSample({
 }
 function CatalogFontCard({
   font,
-
   width,
   onPress,
 }: {
   font: FontProduct;
-
   width: number;
   onPress: () => void;
 }) {
@@ -930,7 +940,6 @@ function CatalogFontCard({
       ]}
     >
       <FontSample font={font} style={styles.catalogFontSample} />
-
       <Text style={styles.catalogFontName}>{font.name}</Text>
       <Text style={styles.catalogMuted}>기본 제공</Text>
     </Pressable>
@@ -1079,14 +1088,12 @@ function ProductDetails({
         {"kind" in product ? (
           <>
             <Text style={styles.productMeta}>기본 제공</Text>
-
             <Text style={styles.detailTitle}>{product.name}</Text>
             <Text style={styles.detailSub}>폰트</Text>
             <Text style={styles.detailDescription}>티켓 뒷면 메모에 적용</Text>
             <View style={[styles.fontDetailPreview, { width: cardWidth }]}>
               <Text style={styles.fontDetailLabel}>MEMO:RE</Text>
               <FontSample font={product} style={styles.fontDetailSample} />
-
               <Text style={styles.fontDetailDate}>2026.11.24</Text>
             </View>
           </>
@@ -1183,7 +1190,6 @@ function VipDetails({
         </Text>
         <View style={styles.vipPerk}>
           <Text style={styles.vipPerkText}>✓ 프리미엄 스티커 무제한</Text>
-
           <Text style={styles.vipPerkText}>✓ 새로운 디자인 계속 추가</Text>
         </View>
       </View>
