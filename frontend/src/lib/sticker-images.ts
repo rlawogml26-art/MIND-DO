@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import type { SkImage } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
 import { createImageCache, loadImage } from "./skia-image";
@@ -14,7 +15,25 @@ export function clearStickerImageCache() {
   pending.clear();
 }
 
-function loadSticker(url: string) {
+export const stickerSource = (uri: string) => ({
+  uri,
+  cacheKey: imageKey(uri),
+});
+
+async function readSticker(url: string, key: string) {
+  if (/^https?:\/\//.test(url)) {
+    const path = await Image.getCachePathAsync(key).catch(() => null);
+    if (path) {
+      const image = await loadImage(
+        path.startsWith("file:") ? path : "file://" + path,
+      );
+      if (image) return image;
+    }
+  }
+  return loadImage(url);
+}
+
+export function loadSticker(url: string) {
   const key = imageKey(url);
   const cached = images.get(key);
   if (cached) {
@@ -23,7 +42,7 @@ function loadSticker(url: string) {
   }
   const current = pending.get(key);
   if (current) return current;
-  const request = loadImage(url).then((image) => {
+  const request = readSticker(url, key).then((image) => {
     // 로그아웃 전에 시작한 요청으로 캐시가 다시 채워지지 않게 한다.
     if (pending.get(key) === request) {
       pending.delete(key);

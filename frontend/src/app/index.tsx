@@ -18,6 +18,7 @@ import GroupScreen, {
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
+import { clearStickerCatalog } from "../lib/sticker-catalog";
 import { clearStickerImageCache } from "../lib/sticker-images";
 
 type RootScreen = "home" | "group" | "my" | "store";
@@ -112,6 +113,8 @@ function AppContent() {
           setGroups([]);
           setHomeTicket(null);
           setIssuedTickets(undefined);
+          clearStickerCatalog();
+          clearStickerImageCache();
           setUser(null);
           Alert.alert("로그인 만료", "다시 로그인해 주세요.");
           return;
@@ -127,6 +130,7 @@ function AppContent() {
   // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
   const handleLogout = () => {
     clearDisplayPhotoCache();
+    clearStickerCatalog();
     clearStickerImageCache();
     void logout()
       .catch(() => {})
