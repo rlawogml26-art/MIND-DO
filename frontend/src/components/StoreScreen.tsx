@@ -912,7 +912,12 @@ function DesignStoreScreen({
 function FontSample({ font, style }: { font: FontProduct; style: TextStyle }) {
   const [loaded, error] = useFonts({ [font.family]: FONT_FILES[font.family]! });
   return (
-    <Text style={[style, loaded && { fontFamily: font.family }]}>
+    <Text
+      style={[
+        style,
+        loaded ? { fontFamily: font.family } : styles.fontSampleStatus,
+      ]}
+    >
       {loaded
         ? "우리의 순간을\n오래 간직해요"
         : error
@@ -1481,7 +1486,15 @@ const styles = StyleSheet.create({
     minHeight: 158,
     justifyContent: "space-between",
   },
+  fontSampleStatus: {
+    color: muted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    textAlignVertical: "center",
+  },
   fontSample: {
+    minHeight: 54,
     color: "#313B5C",
     fontSize: 18,
     lineHeight: 27,
@@ -2099,6 +2112,7 @@ const styles = StyleSheet.create({
   },
   fontDetailLabel: { color: blue, fontSize: 12, fontWeight: "700" },
   fontDetailSample: {
+    minHeight: 88,
     color: ink,
     fontSize: 30,
     lineHeight: 44,
