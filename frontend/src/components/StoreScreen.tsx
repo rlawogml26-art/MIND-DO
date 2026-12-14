@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { getStickerProducts } from "../lib/api";
 import { Image as StickerImage } from "expo-image";
 import { stickerSource } from "../lib/sticker-images";
 import {
@@ -28,7 +29,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type StoreTab = "home" | "group" | "store" | "my";
-type StickerCatalog = Awaited<ReturnType<typeof loadStickerCatalog>>;
+type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
 type StickerProduct = StickerCatalog["items"][number];
 type FontProduct = {
   kind: "font";
