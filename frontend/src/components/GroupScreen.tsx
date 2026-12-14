@@ -1316,6 +1316,13 @@ export default function GroupScreen({
     try {
       const info = await getInvite(token);
       if (version !== requestVersion.current) return;
+      if (info.alreadyMember) {
+        Alert.alert(
+          "이미 참여 중인 그룹이에요",
+          `${info.groupName} 그룹에 이미 들어와 있어요.`,
+        );
+        return;
+      }
       setInvite({ token, info });
       setPage("join");
     } catch {
