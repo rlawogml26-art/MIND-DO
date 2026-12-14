@@ -5,7 +5,7 @@ import {
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -114,6 +114,29 @@ type HomeGroupTicket = {
   };
 };
 
+// 공동 쪽에는 사진과 스티커가 보이지 않는다. 서명 링크만 바뀌면 기존 그림을 유지한다.
+const HomeTicketStub = memo(
+  function HomeTicketStub({ item }: { item: HomeGroupTicket }) {
+    const design = item.ticket.design;
+    if (!design) return null;
+    return (
+      <TicketRenderer
+        designId={design.designId}
+        photoUris={item.ticket.photos.map((photo) => photo.url)}
+        values={item.values}
+        width={homeTicketSlotWidth}
+        part="stub"
+        lieDown
+      />
+    );
+  },
+  ({ item: a }, { item: b }) =>
+    a.sharedTicketId === b.sharedTicketId &&
+    a.ticket.design?.designId === b.ticket.design?.designId &&
+    a.ticket.photos.length === b.ticket.photos.length &&
+    JSON.stringify(a.values) === JSON.stringify(b.values),
+);
+
 export default function HomeScreen({
   isActive,
   issuedTickets,
@@ -147,13 +170,19 @@ export default function HomeScreen({
     () => [...groups].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
     [groups],
   );
+  // 그룹 목록을 새로 받아도 조회 대상이 같으면 월별 요청을 반복하지 않는다.
+  const groupIds = orderedGroups
+    .map(({ id }) => id)
+    .sort()
+    .join(",");
   useEffect(() => {
     if (!isActive) return;
+    const ids = groupIds ? groupIds.split(",") : [];
     let active = true;
     setSharedTicketsFailed(false);
-    setSharedTicketsLoading(orderedGroups.length > 0);
+    setSharedTicketsLoading(ids.length > 0);
     void Promise.allSettled(
-      orderedGroups.map(async ({ id }) => {
+      ids.map(async (id) => {
         const { sharedTickets } = await getGroupSharedTickets(
           Number(id),
           selectedMonth,
@@ -178,7 +207,7 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [isActive, orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
+  }, [isActive, groupIds, selectedMonth, monthScope, sharedTicketsRetry]);
   const [showAllTickets, setShowAllTickets] = useState(false);
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
@@ -201,18 +230,22 @@ export default function HomeScreen({
   }>();
   const [detailFailed, setDetailFailed] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
-  useEffect(() => {
-    if (!isActive) return;
-    let active = true;
-    setDetailFailed(false);
-    const lookups = Object.values(sharedTicketsByGroup).flatMap((entries) => {
-      const summary = entries.find(
+  const completedIds = orderedGroups
+    .flatMap(({ id }) => {
+      const summary = sharedTicketsByGroup[id]?.find(
         (entry) => entry.ticketDate === selectedDate,
       );
       return summary?.myStatus === SLOT_STATUS_COMPLETED
         ? [summary.sharedTicketId]
         : [];
-    });
+    })
+    .sort((a, b) => a - b)
+    .join(",");
+  useEffect(() => {
+    if (!isActive) return;
+    let active = true;
+    setDetailFailed(false);
+    const lookups = completedIds ? completedIds.split(",").map(Number) : [];
     void Promise.allSettled(
       lookups.map(async (sharedTicketId) => {
         const detail = await getSharedTicketDetail(sharedTicketId);
@@ -251,14 +284,7 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [
-    isActive,
-    sharedTicketsByGroup,
-    selectedDate,
-    currentUserId,
-    dateScope,
-    detailRetry,
-  ]);
+  }, [isActive, completedIds, currentUserId, dateScope, detailRetry]);
 
   function ownTicketFor(summary?: SharedTicketSummary) {
     if (
@@ -791,6 +817,11 @@ export default function HomeScreen({
                     );
                     const ownTicket = ownTicketFor(ticket);
                     const design = ownTicket?.ticket.design;
+                    const waiting =
+                      (!groupTickets && !sharedTicketsFailed) ||
+                      (ticket?.myStatus === SLOT_STATUS_COMPLETED &&
+                        ownTicket === undefined &&
+                        !detailFailed);
                     return (
                       <Pressable
                         key={group.id}
@@ -813,25 +844,17 @@ export default function HomeScreen({
                           styles.groupSlot,
                           group.isDefault && styles.personalGroupSlot,
                           ticket && styles.filledGroupSlot,
-                          design && styles.designedGroupSlot,
+                          (design || waiting) && styles.designedGroupSlot,
                           pressed && styles.slotPressed,
                         ]}
                       >
-                        {design && ownTicket ? (
-                          <TicketRenderer
-                            designId={design.designId}
-                            stickers={design.stickers}
-                            stickerUris={stickerUrisFromImages(
-                              ownTicket.ticket.stickerImages,
-                            )}
-                            photoUris={ownTicket.ticket.photos.map(
-                              (photo) => photo.url,
-                            )}
-                            values={ownTicket.values}
-                            width={homeTicketSlotWidth}
-                            part="stub"
-                            lieDown
+                        {waiting ? (
+                          <ActivityIndicator
+                            accessibilityLabel="공동 티켓을 불러오는 중"
+                            color={colors.primary}
                           />
+                        ) : design && ownTicket ? (
+                          <HomeTicketStub item={ownTicket} />
                         ) : ticket ? (
                           <>
                             <Text style={styles.slotDay}>
@@ -846,18 +869,14 @@ export default function HomeScreen({
                         ) : (
                           <>
                             <Text style={styles.emptySlotPlus}>
-                              {groupTickets
-                                ? "+"
-                                : sharedTicketsLoading
-                                  ? "…"
-                                  : "–"}
+                              {groupTickets ? "+" : "–"}
                             </Text>
                             <Text numberOfLines={1} style={styles.slotLabel}>
                               {label}
                             </Text>
                           </>
                         )}
-                        {!design && (
+                        {!waiting && !design && (
                           <>
                             <View
                               style={[styles.slotNotch, styles.slotNotchTop]}
