@@ -17,6 +17,7 @@ import {
 import { z } from "zod";
 import {
   COLOR_SCORE_WEIGHT,
+  DRAFT_CANDIDATE_POOL,
   MOOD_CLASHES,
   MOOD_CLASH_PENALTY,
   TAG_MATCH_SCORE,
@@ -35,15 +36,47 @@ export function designsForOrientation(
   return DESIGNS.filter((design) => design.orientation === orientation);
 }
 
-function differentCandidates(
+export type RandomSource = () => number;
+
+// 점수 상위 후보(DRAFT_CANDIDATE_POOL개) 안에서 3개를 고른다. 순위가 높을수록 뽑힐 확률이 크다(가중치 = 후보 수 - 순위).
+// 고른 3개는 순위 순서로 돌려준다. 재생성(previous 있음)이면 지난 3개와 똑같은 조합은 피한다
+function pickCandidates(
   ranked: DesignFile[],
   previous: readonly string[],
+  random: RandomSource,
 ) {
-  const top = ranked.slice(0, AI_DRAFT_COUNT);
-  if (!previous.length || top.some(({ id }) => !previous.includes(id)))
-    return top;
-  const next = ranked[AI_DRAFT_COUNT];
-  return next ? [...top.slice(0, -1), next] : [];
+  const pool = ranked.slice(0, DRAFT_CANDIDATE_POOL);
+  const isPrevious = (picked: DesignFile[]) =>
+    previous.length > 0 && picked.every(({ id }) => previous.includes(id));
+  const hasOther = pool.some(({ id }) => !previous.includes(id));
+  if (pool.length < AI_DRAFT_COUNT || (previous.length > 0 && !hasOther))
+    return [];
+  let picked = weightedSample(pool, random);
+  if (isPrevious(picked)) {
+    // 지난 조합과 같으면 가장 낮은 순위 하나를 지난 3개에 없는 후보로 바꾼다
+    const other = pool.find(
+      (design) => !previous.includes(design.id) && !picked.includes(design),
+    );
+    picked = other ? [...picked.slice(0, -1), other] : [];
+  }
+  return picked.sort((x, y) => pool.indexOf(x) - pool.indexOf(y));
+}
+
+function weightedSample(pool: DesignFile[], random: RandomSource) {
+  const remaining = pool.map((design, rank) => ({
+    design,
+    weight: pool.length - rank,
+  }));
+  const picked: DesignFile[] = [];
+  while (picked.length < AI_DRAFT_COUNT && remaining.length > 0) {
+    const total = remaining.reduce((sum, { weight }) => sum + weight, 0);
+    let roll = random() * total;
+    let index = remaining.findIndex(({ weight }) => (roll -= weight) < 0);
+    if (index < 0) index = remaining.length - 1;
+    const [chosen] = remaining.splice(index, 1);
+    if (chosen) picked.push(chosen.design);
+  }
+  return picked;
 }
 
 // 초안 3개는 같은 카테고리 안의 서로 다른 디자인이라(AGENTS.md "AI 초안"), 디자인이 3개 이상인 카테고리만 후보다
@@ -82,15 +115,16 @@ export function selectionToDrafts(
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
   previous: readonly string[] = [],
+  random: RandomSource = Math.random,
 ): AiDraftsResponse {
   const ranked = rankDesigns(
     designs.filter((design) => design.category === selection.category),
     selection.moodTags,
     photoColors,
   );
-  const candidates = differentCandidates(ranked, previous);
+  const candidates = pickCandidates(ranked, previous, random);
   if (candidates.length === 0 && previous.length) {
-    return createFallbackDrafts(photoColors, designs, previous);
+    return createFallbackDrafts(photoColors, designs, previous, random);
   }
   return toResponse(candidates, AI_DRAFT_SOURCES[0]);
 }
@@ -100,6 +134,7 @@ export function createFallbackDrafts(
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
   previous: readonly string[] = [],
+  random: RandomSource = Math.random,
 ): AiDraftsResponse {
   let best: { ranked: DesignFile[]; score: number } | undefined;
   for (const category of eligibleCategories(designs)) {
@@ -108,12 +143,15 @@ export function createFallbackDrafts(
       [],
       photoColors,
     );
-    const candidates = differentCandidates(ranked, previous);
+    const candidates = pickCandidates(ranked, previous, random);
     if (candidates.length < AI_DRAFT_COUNT) continue;
-    const score = candidates.reduce(
-      (sum, design) => sum + colorCloseness(design.mainColor, photoColors),
-      0,
-    );
+    // 카테고리끼리는 무작위가 아니라 색 점수 상위 3개의 합으로 비교한다
+    const score = ranked
+      .slice(0, AI_DRAFT_COUNT)
+      .reduce(
+        (sum, design) => sum + colorCloseness(design.mainColor, photoColors),
+        0,
+      );
     if (!best || score > best.score) best = { ranked: candidates, score };
   }
   if (!best && previous.length) throw new NoAlternativeDraftsError();
