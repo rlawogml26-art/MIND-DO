@@ -1,4 +1,4 @@
-import HomeNavIcon from "./HomeNavIcon";
+import BottomNavigation from "./BottomNavigation";
 import { DESIGN_FONT_LABELS, type DesignFontId } from "@mind-do/shared";
 import { useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
@@ -25,12 +25,8 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-type StoreTab = "home" | "group" | "store" | "my";
 type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
 type StickerProduct = StickerCatalog["items"][number];
 type FontProduct = { kind: "font"; name: string; family: DesignFontId };
@@ -1212,85 +1208,6 @@ function VipDetails({
   );
 }
 
-function BottomNavigation({
-  activeTab,
-  onSelect,
-}: {
-  activeTab: StoreTab;
-  onSelect: (tab: StoreTab) => void;
-}) {
-  const tabs: { key: StoreTab; label: string }[] = [
-    { key: "home", label: "홈" },
-    { key: "group", label: "그룹" },
-    { key: "store", label: "스토어" },
-    { key: "my", label: "마이" },
-  ];
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.navOuter, { paddingBottom: 4 + insets.bottom }]}>
-      <View style={styles.navBar}>
-        {tabs.map(({ key, label }) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ selected: activeTab === key }}
-            onPress={() => onSelect(key)}
-            style={({ pressed }) => [
-              styles.navItem,
-              pressed && styles.navPressed,
-            ]}
-          >
-            <NavIcon tab={key} />
-            <Text
-              style={[styles.navLabel, activeTab === key && styles.navActive]}
-            >
-              {label}
-            </Text>
-            <View
-              style={[
-                styles.navMarker,
-                activeTab !== key && styles.navMarkerHidden,
-              ]}
-            />
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-function NavIcon({ tab }: { tab: StoreTab }) {
-  return (
-    <View style={styles.navIcon}>
-      {tab === "home" && <HomeNavIcon />}
-      {tab === "group" && (
-        <View style={styles.ticketIcon}>
-          <View style={styles.ticketHoleLeft} />
-          <View style={styles.ticketLine} />
-          <View style={styles.ticketHoleRight} />
-        </View>
-      )}
-      {tab === "store" && (
-        <>
-          <View style={styles.storeRoof}>
-            <View style={styles.storeStripe} />
-            <View style={styles.storeStripe} />
-          </View>
-          <View style={styles.storeBody}>
-            <View style={styles.storeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "my" && (
-        <>
-          <View style={styles.personHead} />
-          <View style={styles.personBody} />
-        </>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
@@ -1874,139 +1791,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   collabStoreButtonText: { color: blue, fontSize: 13, fontWeight: "500" },
-  navOuter: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  navBar: {
-    height: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  navItem: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    borderRadius: 18,
-  },
-  navPressed: { opacity: 0.65 },
-  navLabel: {
-    color: "#767A85",
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "500",
-  },
-  navActive: { color: "#0750ED", fontWeight: "700" },
-  navMarker: {
-    position: "absolute",
-    bottom: 4,
-    width: 18,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "#FF7868",
-  },
-  navMarkerHidden: { opacity: 0 },
-  navIcon: {
-    width: 30,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketIcon: {
-    width: 28,
-    height: 18,
-    borderWidth: 2,
-    borderColor: "#767A85",
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketLine: {
-    width: 0,
-    height: 11,
-    borderLeftWidth: 1.4,
-    borderStyle: "dashed",
-    borderColor: "#767A85",
-  },
-  ticketHoleLeft: {
-    position: "absolute",
-    left: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  ticketHoleRight: {
-    position: "absolute",
-    right: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  storeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 17,
-    height: 6,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-  },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
-  storeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 15,
-    height: 10,
-    borderWidth: 1.7,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  storeDoor: {
-    width: 4,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  personHead: {
-    position: "absolute",
-    top: 2,
-    width: 7,
-    height: 7,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderRadius: 4,
-  },
-  personBody: {
-    position: "absolute",
-    bottom: 2,
-    width: 15,
-    height: 9,
-    borderWidth: 1.7,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
   detailScreen: { flex: 1, backgroundColor: "white" },
   detailHeader: {
     height: 56,
