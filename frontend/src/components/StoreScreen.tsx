@@ -805,30 +805,9 @@ function DesignStoreScreen({
           </>
         ) : (
           <>
-            <View style={styles.moodHeading}>
-              <Text style={styles.filterTitle}>분위기·느낌</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: fontMood === "전체" }}
-                onPress={() => setFontMood("전체")}
-                hitSlop={6}
-                style={[
-                  styles.allMoods,
-                  fontMood === "전체" && styles.moodChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.moodChipText,
-                    fontMood === "전체" && styles.moodChipTextActive,
-                  ]}
-                >
-                  전체
-                </Text>
-              </Pressable>
-            </View>
+            <Text style={styles.filterTitle}>분위기·느낌</Text>
             <View style={styles.moodGrid}>
-              {Object.keys(fontMoods).map((mood) => (
+              {["전체", ...Object.keys(fontMoods)].map((mood) => (
                 <Pressable
                   key={mood}
                   accessibilityRole="button"
@@ -849,6 +828,7 @@ function DesignStoreScreen({
                   </Text>
                 </Pressable>
               ))}
+              <View style={styles.moodSpacer} />
             </View>
             <View style={styles.catalogSectionHeader}>
               <View>
@@ -1599,20 +1579,13 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
     fontSize: 12,
   },
-  moodHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  filterTitle: {
+    color: ink,
+    fontSize: 14,
+    fontWeight: "600",
     marginBottom: 10,
   },
-  filterTitle: { color: ink, fontSize: 14, fontWeight: "600" },
-  allMoods: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#D8E0F0",
-  },
+  moodSpacer: { flexBasis: "45%", flexGrow: 1 },
   moodGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
