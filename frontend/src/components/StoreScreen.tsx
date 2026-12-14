@@ -1,6 +1,6 @@
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import { DESIGN_FONT_LABELS, type DesignFontId } from "@mind-do/shared";
-import { useFonts } from "expo-font";
+import { isLoaded, useFonts } from "expo-font";
 import { FONT_FILES } from "../lib/ticket-fonts";
 import { useEffect, useState, type ReactNode } from "react";
 import { getStickerProducts } from "../lib/api";
@@ -58,13 +58,12 @@ const fontProducts: FontProduct[] = (
   Object.keys(FONT_FILES) as DesignFontId[]
 ).map((family) => ({ kind: "font", family, name: DESIGN_FONT_LABELS[family] }));
 
-const fontMoods = [
-  "깔끔·모던",
-  "귀여움·발랄함",
-  "감성·손글씨",
-  "강렬·굵음",
-  "고급·차분함",
-];
+const fontMoods: Record<string, readonly DesignFontId[]> = {
+  "깔끔·모던": ["paperlogy"],
+  "귀여움·발랄함": ["tteokbokki", "ownglyph_okticon"],
+  "감성·손글씨": ["ownglyph_daisy"],
+  "강렬·굵음": ["incheon_himchan", "chai_hwaljjak"],
+};
 
 export default function StoreScreen({
   onOpenHome,
@@ -709,8 +708,7 @@ function DesignStoreScreen({
 } & StickerListProps) {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState(initialTab);
-  const [fontMood, setFontMood] = useState("고급·차분함");
-  const [fontKeyword, setFontKeyword] = useState("");
+  const [fontMood, setFontMood] = useState("전체");
   const cardWidth = (width - 44) / 2;
   const search = query.trim().toLowerCase();
   const visibleThemes = stickerThemes.filter(
@@ -720,17 +718,11 @@ function DesignStoreScreen({
         product.name.toLowerCase().includes(search),
       ),
   );
-  const visibleFonts = fontProducts.filter((font) =>
-    font.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const visibleFonts = fontProducts.filter(
+    (font) =>
+      (fontMood === "전체" || fontMoods[fontMood].includes(font.family)) &&
+      font.name.toLowerCase().includes(search),
   );
-
-  const moodKeywords: Record<string, string[]> = {
-    "깔끔·모던": ["산세리프", "단정한", "미니멀", "가독성"],
-    "귀여움·발랄함": ["둥근", "통통한", "귀여운", "밝은"],
-    "감성·손글씨": ["손글씨", "일기", "부드러운", "따뜻한"],
-    "강렬·굵음": ["두꺼운", "강조", "선명한", "개성"],
-    "고급·차분함": ["명조", "세리프", "고전", "격식", "우아한"],
-  };
   const toggleTab = (next: "sticker" | "font") => {
     setTab(next);
     onTabChange(next);
@@ -815,13 +807,12 @@ function DesignStoreScreen({
           <>
             <Text style={styles.filterTitle}>분위기·느낌</Text>
             <View style={styles.moodGrid}>
-              {fontMoods.map((mood) => (
+              {["전체", ...Object.keys(fontMoods)].map((mood) => (
                 <Pressable
                   key={mood}
-                  onPress={() => {
-                    setFontMood(mood);
-                    setFontKeyword("");
-                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: fontMood === mood }}
+                  onPress={() => setFontMood(mood)}
                   style={[
                     styles.moodChip,
                     fontMood === mood && styles.moodChipActive,
@@ -838,38 +829,9 @@ function DesignStoreScreen({
                 </Pressable>
               ))}
             </View>
-            <View style={styles.keywordHeading}>
-              <Text style={styles.keywordTitle}>{fontMood} 검색어</Text>
-              <Pressable onPress={() => setFontKeyword("")}>
-                <Text style={styles.resetText}>초기화</Text>
-              </Pressable>
-            </View>
-            <View style={styles.keywordRow}>
-              {moodKeywords[fontMood].map((keyword) => (
-                <Pressable
-                  key={keyword}
-                  onPress={() =>
-                    setFontKeyword(fontKeyword === keyword ? "" : keyword)
-                  }
-                  style={[
-                    styles.keywordChip,
-                    fontKeyword === keyword && styles.keywordChipActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.keywordText,
-                      fontKeyword === keyword && styles.keywordTextActive,
-                    ]}
-                  >
-                    {keyword}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
             <View style={styles.catalogSectionHeader}>
               <View>
-                <Text style={styles.catalogSectionTitle}>전체 폰트</Text>
+                <Text style={styles.catalogSectionTitle}>{fontMood} 폰트</Text>
                 <Text style={styles.catalogMuted}>{visibleFonts.length}개</Text>
               </View>
             </View>
@@ -911,19 +873,38 @@ function DesignStoreScreen({
   );
 }
 function FontSample({ font, style }: { font: FontProduct; style: TextStyle }) {
-  const [loaded, error] = useFonts({ [font.family]: FONT_FILES[font.family]! });
+  return isLoaded(font.family) ? (
+    <LoadedFontSample font={font} style={style} />
+  ) : (
+    <LoadingFontSample key={font.family} font={font} style={style} />
+  );
+}
+function LoadedFontSample({
+  font,
+  style,
+}: {
+  font: FontProduct;
+  style: TextStyle;
+}) {
   return (
-    <Text
-      style={[
-        style,
-        loaded ? { fontFamily: font.family } : styles.fontSampleStatus,
-      ]}
-    >
-      {loaded
-        ? "우리의 순간을\n오래 간직해요"
-        : error
-          ? "미리보기 불가"
-          : "불러오는 중…"}
+    <Text style={[style, { fontFamily: font.family }]}>
+      {"우리의 순간을\n오래 간직해요"}
+    </Text>
+  );
+}
+
+function LoadingFontSample({
+  font,
+  style,
+}: {
+  font: FontProduct;
+  style: TextStyle;
+}) {
+  const [loaded, error] = useFonts({ [font.family]: FONT_FILES[font.family]! });
+  if (loaded) return <LoadedFontSample font={font} style={style} />;
+  return (
+    <Text style={[style, styles.fontSampleStatus]}>
+      {error ? "미리보기 불가" : "불러오는 중…"}
     </Text>
   );
 }
@@ -1611,7 +1592,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   moodChip: {
-    width: "48%",
+    paddingHorizontal: 12,
     height: 32,
     borderRadius: 9,
     borderWidth: 1,
@@ -1620,35 +1601,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   moodChipActive: { backgroundColor: blue, borderColor: blue },
-  moodChipText: { color: blue, fontSize: 10 },
+  moodChipText: { color: blue, fontSize: 12 },
   moodChipTextActive: { color: "white", fontWeight: "600" },
-  keywordHeading: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 2,
-    marginBottom: 8,
-  },
-  keywordTitle: { color: muted, fontSize: 10 },
-  resetText: { color: blue, fontSize: 10 },
-  keywordRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 14,
-  },
-  keywordChip: {
-    minWidth: 40,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: "#D8E0F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  keywordChipActive: { backgroundColor: blue, borderColor: blue },
-  keywordText: { color: blue, fontSize: 10 },
-  keywordTextActive: { color: "white" },
   fontUsageHint: {
     color: muted,
     fontSize: 10,
