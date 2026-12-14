@@ -49,6 +49,7 @@ import TicketRenderer from "./TicketRenderer";
 import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import { TicketPortraitModal } from "./TicketFlipPreview";
 import SharedTicketEditor from "./SharedTicketEditor";
+import { inviteTokenFromPath } from "../lib/invite-link";
 import {
   ApiError,
   createGroup as createServerGroup,
@@ -110,6 +111,9 @@ type GroupScreenProps = {
   } | null;
   onGroupsChange: Dispatch<SetStateAction<DemoGroup[]>>;
   onGroupLeft: (groupId: string) => void;
+  // 초대 링크로 앱이 열렸을 때 받은 토큰. 참여 화면을 열고 나면 onInviteHandled로 비운다
+  inviteToken?: string | null;
+  onInviteHandled?: () => void;
 };
 
 type Page =
@@ -829,6 +833,8 @@ export default function GroupScreen({
   onGroupLeft,
   currentUserId,
   homeTicket,
+  inviteToken,
+  onInviteHandled,
 }: GroupScreenProps) {
   const [page, setPage] = useState<Page>("groups");
   const [selectedGroupId, setSelectedGroupId] = useState("");
@@ -1288,19 +1294,35 @@ export default function GroupScreen({
     setPage("inviteLink");
   }
   async function confirmInviteLink() {
+    let token: string | null = null;
+    try {
+      const link = new URL(inviteLink.trim());
+      if (link.protocol === "https:")
+        token = inviteTokenFromPath(link.pathname);
+    } catch {
+      token = null;
+    }
+    if (!token) {
+      Alert.alert("초대 링크를 확인해 주세요");
+      return;
+    }
+    await openInviteToken(token);
+  }
+  // 붙여넣기 참여와 링크로 열린 경우가 같이 쓴다: 초대 정보를 불러와 참여 화면("그룹 참여하기")을 연다
+  async function openInviteToken(token: string) {
     if (submitting.current) return;
     const version = requestVersion.current;
     submitting.current = true;
     try {
-      const link = new URL(inviteLink.trim());
-      const match = /^\/invite\/([^/]+)\/?$/.exec(link.pathname);
-      if (link.protocol !== "https:" || !match) {
-        Alert.alert("초대 링크를 확인해 주세요");
-        return;
-      }
-      const token = decodeURIComponent(match[1]);
       const info = await getInvite(token);
       if (version !== requestVersion.current) return;
+      if (info.alreadyMember) {
+        Alert.alert(
+          "이미 참여 중인 그룹이에요",
+          `${info.groupName} 그룹에 이미 들어와 있어요.`,
+        );
+        return;
+      }
       setInvite({ token, info });
       setPage("join");
     } catch {
@@ -1518,6 +1540,13 @@ export default function GroupScreen({
       void openGroup(homeTicket.groupId, homeTicket);
     }
   }, [homeTicket]);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    onInviteHandled?.();
+    void openInviteToken(inviteToken);
+    // 토큰이 새로 들어올 때만 연다 (열고 나면 부모가 토큰을 비운다)
+  }, [inviteToken]);
 
   async function openTicketMembers(ticket: JointTicket) {
     if (ticket.sharedTicketId)
