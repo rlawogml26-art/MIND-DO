@@ -42,7 +42,6 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 type StickerCatalog = Awaited<ReturnType<typeof getStickerProducts>>;
 type StickerProduct = StickerCatalog["items"][number];
@@ -203,7 +202,7 @@ export default function StoreScreen({
     Alert.alert("구매 복원", "스토어 구매 복원 기능을 준비하고 있어요.");
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <View style={styles.safe}>
       {page === "store" ? (
         <>
           <ScrollView
@@ -405,7 +404,7 @@ export default function StoreScreen({
           onSubscriptionChanged={reloadCatalog}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

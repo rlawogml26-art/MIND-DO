@@ -527,7 +527,7 @@ export default function SharedTicketEditor({
 
     if (stage === "decorate") {
       return (
-        <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+        <SafeAreaView style={styles.screen} edges={["left", "right"]}>
           <View style={[styles.assembly, styles.decorateHeader]}>
             {header}
             <View style={styles.faceTabs}>
@@ -681,7 +681,7 @@ export default function SharedTicketEditor({
 
     if (stage === "memo") {
       return (
-        <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+        <SafeAreaView style={styles.screen} edges={["left", "right"]}>
           <TicketMemoEditor
             header={header}
             designId={selected.design.designId}
@@ -702,7 +702,7 @@ export default function SharedTicketEditor({
     }
 
     return (
-      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.screen} edges={["left", "right"]}>
         <ScrollView contentContainerStyle={styles.assembly}>
           {header}
           <View style={styles.dispenserScreen}>
@@ -811,7 +811,7 @@ export default function SharedTicketEditor({
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.screen} edges={["left", "right"]}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"

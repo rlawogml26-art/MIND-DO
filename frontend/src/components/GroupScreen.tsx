@@ -1943,7 +1943,7 @@ export default function GroupScreen({
     loadingTicketVersion === requestVersion.current
   ) {
     return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
+      <View style={styles.safe}>
         <View style={styles.detailHeader}>
           <Pressable
             accessibilityRole="button"
@@ -1966,7 +1966,7 @@ export default function GroupScreen({
           accessibilityLabel="공동 티켓을 불러오는 중이에요."
           style={styles.flex}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -1976,7 +1976,7 @@ export default function GroupScreen({
     )?.ticket;
     const ticketWidth = Math.min(360, windowWidth - 24);
     return (
-      <SafeAreaView style={styles.safe} edges={["top"]}>
+      <View style={styles.safe}>
         <View style={styles.detailHeader}>
           <Pressable
             accessibilityRole="button"
@@ -2112,15 +2112,12 @@ export default function GroupScreen({
             onClose={() => setSelectedSlotUserId(null)}
           />
         )}
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView
-      style={[styles.safe, page === "groups" && styles.groupsSafe]}
-      edges={["top"]}
-    >
+    <View style={[styles.safe, page === "groups" && styles.groupsSafe]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -3623,7 +3620,7 @@ export default function GroupScreen({
           </View>
         </SafeAreaView>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
