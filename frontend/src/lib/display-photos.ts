@@ -55,6 +55,8 @@ const photoImages = createImageCache<{ image: SkImage }>(
   PHOTO_IMAGE_CACHE_BYTES,
 );
 const pendingPhotoImages = new Map<string, Promise<SkImage | null>>();
+// 로그아웃(캐시 비우기)할 때마다 바뀐다
+let cacheSession = 0;
 
 export function cachedPhotoImage(uri: string) {
   return photoImages.get(uri)?.image;
@@ -78,8 +80,12 @@ export function loadPhotoImage(uri: string): Promise<SkImage | null> {
 
 // 사진을 고른 직후(AI를 기다리는 동안) 줄인 사본과 푼 그림을 미리 만들어, 초안이 오면 바로 그리게 한다
 export function prepareDisplayPhotos(uris: readonly string[]) {
+  const session = cacheSession;
   for (const uri of uris) {
-    void displayPhotoUri(uri).then(loadPhotoImage);
+    void displayPhotoUri(uri).then((shown) => {
+      // 준비하는 사이 로그아웃했으면 앞 사람 사진을 캐시에 다시 넣지 않는다
+      if (session === cacheSession) void loadPhotoImage(shown);
+    });
   }
 }
 
@@ -88,6 +94,7 @@ export function clearDisplayPhotoCache() {
   cache.clear();
   photoImages.clear();
   pendingPhotoImages.clear();
+  cacheSession += 1;
   try {
     const dir = diskCacheDir();
     if (dir.exists) dir.delete();
