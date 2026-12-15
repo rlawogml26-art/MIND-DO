@@ -7,7 +7,7 @@ import {
 } from "./ai-drafts.catalog.js";
 
 // AI에 보낼 사진 준비 (AGENTS.md "AI 초안": 분석용 축소 사본, 티켓에는 원본을 쓴다)
-// 서버 메모리가 작으므로(t4g.micro) 여러 장이면 부르는 쪽에서 한 장씩 순서대로 처리한다.
+// 서버 CPU가 작아(Fargate 0.25 vCPU) 줄이는 작업은 부르는 쪽에서 한 장씩 순서대로 처리한다.
 
 export type PreparedPhoto = {
   jpeg: Buffer; // 긴 변 imageMaxSide 이하 JPEG
@@ -26,22 +26,23 @@ export async function preparePhoto(
     "imageMaxSide" | "imageJpegQuality" | "colorsPerPhoto"
   >,
 ): Promise<PreparedPhoto> {
-  const resized = sharp(input).rotate().resize({
-    width: config.imageMaxSide,
-    height: config.imageMaxSide,
-    fit: "inside",
-    withoutEnlargement: true,
-  });
-
-  const jpeg = await resized
-    .clone()
-    .jpeg({ quality: config.imageJpegQuality })
-    .toBuffer();
-  const { data, info } = await resized
-    .clone()
+  // 원본(최대 10MB)은 한 번만 풀어 줄인 픽셀을 만들고, AI용 JPEG와 색 세기는 그 픽셀로 한다
+  const { data, info } = await sharp(input)
+    .rotate()
+    .resize({
+      width: config.imageMaxSide,
+      height: config.imageMaxSide,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
     .removeAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
+  const jpeg = await sharp(data, {
+    raw: { width: info.width, height: info.height, channels: info.channels },
+  })
+    .jpeg({ quality: config.imageJpegQuality })
+    .toBuffer();
 
   const bins = countColors(data, info.channels);
   return {

@@ -1,3 +1,4 @@
+import { clearStickerCatalog } from "../lib/sticker-catalog";
 import { ErrorCode, type VipPlan } from "@mind-do/shared";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -57,6 +58,7 @@ export default function VipSubscriptionActions({
       const subscription = plan
         ? await subscribeToVip(plan)
         : await cancelMyVipSubscription();
+      clearStickerCatalog();
       setStatus({ ...status, subscription });
       onSubscriptionChanged?.();
     } catch (error) {

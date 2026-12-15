@@ -79,9 +79,9 @@ export async function createAiDrafts(
     throw new InvalidPhotoKeyError();
   }
 
-  for (const photoKey of input.photoKeys) {
-    if (!(await verifyPhotoObject(photoKey))) throw new InvalidPhotoKeyError();
-  }
+  // S3 확인은 네트워크 왕복이라 사진 여러 장을 동시에 확인한다
+  const verified = await Promise.all(input.photoKeys.map(verifyPhotoObject));
+  if (verified.some((ok) => !ok)) throw new InvalidPhotoKeyError();
 
   if (!previous && !(await reserveAiDraft(sharedTicketId, userId))) {
     assertAccess(await checkAiDraftAccess(sharedTicketId, userId));
@@ -100,12 +100,12 @@ export async function createAiDrafts(
   }
 
   try {
+    // 내려받기는 동시에, 줄이기는 CPU가 작아 한 장씩 (ai-drafts.image.ts)
+    const photos = await Promise.all(input.photoKeys.map(readPhotoObject));
     const preparedPhotos: PreparedPhoto[] = [];
-    for (const photoKey of input.photoKeys) {
-      const photo = await readPhotoObject(photoKey);
+    for (const photo of photos) {
       if (!photo) throw new InvalidPhotoKeyError();
-      const prepared = await preparePhoto(photo, aiDraftsConfig);
-      preparedPhotos.push(prepared);
+      preparedPhotos.push(await preparePhoto(photo, aiDraftsConfig));
     }
 
     const selection = await generateAiDraftSelection(

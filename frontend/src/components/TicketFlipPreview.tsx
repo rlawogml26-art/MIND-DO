@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   DESIGN_LAYOUTS,
   findDesign,
@@ -375,7 +376,7 @@ const styles = StyleSheet.create({
   },
   modalStage: { flex: 1, alignItems: "center", justifyContent: "center" },
   modalClose: {
-    backgroundColor: "#2E3DB5",
+    backgroundColor: BRAND_PRIMARY,
     borderRadius: 24,
     minHeight: 48,
     alignItems: "center",
@@ -457,7 +458,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  personalTicketBackLabel: { color: "#3F63E9", fontSize: 8, fontWeight: "700" },
+  personalTicketBackLabel: {
+    color: BRAND_PRIMARY,
+    fontSize: 8,
+    fontWeight: "700",
+  },
   personalTicketBackDate: { color: colors.secondary, fontSize: 8 },
   personalTicketBackMemo: {
     marginTop: 18,

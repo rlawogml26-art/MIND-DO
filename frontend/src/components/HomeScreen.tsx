@@ -1,10 +1,12 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   SLOT_STATUS_COMPLETED,
   SLOT_STATUS_EMPTY,
   type MyTicket,
   type SharedTicketSummary,
 } from "@mind-do/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -37,7 +39,7 @@ import logo from "../../assets/memo-re-wordmark-transparent.png";
 const colors = {
   canvas: "#FFFFFF",
   surface: "#FFFFFF",
-  primary: "#303CB5",
+  primary: BRAND_PRIMARY,
   secondary: "#78819A",
   accent: "#EC806F",
   soft: "#DCE5F7",
@@ -50,257 +52,6 @@ const homeTicketSlotWidth = 68;
 const ticketDetailHeaderHeight = 54;
 const ticketDetailMetaHeight = 36;
 const ticketDetailInset = 18;
-
-type BottomTab = "home" | "group" | "store" | "my";
-function BottomNavigation({
-  activeTab,
-  onSelect,
-}: {
-  activeTab: BottomTab;
-  onSelect: (tab: BottomTab) => void;
-}) {
-  return (
-    <View style={bottomNavStyles.outer}>
-      <View style={bottomNavStyles.bar}>
-        {(
-          [
-            { key: "home", label: "홈" },
-            { key: "group", label: "그룹" },
-            { key: "store", label: "스토어" },
-            { key: "my", label: "마이" },
-          ] as const
-        ).map((tab) => (
-          <Pressable
-            key={tab.key}
-            accessibilityRole="button"
-            accessibilityLabel={tab.label}
-            accessibilityState={{ selected: activeTab === tab.key }}
-            onPress={() => onSelect(tab.key)}
-            style={({ pressed }) => [
-              bottomNavStyles.item,
-              pressed && bottomNavStyles.pressed,
-            ]}
-          >
-            <BottomNavIcon tab={tab.key} />
-            <Text
-              style={[
-                bottomNavStyles.label,
-                activeTab === tab.key && bottomNavStyles.activeLabel,
-              ]}
-            >
-              {tab.label}
-            </Text>
-            <View
-              style={[
-                bottomNavStyles.activeIndicator,
-                activeTab !== tab.key && bottomNavStyles.indicatorHidden,
-              ]}
-            />
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-function BottomNavIcon({ tab }: { tab: BottomTab }) {
-  return (
-    <View style={bottomNavStyles.icon}>
-      {tab === "home" && (
-        <>
-          <View style={bottomNavStyles.homeRoof} />
-          <View style={bottomNavStyles.homeBody}>
-            <View style={bottomNavStyles.homeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "group" && (
-        <View style={bottomNavStyles.ticketIcon}>
-          <View style={bottomNavStyles.ticketHoleLeft} />
-          <View style={bottomNavStyles.ticketLine} />
-          <View style={bottomNavStyles.ticketHoleRight} />
-        </View>
-      )}
-      {tab === "store" && (
-        <>
-          <View style={bottomNavStyles.storeRoof}>
-            <View style={bottomNavStyles.storeStripe} />
-            <View style={bottomNavStyles.storeStripe} />
-          </View>
-          <View style={bottomNavStyles.storeBody}>
-            <View style={bottomNavStyles.storeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "my" && (
-        <>
-          <View style={bottomNavStyles.personHead} />
-          <View style={bottomNavStyles.personBody} />
-        </>
-      )}
-    </View>
-  );
-}
-const bottomNavStyles = StyleSheet.create({
-  outer: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    paddingBottom: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  bar: {
-    height: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  item: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    borderRadius: 18,
-  },
-  pressed: { opacity: 0.65 },
-  label: { color: "#767A85", fontSize: 11, lineHeight: 14, fontWeight: "500" },
-  activeLabel: { color: "#0750ED", fontWeight: "700" },
-  activeIndicator: {
-    position: "absolute",
-    bottom: 4,
-    width: 18,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "#FF7868",
-  },
-  indicatorHidden: { opacity: 0 },
-  icon: {
-    width: 30,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  homeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 11,
-    height: 11,
-    borderTopWidth: 1.8,
-    borderLeftWidth: 1.8,
-    borderColor: "#767A85",
-    transform: [{ rotate: "45deg" }],
-  },
-  homeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 14,
-    height: 11,
-    borderWidth: 1.8,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  homeDoor: {
-    width: 3,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  ticketIcon: {
-    width: 28,
-    height: 18,
-    borderWidth: 2,
-    borderColor: "#767A85",
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketLine: {
-    width: 0,
-    height: 11,
-    borderLeftWidth: 1.4,
-    borderStyle: "dashed",
-    borderColor: "#767A85",
-  },
-  ticketHoleLeft: {
-    position: "absolute",
-    left: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  ticketHoleRight: {
-    position: "absolute",
-    right: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  storeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 17,
-    height: 6,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-  },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
-  storeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 15,
-    height: 10,
-    borderWidth: 1.7,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  storeDoor: {
-    width: 4,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  personHead: {
-    position: "absolute",
-    top: 2,
-    width: 7,
-    height: 7,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderRadius: 4,
-  },
-  personBody: {
-    position: "absolute",
-    bottom: 2,
-    width: 15,
-    height: 9,
-    borderWidth: 1.7,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
-});
 
 type HomeScreenProps = {
   isActive: boolean;
@@ -364,6 +115,29 @@ type HomeGroupTicket = {
   };
 };
 
+// 공동 쪽에는 사진과 스티커가 보이지 않는다. 서명 링크만 바뀌면 기존 그림을 유지한다.
+const HomeTicketStub = memo(
+  function HomeTicketStub({ item }: { item: HomeGroupTicket }) {
+    const design = item.ticket.design;
+    if (!design) return null;
+    return (
+      <TicketRenderer
+        designId={design.designId}
+        photoUris={item.ticket.photos.map((photo) => photo.url)}
+        values={item.values}
+        width={homeTicketSlotWidth}
+        part="stub"
+        lieDown
+      />
+    );
+  },
+  ({ item: a }, { item: b }) =>
+    a.sharedTicketId === b.sharedTicketId &&
+    a.ticket.design?.designId === b.ticket.design?.designId &&
+    a.ticket.photos.length === b.ticket.photos.length &&
+    JSON.stringify(a.values) === JSON.stringify(b.values),
+);
+
 export default function HomeScreen({
   isActive,
   issuedTickets,
@@ -397,13 +171,19 @@ export default function HomeScreen({
     () => [...groups].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
     [groups],
   );
+  // 그룹 목록을 새로 받아도 조회 대상이 같으면 월별 요청을 반복하지 않는다.
+  const groupIds = orderedGroups
+    .map(({ id }) => id)
+    .sort()
+    .join(",");
   useEffect(() => {
     if (!isActive) return;
+    const ids = groupIds ? groupIds.split(",") : [];
     let active = true;
     setSharedTicketsFailed(false);
-    setSharedTicketsLoading(orderedGroups.length > 0);
+    setSharedTicketsLoading(ids.length > 0);
     void Promise.allSettled(
-      orderedGroups.map(async ({ id }) => {
+      ids.map(async (id) => {
         const { sharedTickets } = await getGroupSharedTickets(
           Number(id),
           selectedMonth,
@@ -428,7 +208,7 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [isActive, orderedGroups, selectedMonth, monthScope, sharedTicketsRetry]);
+  }, [isActive, groupIds, selectedMonth, monthScope, sharedTicketsRetry]);
   const [showAllTickets, setShowAllTickets] = useState(false);
   const [previewTicket, setPreviewTicket] = useState<HomeGroupTicket | null>(
     null,
@@ -451,18 +231,22 @@ export default function HomeScreen({
   }>();
   const [detailFailed, setDetailFailed] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
-  useEffect(() => {
-    if (!isActive) return;
-    let active = true;
-    setDetailFailed(false);
-    const lookups = Object.values(sharedTicketsByGroup).flatMap((entries) => {
-      const summary = entries.find(
+  const completedIds = orderedGroups
+    .flatMap(({ id }) => {
+      const summary = sharedTicketsByGroup[id]?.find(
         (entry) => entry.ticketDate === selectedDate,
       );
       return summary?.myStatus === SLOT_STATUS_COMPLETED
         ? [summary.sharedTicketId]
         : [];
-    });
+    })
+    .sort((a, b) => a - b)
+    .join(",");
+  useEffect(() => {
+    if (!isActive) return;
+    let active = true;
+    setDetailFailed(false);
+    const lookups = completedIds ? completedIds.split(",").map(Number) : [];
     void Promise.allSettled(
       lookups.map(async (sharedTicketId) => {
         const detail = await getSharedTicketDetail(sharedTicketId);
@@ -501,14 +285,7 @@ export default function HomeScreen({
     return () => {
       active = false;
     };
-  }, [
-    isActive,
-    sharedTicketsByGroup,
-    selectedDate,
-    currentUserId,
-    dateScope,
-    detailRetry,
-  ]);
+  }, [isActive, completedIds, currentUserId, dateScope, detailRetry]);
 
   function ownTicketFor(summary?: SharedTicketSummary) {
     if (
@@ -892,6 +669,7 @@ export default function HomeScreen({
                   </Text>
                 </Pressable>
               )}
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="home"
@@ -1040,6 +818,11 @@ export default function HomeScreen({
                     );
                     const ownTicket = ownTicketFor(ticket);
                     const design = ownTicket?.ticket.design;
+                    const waiting =
+                      (!groupTickets && !sharedTicketsFailed) ||
+                      (ticket?.myStatus === SLOT_STATUS_COMPLETED &&
+                        ownTicket === undefined &&
+                        !detailFailed);
                     return (
                       <Pressable
                         key={group.id}
@@ -1062,25 +845,17 @@ export default function HomeScreen({
                           styles.groupSlot,
                           group.isDefault && styles.personalGroupSlot,
                           ticket && styles.filledGroupSlot,
-                          design && styles.designedGroupSlot,
+                          (design || waiting) && styles.designedGroupSlot,
                           pressed && styles.slotPressed,
                         ]}
                       >
-                        {design && ownTicket ? (
-                          <TicketRenderer
-                            designId={design.designId}
-                            stickers={design.stickers}
-                            stickerUris={stickerUrisFromImages(
-                              ownTicket.ticket.stickerImages,
-                            )}
-                            photoUris={ownTicket.ticket.photos.map(
-                              (photo) => photo.url,
-                            )}
-                            values={ownTicket.values}
-                            width={homeTicketSlotWidth}
-                            part="stub"
-                            lieDown
+                        {waiting ? (
+                          <ActivityIndicator
+                            accessibilityLabel="공동 티켓을 불러오는 중"
+                            color={colors.primary}
                           />
+                        ) : design && ownTicket ? (
+                          <HomeTicketStub item={ownTicket} />
                         ) : ticket ? (
                           <>
                             <Text style={styles.slotDay}>
@@ -1095,18 +870,14 @@ export default function HomeScreen({
                         ) : (
                           <>
                             <Text style={styles.emptySlotPlus}>
-                              {groupTickets
-                                ? "+"
-                                : sharedTicketsLoading
-                                  ? "…"
-                                  : "–"}
+                              {groupTickets ? "+" : "–"}
                             </Text>
                             <Text numberOfLines={1} style={styles.slotLabel}>
                               {label}
                             </Text>
                           </>
                         )}
-                        {!design && (
+                        {!waiting && !design && (
                           <>
                             <View
                               style={[styles.slotNotch, styles.slotNotchTop]}
@@ -1131,6 +902,7 @@ export default function HomeScreen({
                   </Pressable>
                 )}
               </View>
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="home"
@@ -1309,7 +1081,7 @@ const styles = StyleSheet.create({
   },
   selectedDateTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   fullViewButton: { paddingVertical: 6, paddingHorizontal: 8 },
-  fullViewText: { color: "#3F63E9", fontSize: 11, fontWeight: "700" },
+  fullViewText: { color: BRAND_PRIMARY, fontSize: 11, fontWeight: "700" },
   ticketSlots: { gap: 12, paddingRight: 16, paddingBottom: 8 },
   ticketSlot: {
     width: homeTicketSlotWidth,
@@ -1470,7 +1242,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 16,
   },
-  ticketImageSaveText: { color: "#3F63E9", fontSize: 11, fontWeight: "600" },
+  ticketImageSaveText: {
+    color: BRAND_PRIMARY,
+    fontSize: 11,
+    fontWeight: "600",
+  },
 
   fullListPage: { flex: 1, backgroundColor: colors.surface },
   fullListHeader: {
@@ -1502,7 +1278,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   fullListGroupLabel: {
-    color: "#3F63E9",
+    color: BRAND_PRIMARY,
     fontSize: 12,
     fontWeight: "700",
     marginBottom: 8,

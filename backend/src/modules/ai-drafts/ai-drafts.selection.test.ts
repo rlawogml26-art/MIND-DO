@@ -192,3 +192,63 @@ test("an invalid or outdated saved result gives no drafts", () => {
     undefined,
   );
 });
+
+// 후보가 6개인 카테고리: 같은 사진(입력)이어도 매번 같은 3개만 나오지 않아야 한다 (12/14)
+const manyFilm: DesignFile[] = [0, 1, 2, 3, 4, 5].map((index) =>
+  fixture(index, "film", ["밤"], "#202840"),
+);
+
+function sequence(values: number[]): () => number {
+  let i = 0;
+  return () => values[i++ % values.length] ?? 0;
+}
+
+test("picks three of the top candidates, not always the same three", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 50; i++) {
+    const ids = selectionToDrafts(
+      { category: "film", moodTags: ["밤"] },
+      [],
+      manyFilm,
+    ).drafts.map((draft) => draft.design.designId);
+    assert.equal(new Set(ids).size, 3);
+    seen.add([...ids].sort().join(","));
+  }
+  assert.ok(seen.size > 1, "조합이 한 가지뿐");
+});
+
+test("drafts are returned in rank order", () => {
+  const ranked = rankDesigns(manyFilm, ["밤"], []).map(({ id }) => id);
+  const ids = selectionToDrafts(
+    { category: "film", moodTags: ["밤"] },
+    [],
+    manyFilm,
+    [],
+    sequence([0.99, 0.5, 0]),
+  ).drafts.map((draft) => draft.design.designId);
+  const ranks = ids.map((id) => ranked.indexOf(id));
+  assert.deepEqual(
+    ranks,
+    [...ranks].sort((x, y) => x - y),
+  );
+});
+
+test("regenerating never repeats the previous three", () => {
+  const first = selectionToDrafts(
+    { category: "film", moodTags: ["밤"] },
+    [],
+    manyFilm,
+    [],
+    sequence([0]),
+  ).drafts.map((draft) => draft.design.designId);
+  for (let i = 0; i < 30; i++) {
+    const again = selectionToDrafts(
+      { category: "film", moodTags: ["밤"] },
+      [],
+      manyFilm,
+      first,
+      sequence([0]),
+    ).drafts.map((draft) => draft.design.designId);
+    assert.notDeepEqual([...again].sort(), [...first].sort());
+  }
+});

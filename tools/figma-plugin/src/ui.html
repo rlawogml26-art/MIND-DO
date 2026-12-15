@@ -42,7 +42,8 @@
         flex-direction: column;
         gap: 4px;
       }
-      input[type="text"] {
+      input[type="text"],
+      select {
         font: inherit;
         padding: 6px 8px;
         border: 1px solid var(--figma-color-border, #ddd);
@@ -177,6 +178,10 @@
           /></label>
           <span>분위기 태그 (1~5개)</span>
           <div id="tags" class="tags"></div>
+          <label
+            >스티커 팩 (이 디자인에 맞춰 만든 팩, 없으면 비워 두기)
+            <select id="stickerPack"></select
+          ></label>
         </section>
 
         <section>

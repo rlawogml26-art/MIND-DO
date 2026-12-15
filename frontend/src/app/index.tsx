@@ -2,6 +2,12 @@ import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  router,
+  useLocalSearchParams,
+  useNavigationContainerRef,
+  useRootNavigationState,
+} from "expo-router";
 import HomeScreen from "../components/HomeScreen";
 import MyPageScreen from "../components/MyPageScreen";
 import StoreScreen from "../components/StoreScreen";
@@ -11,7 +17,12 @@ import GroupScreen, {
   type DemoGroup,
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
+import { clearArchiveTextCache } from "../lib/archive-texts";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
+import {
+  clearStickerCatalog,
+  loadStickerCatalog,
+} from "../lib/sticker-catalog";
 import { clearStickerImageCache } from "../lib/sticker-images";
 
 type RootScreen = "home" | "group" | "my" | "store";
@@ -44,8 +55,33 @@ function AppContent() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    // 스토어 진입 전 목록을 준비한다. 실패하면 스토어에서 다시 시도한다.
+    void loadStickerCatalog().catch(() => {});
+  }, [user]);
+
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
+  // 초대 링크로 앱이 열리면 +native-intent가 ?invite={토큰}을 붙여 준다.
+  // 로그인 전이면 토큰을 들고 있다가, 로그인한 뒤 그룹 화면에서 참여 화면을 연다
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const [pendingInvite, setPendingInvite] = useState<string | null>(null);
+  // 앱이 꺼진 상태에서 링크로 켜지면 이 시점엔 내비게이션이 준비 전이라 router.setParams가 에러를 던져 앱이 죽는다.
+  // 준비된 뒤(내비게이션 상태가 생겨 다시 실행될 때) 주소에서 토큰을 지운다
+  const navigationRef = useNavigationContainerRef();
+  const navigationState = useRootNavigationState();
+  useEffect(() => {
+    if (!invite) return;
+    setPendingInvite(invite);
+    if (navigationRef.isReady()) router.setParams({ invite: undefined });
+  }, [invite, navigationRef, navigationState]);
+  useEffect(() => {
+    if (user && pendingInvite) {
+      setHomeTicket(null);
+      setScreen("group");
+    }
+  }, [user, pendingInvite]);
   const [homeTicket, setHomeTicket] = useState<{
     groupId: string;
     date: string;
@@ -87,6 +123,9 @@ function AppContent() {
           setGroups([]);
           setHomeTicket(null);
           setIssuedTickets(undefined);
+          clearArchiveTextCache();
+          clearStickerCatalog();
+          clearStickerImageCache();
           setUser(null);
           Alert.alert("로그인 만료", "다시 로그인해 주세요.");
           return;
@@ -102,6 +141,8 @@ function AppContent() {
   // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
   const handleLogout = () => {
     clearDisplayPhotoCache();
+    clearArchiveTextCache();
+    clearStickerCatalog();
     clearStickerImageCache();
     void logout()
       .catch(() => {})
@@ -207,6 +248,8 @@ function AppContent() {
             onGroupLeft={handleGroupLeft}
             currentUserId={user.userId}
             homeTicket={homeTicket}
+            inviteToken={pendingInvite}
+            onInviteHandled={() => setPendingInvite(null)}
           />
         </View>
       )}

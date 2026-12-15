@@ -7,6 +7,7 @@ export * from "./photo-upload.js";
 export * from "./ticket-design.js";
 export * from "./ai-draft.js";
 export * from "./mood-tags.js";
+export * from "./sticker-packs.js";
 export * from "./shared-ticket.js";
 export * from "./store.js";
 export * from "./vip.js";

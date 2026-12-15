@@ -1,3 +1,5 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
+import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   ErrorCode,
   GROUP_ROLE_LEADER,
@@ -27,6 +29,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -49,6 +52,7 @@ import TicketRenderer from "./TicketRenderer";
 import { stickerUrisFromImages } from "../lib/ticket-stickers";
 import { TicketPortraitModal } from "./TicketFlipPreview";
 import SharedTicketEditor from "./SharedTicketEditor";
+import { inviteTokenFromPath } from "../lib/invite-link";
 import {
   ApiError,
   createGroup as createServerGroup,
@@ -96,6 +100,8 @@ export type DemoGroup = {
   formerMembers?: GroupDetailResponse["formerMembers"];
 };
 
+const AUTO_REFRESH_MS = 5000;
+
 type GroupScreenProps = {
   onOpenHome: () => void;
   onOpenTodaysTickets: (date: string) => void;
@@ -110,6 +116,9 @@ type GroupScreenProps = {
   } | null;
   onGroupsChange: Dispatch<SetStateAction<DemoGroup[]>>;
   onGroupLeft: (groupId: string) => void;
+  // 초대 링크로 앱이 열렸을 때 받은 토큰. 참여 화면을 열고 나면 onInviteHandled로 비운다
+  inviteToken?: string | null;
+  onInviteHandled?: () => void;
 };
 
 type Page =
@@ -149,264 +158,17 @@ const GROUP_COVER_IMAGES_KEY = "@memore/group_cover_images_v1";
 const C = {
   canvas: "#FFFFFF",
   surface: "#FFFFFF",
-  primary: "#2E3DB5",
+  primary: BRAND_PRIMARY,
   text: "#252B45",
   muted: "#7C8292",
   detailMuted: "#7C8292",
   border: "#DDE3ED",
   pink: "#F4E5DF",
   nav: "#FFFFFF",
-  button: "#2E3DB5",
+  button: BRAND_PRIMARY,
   accent: "#EC806F",
   input: "#F5F7FB",
 };
-
-type BottomTab = "home" | "group" | "store" | "my";
-function BottomNavigation({
-  activeTab,
-  onSelect,
-}: {
-  activeTab: BottomTab;
-  onSelect: (tab: BottomTab) => void;
-}) {
-  return (
-    <View style={bottomNavStyles.outer}>
-      <View style={bottomNavStyles.bar}>
-        {(
-          [
-            { key: "home", label: "홈" },
-            { key: "group", label: "그룹" },
-            { key: "store", label: "스토어" },
-            { key: "my", label: "마이" },
-          ] as const
-        ).map((tab) => (
-          <Pressable
-            key={tab.key}
-            accessibilityRole="button"
-            accessibilityLabel={tab.label}
-            accessibilityState={{ selected: activeTab === tab.key }}
-            onPress={() => onSelect(tab.key)}
-            style={({ pressed }) => [
-              bottomNavStyles.item,
-              pressed && bottomNavStyles.pressed,
-            ]}
-          >
-            <BottomNavIcon tab={tab.key} />
-            <Text
-              style={[
-                bottomNavStyles.label,
-                activeTab === tab.key && bottomNavStyles.activeLabel,
-              ]}
-            >
-              {tab.label}
-            </Text>
-            {activeTab === tab.key && (
-              <View style={bottomNavStyles.activeMark} />
-            )}
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-function BottomNavIcon({ tab }: { tab: BottomTab }) {
-  return (
-    <View style={bottomNavStyles.icon}>
-      {tab === "home" && (
-        <>
-          <View style={bottomNavStyles.homeRoof} />
-          <View style={bottomNavStyles.homeBody}>
-            <View style={bottomNavStyles.homeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "group" && (
-        <View style={bottomNavStyles.ticketIcon}>
-          <View style={bottomNavStyles.ticketHoleLeft} />
-          <View style={bottomNavStyles.ticketLine} />
-          <View style={bottomNavStyles.ticketHoleRight} />
-        </View>
-      )}
-      {tab === "store" && (
-        <>
-          <View style={bottomNavStyles.storeRoof}>
-            <View style={bottomNavStyles.storeStripe} />
-            <View style={bottomNavStyles.storeStripe} />
-          </View>
-          <View style={bottomNavStyles.storeBody}>
-            <View style={bottomNavStyles.storeDoor} />
-          </View>
-        </>
-      )}
-      {tab === "my" && (
-        <>
-          <View style={bottomNavStyles.personHead} />
-          <View style={bottomNavStyles.personBody} />
-        </>
-      )}
-    </View>
-  );
-}
-const bottomNavStyles = StyleSheet.create({
-  outer: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    paddingBottom: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  bar: {
-    height: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#282B33",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  item: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    borderRadius: 18,
-  },
-  pressed: { opacity: 0.65 },
-  label: { color: "#767A85", fontSize: 11, lineHeight: 14, fontWeight: "500" },
-  activeLabel: { color: "#0750ED", fontWeight: "700" },
-  activeMark: {
-    position: "absolute",
-    bottom: 4,
-    width: 18,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: "#FF7868",
-  },
-  icon: {
-    width: 30,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  homeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 11,
-    height: 11,
-    borderTopWidth: 1.8,
-    borderLeftWidth: 1.8,
-    borderColor: "#767A85",
-    transform: [{ rotate: "45deg" }],
-  },
-  homeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 14,
-    height: 11,
-    borderWidth: 1.8,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  homeDoor: {
-    width: 3,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  ticketIcon: {
-    width: 28,
-    height: 18,
-    borderWidth: 2,
-    borderColor: "#767A85",
-    borderRadius: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketLine: {
-    width: 0,
-    height: 11,
-    borderLeftWidth: 1.4,
-    borderStyle: "dashed",
-    borderColor: "#767A85",
-  },
-  ticketHoleLeft: {
-    position: "absolute",
-    left: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  ticketHoleRight: {
-    position: "absolute",
-    right: -3,
-    top: 5,
-    width: 6,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-  storeRoof: {
-    position: "absolute",
-    top: 3,
-    width: 17,
-    height: 6,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-  },
-  storeStripe: { width: 1, height: 5, backgroundColor: "#767A85" },
-  storeBody: {
-    position: "absolute",
-    bottom: 3,
-    width: 15,
-    height: 10,
-    borderWidth: 1.7,
-    borderTopWidth: 0,
-    borderColor: "#767A85",
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  storeDoor: {
-    width: 4,
-    height: 6,
-    borderWidth: 1.3,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-  },
-  personHead: {
-    position: "absolute",
-    top: 2,
-    width: 7,
-    height: 7,
-    borderWidth: 1.7,
-    borderColor: "#767A85",
-    borderRadius: 4,
-  },
-  personBody: {
-    position: "absolute",
-    bottom: 2,
-    width: 15,
-    height: 9,
-    borderWidth: 1.7,
-    borderBottomWidth: 0,
-    borderColor: "#767A85",
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
-});
 
 const avatarColors = [
   "#F2F3F6",
@@ -829,6 +591,8 @@ export default function GroupScreen({
   onGroupLeft,
   currentUserId,
   homeTicket,
+  inviteToken,
+  onInviteHandled,
 }: GroupScreenProps) {
   const [page, setPage] = useState<Page>("groups");
   const [selectedGroupId, setSelectedGroupId] = useState("");
@@ -1152,6 +916,113 @@ export default function GroupScreen({
     return group;
   }
 
+  // 다른 멤버의 참여·새 공동 티켓·발권은 서버가 알려 주지 않는다. 그룹 상세와 전체 보기(티켓 확대 포함)가
+  // 떠 있는 동안 주기적으로, 그리고 앱으로 돌아올 때(카톡 공유 후 등) 바로 다시 받는다
+  const refreshGroupId = page === "group" ? selectedGroupId : "";
+  const refreshTicketId =
+    page === "ticketMembers" || page === "personalTicket"
+      ? (ticketDetail?.sharedTicketId ?? null)
+      : null;
+  const openedFromHome = homeTicket != null;
+  const accessGroupId =
+    refreshGroupId || (refreshTicketId ? selectedGroupId : "");
+  useEffect(() => {
+    if (!refreshGroupId && refreshTicketId === null) return;
+    let active = true;
+    // 응답이 주기보다 늦으면 같은 대상에 요청이 겹쳐 늦게 온 옛 응답이 새 내용을 덮을 수 있어 하나씩만 보낸다
+    let groupPending = false;
+    let ticketPending = false;
+    const lostAccess = (error: unknown) =>
+      error instanceof ApiError && error.status === 404;
+    // 강퇴 등으로 볼 권한이 없어지면 서버가 404를 준다. 보고 있던 사진·정보를 닫고 그룹 목록으로 돌아간다
+    const closeLostGroup = () => {
+      active = false;
+      requestVersion.current += 1;
+      if (accessGroupId) onGroupLeft(accessGroupId);
+      setSelectedGroupId("");
+      setTicketDetail(null);
+      setSelectedSlotUserId(null);
+      setUnlinkableSharedTicketId(null);
+      setPopup("none");
+      // 홈에서 공동 티켓으로 들어왔으면 그룹 목록이 아니라 홈으로 돌아간다 (그룹 목록 + homeTicket이면 로딩 화면에 머문다)
+      if (openedFromHome) onOpenHome();
+      else setPage("groups");
+      Alert.alert("그룹을 볼 수 없어요", "이 그룹의 멤버가 아니에요.");
+    };
+    const refresh = () => {
+      if (!active || AppState.currentState !== "active") return;
+      const version = requestVersion.current;
+      const current = () => active && version === requestVersion.current;
+      if (refreshGroupId && !groupPending) {
+        groupPending = true;
+        void loadGroup(Number(refreshGroupId))
+          .then(
+            (group) => {
+              if (!current()) return;
+              setGroups((previous) => {
+                const before = previous.find((entry) => entry.id === group.id);
+                if (!before) return previous;
+                // 바뀐 게 없으면 그대로 두어 화면을 다시 그리지 않는다
+                if (JSON.stringify(before) === JSON.stringify(group))
+                  return previous;
+                return previous.map((entry) =>
+                  entry.id === group.id ? group : entry,
+                );
+              });
+            },
+            (error: unknown) => {
+              // 일시적인 오류는 다음 주기에 다시 시도한다
+              if (current() && lostAccess(error)) closeLostGroup();
+            },
+          )
+          .finally(() => {
+            groupPending = false;
+          });
+      }
+      if (refreshTicketId !== null && !ticketPending) {
+        ticketPending = true;
+        void getSharedTicketDetail(refreshTicketId)
+          .then(async (detail) => {
+            if (!current()) return;
+            setTicketDetail((before) =>
+              before?.sharedTicketId !== detail.sharedTicketId ||
+              JSON.stringify(before) === JSON.stringify(detail)
+                ? before
+                : detail,
+            );
+            // 탈퇴 멤버 기록이 새로 생기거나 그룹장이 바뀌면 연결 제거 버튼 표시도 다시 정한다
+            if (
+              !detail.slots.some((slot) => !slot.isCurrentMember && slot.ticket)
+            ) {
+              setUnlinkableSharedTicketId(null);
+              return;
+            }
+            const { myRole } = await getGroupDetail(detail.groupId);
+            if (!current()) return;
+            setUnlinkableSharedTicketId(
+              myRole === GROUP_ROLE_LEADER ? detail.sharedTicketId : null,
+            );
+          })
+          .catch((error: unknown) => {
+            if (current() && lostAccess(error)) closeLostGroup();
+          })
+          .finally(() => {
+            ticketPending = false;
+          });
+      }
+    };
+    const timer = setInterval(refresh, AUTO_REFRESH_MS);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+    // loadGroup·onGroupLeft·onOpenHome은 렌더마다 새로 만들어지지만 바깥 값(currentUserId·setGroups·부모 상태 변경)만 쓰므로 대상이 바뀔 때만 다시 건다
+  }, [refreshGroupId, refreshTicketId, accessGroupId, openedFromHome]);
+
   function updateGroup(group: DemoGroup) {
     setGroups((previous) =>
       previous.some((entry) => entry.id === group.id)
@@ -1288,19 +1159,35 @@ export default function GroupScreen({
     setPage("inviteLink");
   }
   async function confirmInviteLink() {
+    let token: string | null = null;
+    try {
+      const link = new URL(inviteLink.trim());
+      if (link.protocol === "https:")
+        token = inviteTokenFromPath(link.pathname);
+    } catch {
+      token = null;
+    }
+    if (!token) {
+      Alert.alert("초대 링크를 확인해 주세요");
+      return;
+    }
+    await openInviteToken(token);
+  }
+  // 붙여넣기 참여와 링크로 열린 경우가 같이 쓴다: 초대 정보를 불러와 참여 화면("그룹 참여하기")을 연다
+  async function openInviteToken(token: string) {
     if (submitting.current) return;
     const version = requestVersion.current;
     submitting.current = true;
     try {
-      const link = new URL(inviteLink.trim());
-      const match = /^\/invite\/([^/]+)\/?$/.exec(link.pathname);
-      if (link.protocol !== "https:" || !match) {
-        Alert.alert("초대 링크를 확인해 주세요");
-        return;
-      }
-      const token = decodeURIComponent(match[1]);
       const info = await getInvite(token);
       if (version !== requestVersion.current) return;
+      if (info.alreadyMember) {
+        Alert.alert(
+          "이미 참여 중인 그룹이에요",
+          `${info.groupName} 그룹에 이미 들어와 있어요.`,
+        );
+        return;
+      }
       setInvite({ token, info });
       setPage("join");
     } catch {
@@ -1518,6 +1405,13 @@ export default function GroupScreen({
       void openGroup(homeTicket.groupId, homeTicket);
     }
   }, [homeTicket]);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    onInviteHandled?.();
+    void openInviteToken(inviteToken);
+    // 토큰이 새로 들어올 때만 연다 (열고 나면 부모가 토큰을 비운다)
+  }, [inviteToken]);
 
   async function openTicketMembers(ticket: JointTicket) {
     if (ticket.sharedTicketId)
@@ -2082,7 +1976,7 @@ export default function GroupScreen({
           <View>
             <View style={styles.memberTicketHeading}>
               <View>
-                <Text style={styles.detailSectionTitle}>일괄 보기</Text>
+                <Text style={styles.detailSectionTitle}>전체 보기</Text>
                 <Text style={styles.memberTicketSubtitle}>
                   {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
                 </Text>
@@ -2338,6 +2232,7 @@ export default function GroupScreen({
                   </Text>
                 )}
               </View>
+              <BottomNavigationSpacer />
             </ScrollView>
             <BottomNavigation
               activeTab="group"
@@ -2552,6 +2447,7 @@ export default function GroupScreen({
                       </Text>
                     )}
                   </View>
+                  <BottomNavigationSpacer />
                 </ScrollView>
                 <BottomNavigation
                   activeTab="group"
@@ -3399,6 +3295,11 @@ export default function GroupScreen({
                 {selectedGroup?.members ?? 0} / {selectedGroup?.maxMembers ?? 0}
                 명 참여 중
               </Text>
+              {!shareLink && selectedGroup && (
+                <Text style={styles.invitePrompt}>
+                  {selectedGroup.name}에 새로운 멤버를 초대해 보세요!
+                </Text>
+              )}
               {shareLink ? (
                 <>
                   <Text style={styles.inviteDialogLinkLabel}>
@@ -3456,7 +3357,7 @@ export default function GroupScreen({
                   <Pressable
                     accessibilityRole="button"
                     onPress={confirmLeaderTransfer}
-                    style={styles.memberActionButton}
+                    style={[styles.memberActionButton, styles.memberMenuItem]}
                   >
                     <Text style={styles.moreMenuText}>그룹장 위임</Text>
                   </Pressable>
@@ -3475,7 +3376,7 @@ export default function GroupScreen({
                     setKickRecordChoice("keep");
                     setPopup("kickConfirm");
                   }}
-                  style={styles.memberActionButton}
+                  style={[styles.memberActionButton, styles.memberMenuItem]}
                 >
                   <Text style={styles.leaveText}>
                     {popup === "formerMemberAction"
@@ -3755,7 +3656,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   jointCreateSelect: {
-    color: "#4055EE",
+    color: BRAND_PRIMARY,
     fontSize: 10,
     lineHeight: 16,
     fontWeight: "500",
@@ -3773,7 +3674,7 @@ const styles = StyleSheet.create({
   jointCreateAvatarSelected: {
     backgroundColor: "#E7EBFF",
     borderWidth: 1,
-    borderColor: "#4055EE",
+    borderColor: BRAND_PRIMARY,
   },
   jointCreateButton: {
     alignSelf: "flex-end",
@@ -3781,7 +3682,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 18,
     borderRadius: 22,
-    backgroundColor: "#4055EE",
+    backgroundColor: BRAND_PRIMARY,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3848,7 +3749,7 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: "#F2F3F6",
   },
-  participantAvatarText: { color: "#2E3DB5" },
+  participantAvatarText: { color: BRAND_PRIMARY },
   participantDialogHeading: {
     color: "#000000",
     fontSize: 18,
@@ -3954,6 +3855,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 10,
   },
+  memberMenuItem: { alignItems: "flex-start", paddingHorizontal: 10 },
   memberMenuOverlay: { ...StyleSheet.absoluteFill, zIndex: 30 },
   memberActionButton: {
     minHeight: 40,
@@ -4095,7 +3997,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F3F6",
   },
   personalAvatarText: {
-    color: "#2E3DB5",
+    color: BRAND_PRIMARY,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -4128,7 +4030,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 15,
-    backgroundColor: "#2E3DB5",
+    backgroundColor: BRAND_PRIMARY,
   },
   newGroupButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "500" },
   inviteLinkEntryButton: {
@@ -4180,7 +4082,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   groupCardMembers: { color: "#78819A", fontSize: 10, lineHeight: 14 },
-  groupCardDate: { color: "#2E3DB5", fontSize: 9, lineHeight: 13 },
+  groupCardDate: { color: BRAND_PRIMARY, fontSize: 9, lineHeight: 13 },
   homeAction: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 20 },
   primaryButton: {
     height: 52,
@@ -4456,7 +4358,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   compactLabel: { fontSize: 12, lineHeight: 16 },
-  blueButton: { backgroundColor: "#0750ED" },
+  blueButton: { backgroundColor: BRAND_PRIMARY },
   blueLabel: { color: C.surface },
   memberTicketRow: { width: "100%", alignItems: "center" },
   memberTicketPreview: { width: "100%", alignItems: "center" },
@@ -4825,6 +4727,12 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: "600",
     marginTop: 1,
+  },
+  invitePrompt: {
+    color: C.text,
+    fontSize: 13,
+    lineHeight: 20,
+    marginVertical: "auto",
   },
   inviteDialogLinkLabel: {
     color: C.text,

@@ -19,7 +19,13 @@ import {
   type ViewStyle,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { checkStickerPermissions, getMe, getStickerProducts } from "../lib/api";
+import { stickerSource } from "../lib/sticker-images";
+import {
+  cachedStickerCatalog,
+  loadStickerCatalog,
+  clearStickerCatalog,
+} from "../lib/sticker-catalog";
+import { checkStickerPermissions, getMe } from "../lib/api";
 import { SafeAreaView } from "react-native-safe-area-context";
 import VipSubscriptionActions from "./VipSubscriptionActions";
 import {
@@ -101,14 +107,16 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
     recentIds.length > 0 ? "최근" : "소품",
   );
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
-  const [products, setProducts] = useState<StickerProduct[]>();
+  const [products, setProducts] = useState<StickerProduct[] | undefined>(
+    () => cachedStickerCatalog()?.items,
+  );
   const [locked, setLocked] = useState<StickerProduct>();
   const [favorites, setFavorites] = useState<number[]>([]);
   const favoritesKey = useRef("");
   const saving = useRef(false);
 
   async function toggleFavorite(id: number) {
-    if (saving.current) return;
+    if (saving.current || !favoritesKey.current) return;
     saving.current = true;
     const next = favorites.includes(id)
       ? favorites.filter((value) => value !== id)
@@ -137,7 +145,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getStickerProducts(), getMe()])
+    void Promise.all([loadStickerCatalog(), getMe()])
       .then(async ([{ items }, { userId }]) => {
         const key = "sticker-favorites:" + userId;
         const saved: unknown = JSON.parse(
@@ -203,6 +211,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
       const permission = await checkStickerPermissions([product.id]);
       if (!mounted.current) return;
       if (!permission.allowed) {
+        clearStickerCatalog();
         setAttempt((value) => value + 1);
         Alert.alert("이 스티커를 사용할 수 없어요.");
         return;
@@ -321,8 +330,8 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
                       style={styles.tile}
                     >
                       <Image
-                        source={item.previewUrl}
-                        cachePolicy="memory"
+                        source={stickerSource(item.previewUrl)}
+                        cachePolicy="memory-disk"
                         contentFit="contain"
                         style={styles.sticker}
                       />
@@ -435,8 +444,8 @@ function StickerOffer({
                   {previews.map((product) => (
                     <Image
                       key={product.id}
-                      source={product.previewUrl}
-                      cachePolicy="memory"
+                      source={stickerSource(product.previewUrl)}
+                      cachePolicy="memory-disk"
                       contentFit="contain"
                       style={styles.preview}
                     />
