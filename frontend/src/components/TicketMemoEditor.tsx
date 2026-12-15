@@ -198,21 +198,35 @@ export default function TicketMemoEditor({
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
-  const memoInput = useRef<TextInput>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const editorScroll = useRef<ScrollView>(null);
 
   function revealMemoInput() {
-    if (memoInput.current?.isFocused()) {
-      editorScroll.current?.scrollToEnd({ animated: false });
-    }
+    setKeyboardVisible(true);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        editorScroll.current?.scrollToEnd({ animated: true }),
+      ),
+    );
   }
 
   useEffect(() => {
-    const subscription = Keyboard.addListener(
-      "keyboardDidShow",
-      revealMemoInput,
-    );
-    return () => subscription.remove();
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      setKeyboardVisible(true);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          editorScroll.current?.scrollToEnd({ animated: true }),
+        ),
+      );
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboardVisible(false);
+      editorScroll.current?.scrollTo({ y: 0, animated: false });
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
   }, []);
 
   const design = findDesign(designId);
@@ -240,17 +254,6 @@ export default function TicketMemoEditor({
       value={appearance[key] ?? initial}
       onChange={(value) => update({ [key]: value })}
     />
-  );
-  const option = (label: string, active: boolean, onPress: () => void) => (
-    <Pressable
-      key={label}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={[styles.option, active && styles.activeOption]}
-    >
-      <Text style={styles.caption}>{label}</Text>
-    </Pressable>
   );
   const colorKey =
     tool === "외곽선"
@@ -303,11 +306,7 @@ export default function TicketMemoEditor({
         )}
       </View>
       <View
-        style={[
-          styles.dock,
-          fontTab && styles.fontDock,
-          tab === "입력" && styles.inputDock,
-        ]}
+        style={[styles.dock, fontTab && styles.fontDock]}
         pointerEvents={disabled ? "none" : "auto"}
       >
         <View style={styles.tabs}>
@@ -371,6 +370,7 @@ export default function TicketMemoEditor({
             </View>
             <ScrollView
               nestedScrollEnabled
+              scrollEnabled
               showsVerticalScrollIndicator
               style={styles.fontList}
               contentContainerStyle={styles.panel}
@@ -402,10 +402,10 @@ export default function TicketMemoEditor({
               <>
                 <Text style={styles.label}>메모</Text>
                 <TextInput
-                  ref={memoInput}
                   accessibilityLabel="뒷면 메모"
                   multiline
                   editable={!disabled}
+                  onFocus={revealMemoInput}
                   maxLength={PERSONAL_TICKET_MEMO_MAX}
                   placeholder="기억하고 싶은 순간을 적어 주세요"
                   placeholderTextColor="#767A85"
@@ -453,18 +453,56 @@ export default function TicketMemoEditor({
                   MEMO_STYLE_LIMITS.lineSpacing,
                   22 / MEMO_STYLE_BASE_SIZE,
                 )}
-                <View style={styles.options}>
+                <View style={styles.alignmentOptions}>
                   {(
                     [
                       ["왼쪽", "left"],
                       ["가운데", "center"],
                       ["오른쪽", "right"],
                     ] as const
-                  ).map(([label, align]) =>
-                    option(label, (appearance.align ?? "left") === align, () =>
-                      update({ align }),
-                    ),
-                  )}
+                  ).map(([label, align]) => {
+                    const active = (appearance.align ?? "left") === align;
+                    const lineAlignment =
+                      align === "left"
+                        ? "flex-start"
+                        : align === "right"
+                          ? "flex-end"
+                          : "center";
+                    return (
+                      <Pressable
+                        key={align}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${label} 정렬`}
+                        accessibilityState={{ selected: active }}
+                        onPress={() => update({ align })}
+                        style={[
+                          styles.alignmentButton,
+                          active && styles.alignmentButtonActive,
+                        ]}
+                      >
+                        <View style={styles.alignmentGlyph}>
+                          {[20, 28, 16].map((width, index) => (
+                            <View
+                              key={index}
+                              style={[
+                                styles.alignmentLine,
+                                { width, alignSelf: lineAlignment },
+                                active && styles.alignmentLineActive,
+                              ]}
+                            />
+                          ))}
+                        </View>
+                        <Text
+                          style={[
+                            styles.alignmentLabel,
+                            active && styles.alignmentLabelActive,
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </>
             ) : (
@@ -534,10 +572,9 @@ export default function TicketMemoEditor({
       <View style={styles.header}>{header}</View>
       <ScrollView
         ref={editorScroll}
-        scrollEnabled={tab === "입력"}
+        scrollEnabled={tab === "입력" && keyboardVisible}
         keyboardShouldPersistTaps="handled"
-        onLayout={revealMemoInput}
-        contentContainerStyle={[styles.scrollLayout, fontTab && styles.fill]}
+        contentContainerStyle={styles.scrollLayout}
       >
         {content}
       </ScrollView>
@@ -555,10 +592,9 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     marginBottom: 16,
   },
-  fontDock: { flex: 1, minHeight: 0 },
+  fontDock: { minHeight: 404 },
   fontSizeControl: { paddingHorizontal: editorInset, paddingTop: 8 },
-  inputDock: { minHeight: 0 },
-  fontList: { flex: 1, minHeight: 0 },
+  fontList: { height: 250, flexGrow: 0, flexShrink: 0 },
   previewPlaceholder: { color: "#767A85", fontSize: 14, lineHeight: 22 },
   stage: {
     flexGrow: 1,
@@ -659,6 +695,37 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
+  alignmentOptions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  alignmentButton: {
+    flex: 1,
+    height: 68,
+    paddingVertical: 9,
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderColor: line,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  alignmentButtonActive: {
+    backgroundColor: "#FFF3F0",
+    borderColor: coralAccent,
+  },
+  alignmentGlyph: {
+    width: 30,
+    height: 27,
+    justifyContent: "space-between",
+  },
+  alignmentLine: {
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: "#767A85",
+  },
+  alignmentLineActive: { backgroundColor: coralAccent },
+  alignmentLabel: { color: "#767A85", fontSize: 11 },
+  alignmentLabelActive: { color: coralAccent, fontWeight: "600" },
   font: {
     flexBasis: "48%",
     flexGrow: 0,

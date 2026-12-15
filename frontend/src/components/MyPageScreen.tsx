@@ -25,7 +25,6 @@ import {
   Image,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import {
   ApiError,
@@ -172,11 +171,13 @@ function ArchiveTicketDetail({
 }
 
 export default function MyPageScreen({
+  isActive,
   onOpenHome,
   onOpenGroup,
   onOpenStore,
   onLogout,
 }: {
+  isActive: boolean;
   onOpenHome: () => void;
   onOpenGroup?: () => void;
   onOpenStore: () => void;
@@ -190,7 +191,7 @@ export default function MyPageScreen({
     loading: ticketLoading,
     failed: ticketLoadError,
     reload,
-  } = useMyTickets();
+  } = useMyTickets(isActive);
   const [ticketViewMode, setTicketViewMode] = useState<TicketViewMode>("all");
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
@@ -789,7 +790,7 @@ export default function MyPageScreen({
     );
   }
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
+    <View style={styles.screen}>
       <KeyboardAvoidingView
         style={styles.keyboardRoot}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -1121,7 +1122,7 @@ export default function MyPageScreen({
           </Modal>
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 

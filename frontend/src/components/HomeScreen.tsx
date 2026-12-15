@@ -21,7 +21,6 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useMyTickets } from "../hooks/use-my-tickets";
 import {
   deletePersonalTicket,
@@ -458,7 +457,7 @@ export default function HomeScreen({
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
+    <View style={styles.screen}>
       <View style={styles.page}>
         {groupTicketPage && previewTicket ? (
           <View style={styles.groupTicketPage}>
@@ -799,7 +798,9 @@ export default function HomeScreen({
                 </View>
                 <ScrollView
                   horizontal
-                  showsHorizontalScrollIndicator={false}
+                  nestedScrollEnabled
+                  directionalLockEnabled
+                  showsHorizontalScrollIndicator={orderedGroups.length > 4}
                   contentContainerStyle={styles.ticketSlots}
                 >
                   {orderedGroups.map((group) => {
@@ -908,7 +909,7 @@ export default function HomeScreen({
           </>
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
