@@ -198,11 +198,9 @@ export default function TicketMemoEditor({
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const editorScroll = useRef<ScrollView>(null);
 
   function revealMemoInput() {
-    setKeyboardVisible(true);
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         editorScroll.current?.scrollToEnd({ animated: true }),
@@ -212,7 +210,6 @@ export default function TicketMemoEditor({
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => {
-      setKeyboardVisible(true);
       requestAnimationFrame(() =>
         requestAnimationFrame(() =>
           editorScroll.current?.scrollToEnd({ animated: true }),
@@ -220,7 +217,6 @@ export default function TicketMemoEditor({
       );
     });
     const hide = Keyboard.addListener("keyboardDidHide", () => {
-      setKeyboardVisible(false);
       editorScroll.current?.scrollTo({ y: 0, animated: false });
     });
     return () => {
@@ -572,7 +568,7 @@ export default function TicketMemoEditor({
       <View style={styles.header}>{header}</View>
       <ScrollView
         ref={editorScroll}
-        scrollEnabled={tab === "입력" && keyboardVisible}
+        scrollEnabled
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollLayout}
       >
