@@ -1,6 +1,5 @@
 import { Canvas, Path } from "@shopify/react-native-skia";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const tabs = [
   {
@@ -30,8 +29,7 @@ const barHeight = 68;
 const bottomGap = 4;
 
 export function BottomNavigationSpacer() {
-  const { bottom } = useSafeAreaInsets();
-  return <View style={{ height: barHeight + bottomGap + bottom }} />;
+  return <View style={{ height: barHeight + bottomGap }} />;
 }
 
 export default function BottomNavigation({
@@ -41,12 +39,8 @@ export default function BottomNavigation({
   activeTab: BottomTab;
   onSelect: (tab: BottomTab) => void;
 }) {
-  const insets = useSafeAreaInsets();
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.outer, { bottom: bottomGap + insets.bottom }]}
-    >
+    <View pointerEvents="box-none" style={styles.outer}>
       <View style={styles.bar}>
         {tabs.map(({ key, label, path }) => {
           const selected = key === activeTab;
@@ -88,7 +82,7 @@ export default function BottomNavigation({
   );
 }
 const styles = StyleSheet.create({
-  outer: { position: "absolute", left: 12, right: 12 },
+  outer: { position: "absolute", left: 12, right: 12, bottom: bottomGap },
   bar: {
     minHeight: barHeight,
     flexDirection: "row",
