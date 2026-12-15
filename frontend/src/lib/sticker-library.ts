@@ -19,7 +19,7 @@ export const priceLabel = (price: number) =>
 
 export function confirmStickerPurchase(product: StickerProduct) {
   const pack = stickerPack(product);
-  const name = pack ? stickerPackLabel(pack) + " 스티커 팩" : product.name;
+  const name = pack ? stickerPackLabel(pack) + " 스티커" : product.name;
   Alert.alert("결제 확인", name + "\n결제 금액 " + priceLabel(product.price), [
     { text: "취소", style: "cancel" },
     {
