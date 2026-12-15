@@ -18,6 +18,12 @@ const previewFonts = Object.fromEntries(
   ),
 );
 
+// 미리보기 글자에 쓸 글꼴 이름. 글꼴 파일이 없거나 아직 읽는 중이면 undefined(기기 기본 글꼴)
+export function usePreviewFontFamily(font: DesignFontId | null | undefined) {
+  const [loaded] = useFonts(previewFonts);
+  return loaded && font && previewFonts[font] !== undefined ? font : undefined;
+}
+
 // 공동 티켓 글꼴 (12/15). 생성할 때만 고르고 이후에는 바꿀 수 없다. null은 디자인 기본 글꼴
 export default function SharedTicketFontPicker({
   value,
@@ -60,7 +66,7 @@ export default function SharedTicketFontPicker({
                   styles.sample,
                   font && familyOf(font)
                     ? { fontFamily: familyOf(font) }
-                    : font === "serif" && styles.serif,
+                    : undefined,
                 ]}
               >
                 가나다 12
@@ -98,7 +104,6 @@ const styles = StyleSheet.create({
   },
   selected: { borderColor: BRAND_PRIMARY, backgroundColor: "#EEF3FF" },
   sample: { color: "#252B45", fontSize: 15, lineHeight: 22 },
-  serif: { fontFamily: "serif" },
   caption: { color: "#7C8292", fontSize: 10, lineHeight: 14 },
   hint: { color: "#7C8292", fontSize: 10, lineHeight: 14 },
 });

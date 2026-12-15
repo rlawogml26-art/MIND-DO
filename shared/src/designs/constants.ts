@@ -96,10 +96,11 @@ export const DESIGN_FONT_LABELS: Record<DesignFontId, string> = {
 };
 
 // 사용자가 꾸미기에서 고를 수 있는 메모 글꼴. script·display는 글꼴 파일이 없어 기기 기본 고딕으로
-// 그려지므로 고를 수 없게 뺀다 (디자이너가 예전에 쓴 디자인은 그대로 그린다)
+// 그려지므로 고를 수 없게 뺀다 (디자이너가 예전에 쓴 디자인은 그대로 그린다).
+// serif(명조)도 뺀다 (12/15): 안드로이드에 한글 명조가 없어 한글은 고딕, 숫자·영어만 명조로 섞여 그려진다.
+// 이미 명조로 저장된 티켓은 지금처럼 그린다
 export const MEMO_FONT_IDS = [
   "sans",
-  "serif",
   "paperlogy",
   "chai_hwaljjak",
   "incheon_himchan",

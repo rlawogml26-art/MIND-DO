@@ -15,6 +15,7 @@ import {
   MEMO_FONT_IDS,
   groupNameSchema,
   jointTitleSchema,
+  type DesignFontId,
 } from "@mind-do/shared";
 import logo from "../../assets/memo-re-wordmark-transparent.png";
 import groupDefaultMascot from "../../assets/memo-re-mascot.png";
@@ -43,6 +44,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type TextStyle,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -72,7 +74,9 @@ import {
   unlinkFormerMemberTickets,
 } from "../lib/api";
 import { sharedTicketTextValues } from "../lib/ticket-text-values";
-import SharedTicketFontPicker from "./SharedTicketFontPicker";
+import SharedTicketFontPicker, {
+  usePreviewFontFamily,
+} from "./SharedTicketFontPicker";
 
 export type JointTicket = {
   date: string;
@@ -219,15 +223,25 @@ function validDate(text: string): string | null {
 
 function JointTicketPreview({
   date,
+  title,
+  font,
   large = false,
 }: {
   date: string;
+  title?: string | null;
+  font?: DesignFontId | null;
   large?: boolean;
 }) {
   const previewDate = validDate(date) || dateToday();
+  // 고른 공동 티켓 글꼴을 바로 보여 준다 (만든 뒤에는 바꿀 수 없어서 고를 때 확인해야 한다)
+  const fontFamily = usePreviewFontFamily(font);
+  const fontStyle = fontFamily
+    ? ({ fontFamily, fontWeight: "normal" } satisfies TextStyle)
+    : undefined;
   const dateStyle = [
     styles.jointTicketStubDate,
     large && styles.jointTicketStubDateLarge,
+    fontStyle,
   ];
   return (
     <View
@@ -235,10 +249,23 @@ function JointTicketPreview({
     >
       <Text style={dateStyle}>{previewDate.slice(5, 7)}</Text>
       <Text style={dateStyle}>{previewDate.slice(8, 10)}</Text>
+      {title ? (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.jointTicketStubCaption,
+            large && styles.jointTicketStubCaptionLarge,
+            fontStyle,
+          ]}
+        >
+          {title}
+        </Text>
+      ) : null}
       <Text
         style={[
           styles.jointTicketStubCaption,
           large && styles.jointTicketStubCaptionLarge,
+          fontStyle,
         ]}
       >
         MEMO:RE
@@ -2820,7 +2847,12 @@ export default function GroupScreen({
                     <Text style={styles.jointDoneHeading}>
                       공동 티켓 발권 완료
                     </Text>
-                    <JointTicketPreview date={jointDate} large />
+                    <JointTicketPreview
+                      date={jointDate}
+                      title={ticketDetail?.title}
+                      font={ticketDetail?.font}
+                      large
+                    />
                     <Text style={styles.createdCaption}>
                       {selectedGroup.name}의 공동 티켓을 만들었어요!
                     </Text>
@@ -3044,7 +3076,11 @@ export default function GroupScreen({
                   )}
                   {page === "newJoint" && (
                     <View style={styles.jointCreateContent}>
-                      <JointTicketPreview date={jointDate} />
+                      <JointTicketPreview
+                        date={jointDate}
+                        title={jointTitle.trim()}
+                        font={jointFont}
+                      />
 
                       <View style={styles.jointCreateField}>
                         <Text style={styles.jointCreateLabel}>날짜</Text>
