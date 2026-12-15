@@ -2051,31 +2051,33 @@ export default function GroupScreen({
         </ScrollView>
         {inviteeEditor?.sharedTicketId === ticketDetail.sharedTicketId && (
           <Modal transparent visible onRequestClose={closeInviteeEditor}>
-            {renderParticipantPicker({
-              members: inviteeEditor.candidates.map((member) => ({
-                id: String(member.userId),
-                name: member.name,
-              })),
-              selectedIds: inviteeEditor.selected.map(String),
-              onToggle: (id) => {
-                const userId = Number(id);
-                setInviteeEditor(
-                  (editor) =>
-                    editor && {
-                      ...editor,
-                      selected: editor.selected.includes(userId)
-                        ? editor.selected.filter(
-                            (selectedId) => selectedId !== userId,
-                          )
-                        : [...editor.selected, userId],
-                    },
-                );
-              },
-              onConfirm: () => void addTicketInvitees(),
-              onClose: closeInviteeEditor,
-              pending: inviteePending,
-              confirmDisabled: inviteeEditor.selected.length === 0,
-            })}
+            <SafeAreaView style={styles.flex} mode="margin">
+              {renderParticipantPicker({
+                members: inviteeEditor.candidates.map((member) => ({
+                  id: String(member.userId),
+                  name: member.name,
+                })),
+                selectedIds: inviteeEditor.selected.map(String),
+                onToggle: (id) => {
+                  const userId = Number(id);
+                  setInviteeEditor(
+                    (editor) =>
+                      editor && {
+                        ...editor,
+                        selected: editor.selected.includes(userId)
+                          ? editor.selected.filter(
+                              (selectedId) => selectedId !== userId,
+                            )
+                          : [...editor.selected, userId],
+                      },
+                  );
+                },
+                onConfirm: () => void addTicketInvitees(),
+                onClose: closeInviteeEditor,
+                pending: inviteePending,
+                confirmDisabled: inviteeEditor.selected.length === 0,
+              })}
+            </SafeAreaView>
           </Modal>
         )}
         {selectedTicket && (
@@ -3486,7 +3488,7 @@ export default function GroupScreen({
         animationType="fade"
         onRequestClose={() => setDatePickerTarget(null)}
       >
-        <View style={styles.calendarBackdrop}>
+        <SafeAreaView style={styles.calendarBackdrop}>
           <Pressable
             accessibilityLabel="달력 닫기"
             onPress={() => setDatePickerTarget(null)}
@@ -3585,7 +3587,7 @@ export default function GroupScreen({
               <Text style={styles.calendarCancelText}>취소</Text>
             </Pressable>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );
