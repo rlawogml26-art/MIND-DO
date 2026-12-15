@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
   monthSelectYearArrowText: { color: "#252B45", fontSize: 24, lineHeight: 28 },
   monthSelectYear: { color: "#252B45", fontSize: 15, fontWeight: "600" },
   monthSelectCurrentPeriod: {
-    color: "#4055EE",
+    color: BRAND_PRIMARY,
     fontSize: 9,
     lineHeight: 14,
     marginBottom: 6,
@@ -183,14 +184,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  monthSelectMonthButtonActive: { backgroundColor: "#4055EE" },
+  monthSelectMonthButtonActive: { backgroundColor: BRAND_PRIMARY },
   monthSelectMonthText: { color: "#282B33", fontSize: 10, fontWeight: "500" },
   monthSelectMonthTextActive: { color: "#FFFFFF", fontWeight: "600" },
   monthSelectApplyButton: {
     width: 98,
     height: 38,
     borderRadius: 21,
-    backgroundColor: "#4055EE",
+    backgroundColor: BRAND_PRIMARY,
     alignSelf: "flex-end",
     alignItems: "center",
     justifyContent: "center",

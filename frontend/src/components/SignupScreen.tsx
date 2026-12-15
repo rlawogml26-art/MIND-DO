@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   ErrorCode,
   PROFILE_NICKNAME_MAX,
@@ -31,7 +32,7 @@ const palette = {
   text: "#202431",
   muted: "#747B8A",
   line: "#E6EAF1",
-  blue: "#174BE8",
+  blue: BRAND_PRIMARY,
   blueLine: "#C9D5FF",
   coral: "#FF7068",
   green: "#1A9873",
@@ -216,11 +217,13 @@ export default function SignupScreen({
                 onChangeText={setName}
                 maxLength={PROFILE_NICKNAME_MAX}
               />
-              <Text style={styles.label}>비밀번호</Text>
+              <Text style={[styles.label, styles.nextFieldLabel]}>
+                비밀번호
+              </Text>
               <TextInput
                 accessibilityLabel="비밀번호 입력"
                 style={styles.lineInput}
-                placeholder="비밀번호 입력"
+                placeholder={`최소 ${SIGNUP_PASSWORD_MIN}자 이상`}
                 placeholderTextColor={palette.muted}
                 secureTextEntry
                 autoCapitalize="none"
@@ -232,7 +235,7 @@ export default function SignupScreen({
                   setMessage("");
                 }}
               />
-              <Text style={[styles.label, styles.confirmLabel]}>
+              <Text style={[styles.label, styles.nextFieldLabel]}>
                 비밀번호 확인
               </Text>
               <TextInput
@@ -253,7 +256,8 @@ export default function SignupScreen({
                 onSubmitEditing={finishSignup}
               />
               <Text style={styles.passwordHint}>
-                영문·숫자·특수문자를 조합해 주세요.
+                비밀번호는 {SIGNUP_PASSWORD_MIN}자 이상 {SIGNUP_PASSWORD_MAX}자
+                이하로 입력해 주세요.
               </Text>
               <View style={styles.passwordMessageSlot}>
                 {!!message && (
@@ -422,7 +426,7 @@ const styles = StyleSheet.create({
   countdown: { color: palette.coral, fontSize: 12, lineHeight: 18 },
   resendLink: { color: palette.blue, fontSize: 11, lineHeight: 18 },
   verifyButton: { marginTop: 52 },
-  confirmLabel: { marginTop: 18 },
+  nextFieldLabel: { marginTop: 18 },
   passwordHint: {
     color: palette.muted,
     fontSize: 12,

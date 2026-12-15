@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   DESIGN_LAYOUTS,
   DESIGN_ORIENTATIONS,
@@ -977,7 +978,7 @@ function EditorButton({
   );
 }
 
-const accent = "#4053E8";
+const accent = BRAND_PRIMARY;
 const ink = "#303649";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
@@ -1014,7 +1015,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   headerAction: { color: "#282B33", fontSize: 14, fontWeight: "500" },
-  blueText: { color: "#0750ED" },
+  blueText: { color: BRAND_PRIMARY },
   faceTabs: {
     flexDirection: "row",
     alignItems: "center",
@@ -1094,7 +1095,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     paddingHorizontal: 22,
     minWidth: 128,
-    backgroundColor: "#0750ED",
+    backgroundColor: BRAND_PRIMARY,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1238,10 +1239,10 @@ const styles = StyleSheet.create({
     borderColor: "#E7E8EC",
     backgroundColor: "#FFFFFF",
   },
-  draftCandidateSelected: { borderWidth: 1.5, borderColor: "#0750ED" },
+  draftCandidateSelected: { borderWidth: 1.5, borderColor: BRAND_PRIMARY },
   draftThumbnail: { borderRadius: 3, overflow: "hidden" },
   draftCandidateLabel: { fontSize: 12, fontWeight: "500", color: "#282B33" },
-  draftAction: { height: 52, borderRadius: 16, backgroundColor: "#0750ED" },
+  draftAction: { height: 52, borderRadius: 16, backgroundColor: BRAND_PRIMARY },
   regenerateAction: {
     minHeight: 44,
     borderRadius: 22,
@@ -1252,5 +1253,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   regenerateDisabled: { opacity: 0.5 },
-  regenerateLabel: { color: "#0750ED", fontSize: 14, fontWeight: "500" },
+  regenerateLabel: { color: BRAND_PRIMARY, fontSize: 14, fontWeight: "500" },
 });

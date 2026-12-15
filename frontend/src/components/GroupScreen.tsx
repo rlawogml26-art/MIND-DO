@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   ErrorCode,
@@ -157,14 +158,14 @@ const GROUP_COVER_IMAGES_KEY = "@memore/group_cover_images_v1";
 const C = {
   canvas: "#FFFFFF",
   surface: "#FFFFFF",
-  primary: "#2E3DB5",
+  primary: BRAND_PRIMARY,
   text: "#252B45",
   muted: "#7C8292",
   detailMuted: "#7C8292",
   border: "#DDE3ED",
   pink: "#F4E5DF",
   nav: "#FFFFFF",
-  button: "#2E3DB5",
+  button: BRAND_PRIMARY,
   accent: "#EC806F",
   input: "#F5F7FB",
 };
@@ -1925,7 +1926,7 @@ export default function GroupScreen({
           <View>
             <View style={styles.memberTicketHeading}>
               <View>
-                <Text style={styles.detailSectionTitle}>일괄 보기</Text>
+                <Text style={styles.detailSectionTitle}>전체 보기</Text>
                 <Text style={styles.memberTicketSubtitle}>
                   {fmtDate(ticketDetail.ticketDate)} · {ticketDetail.title}
                 </Text>
@@ -3244,6 +3245,11 @@ export default function GroupScreen({
                 {selectedGroup?.members ?? 0} / {selectedGroup?.maxMembers ?? 0}
                 명 참여 중
               </Text>
+              {!shareLink && selectedGroup && (
+                <Text style={styles.invitePrompt}>
+                  {selectedGroup.name}에 새로운 멤버를 초대해 보세요!
+                </Text>
+              )}
               {shareLink ? (
                 <>
                   <Text style={styles.inviteDialogLinkLabel}>
@@ -3301,7 +3307,7 @@ export default function GroupScreen({
                   <Pressable
                     accessibilityRole="button"
                     onPress={confirmLeaderTransfer}
-                    style={styles.memberActionButton}
+                    style={[styles.memberActionButton, styles.memberMenuItem]}
                   >
                     <Text style={styles.moreMenuText}>그룹장 위임</Text>
                   </Pressable>
@@ -3320,7 +3326,7 @@ export default function GroupScreen({
                     setKickRecordChoice("keep");
                     setPopup("kickConfirm");
                   }}
-                  style={styles.memberActionButton}
+                  style={[styles.memberActionButton, styles.memberMenuItem]}
                 >
                   <Text style={styles.leaveText}>
                     {popup === "formerMemberAction"
@@ -3600,7 +3606,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   jointCreateSelect: {
-    color: "#4055EE",
+    color: BRAND_PRIMARY,
     fontSize: 10,
     lineHeight: 16,
     fontWeight: "500",
@@ -3618,7 +3624,7 @@ const styles = StyleSheet.create({
   jointCreateAvatarSelected: {
     backgroundColor: "#E7EBFF",
     borderWidth: 1,
-    borderColor: "#4055EE",
+    borderColor: BRAND_PRIMARY,
   },
   jointCreateButton: {
     alignSelf: "flex-end",
@@ -3626,7 +3632,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 18,
     borderRadius: 22,
-    backgroundColor: "#4055EE",
+    backgroundColor: BRAND_PRIMARY,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3693,7 +3699,7 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: "#F2F3F6",
   },
-  participantAvatarText: { color: "#2E3DB5" },
+  participantAvatarText: { color: BRAND_PRIMARY },
   participantDialogHeading: {
     color: "#000000",
     fontSize: 18,
@@ -3799,6 +3805,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 10,
   },
+  memberMenuItem: { alignItems: "flex-start", paddingHorizontal: 10 },
   memberMenuOverlay: { ...StyleSheet.absoluteFill, zIndex: 30 },
   memberActionButton: {
     minHeight: 40,
@@ -3940,7 +3947,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F3F6",
   },
   personalAvatarText: {
-    color: "#2E3DB5",
+    color: BRAND_PRIMARY,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -3973,7 +3980,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 15,
-    backgroundColor: "#2E3DB5",
+    backgroundColor: BRAND_PRIMARY,
   },
   newGroupButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "500" },
   inviteLinkEntryButton: {
@@ -4025,7 +4032,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   groupCardMembers: { color: "#78819A", fontSize: 10, lineHeight: 14 },
-  groupCardDate: { color: "#2E3DB5", fontSize: 9, lineHeight: 13 },
+  groupCardDate: { color: BRAND_PRIMARY, fontSize: 9, lineHeight: 13 },
   homeAction: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 20 },
   primaryButton: {
     height: 52,
@@ -4301,7 +4308,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   compactLabel: { fontSize: 12, lineHeight: 16 },
-  blueButton: { backgroundColor: "#0750ED" },
+  blueButton: { backgroundColor: BRAND_PRIMARY },
   blueLabel: { color: C.surface },
   memberTicketRow: { width: "100%", alignItems: "center" },
   memberTicketPreview: { width: "100%", alignItems: "center" },
@@ -4670,6 +4677,12 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     fontWeight: "600",
     marginTop: 1,
+  },
+  invitePrompt: {
+    color: C.text,
+    fontSize: 13,
+    lineHeight: 20,
+    marginVertical: "auto",
   },
   inviteDialogLinkLabel: {
     color: C.text,
