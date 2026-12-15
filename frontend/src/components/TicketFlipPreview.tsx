@@ -111,6 +111,7 @@ export function TicketPortraitModal({
                   upright={upright}
                   showingBack={showingBack}
                   onPress={() => setShowingBack((current) => !current)}
+                  scrollableMemo
                 />
               </View>
             </View>
@@ -255,6 +256,7 @@ export default function TicketFlipPreview({
   onCaptureReady,
   opensPortrait = false,
   upright = false,
+  scrollableMemo = false,
 }: {
   ticket: MyTicket;
   part?: "body";
@@ -267,6 +269,7 @@ export default function TicketFlipPreview({
   onCaptureReady?: (ready: boolean) => void;
   opensPortrait?: boolean;
   upright?: boolean;
+  scrollableMemo?: boolean;
 }) {
   const loadedPhotos = useRef(new Set<number>());
   const design = ticket.design && findDesign(ticket.design.designId);
@@ -279,6 +282,7 @@ export default function TicketFlipPreview({
 
   return (
     <Pressable
+      disabled={scrollableMemo && showingBack}
       accessibilityRole="button"
       accessibilityLabel={
         opensPortrait
@@ -346,6 +350,7 @@ export default function TicketFlipPreview({
               side="back"
               memo={ticket.memo}
               memoStyle={ticket.design?.memoStyle}
+              scrollMemo={scrollableMemo}
               showPhotoLoading
             />
           ) : (

@@ -40,9 +40,17 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useFonts } from "expo-font";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
+import { FONT_FILES } from "../lib/ticket-fonts";
 import {
   cachedPhotoImage,
   loadPhotoImage,
@@ -76,6 +84,7 @@ type TicketRendererProps = {
   memo?: string | null;
   // 꾸미기에서 사용자가 바꾼 뒷면 메모 글꼴·크기 (티켓 디자인 정보의 memoStyle). side="back"일 때만 쓴다
   memoStyle?: MemoStyle;
+  scrollMemo?: boolean;
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
   preparedPhotoUris?: (string | null)[];
@@ -373,6 +382,68 @@ export function ArchivePreview({
   );
 }
 
+function ScrollableMemo({
+  text,
+  box,
+  scale,
+  font,
+  size,
+  color,
+  weight,
+  italic,
+  align,
+  letterSpacing,
+  lineHeight,
+}: {
+  text: string;
+  box: { x: number; y: number; w: number; h: number };
+  scale: number;
+  font: DrawText["style"]["font"];
+  size: number;
+  color: string;
+  weight: DrawText["style"]["weight"];
+  italic: boolean;
+  align: DrawText["style"]["align"];
+  letterSpacing: number;
+  lineHeight?: number;
+}) {
+  const fontFile = FONT_FILES[font];
+  const [loaded] = useFonts(fontFile ? { [font]: fontFile } : {});
+  const fontSize = size * scale;
+  return (
+    <ScrollView
+      nestedScrollEnabled
+      style={{
+        position: "absolute",
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
+      }}
+    >
+      <Text
+        style={{
+          color,
+          fontFamily:
+            font === "serif"
+              ? "serif"
+              : font === "sans" || !loaded
+                ? undefined
+                : font,
+          fontSize,
+          lineHeight: lineHeight ? fontSize * lineHeight : undefined,
+          fontWeight: weight === "bold" ? "700" : "400",
+          fontStyle: italic ? "italic" : "normal",
+          textAlign: align,
+          letterSpacing: letterSpacing * scale,
+        }}
+      >
+        {text}
+      </Text>
+    </ScrollView>
+  );
+}
+
 function PreviewDrawing({
   children,
   width,
@@ -431,6 +502,7 @@ export default function TicketRenderer({
   side = "front",
   memo,
   memoStyle,
+  scrollMemo = false,
   showPhotoLoading = false,
   preparedPhotoUris,
   onPreviewReady,
@@ -594,6 +666,7 @@ export default function TicketRenderer({
   }
 
   const render = (op: DrawOp, i: number) => {
+    if (scrollMemo && back && op.kind === "text") return null;
     switch (op.kind) {
       case "image": {
         const img = imageByFile.get(op.file) ?? null;
@@ -660,6 +733,26 @@ export default function TicketRenderer({
     </Group>
   );
   const height = shownH * scale;
+  const memoOp =
+    scrollMemo && back
+      ? list.ops.find((op): op is DrawText => op.kind === "text")
+      : undefined;
+  const memoBox = design?.back?.memo;
+  const displayedMemoBox = memoBox
+    ? rotated
+      ? {
+          x: (list.height - memoBox.y - memoBox.h) * scale,
+          y: memoBox.x * scale,
+          w: memoBox.h * scale,
+          h: memoBox.w * scale,
+        }
+      : {
+          x: (memoBox.x - offsetX) * scale,
+          y: (memoBox.y - offsetY) * scale,
+          w: memoBox.w * scale,
+          h: memoBox.h * scale,
+        }
+    : undefined;
   if (onPreviewReady && stickerUrls.every(stickerImage)) {
     return (
       <PreviewDrawing width={width} height={height} onReady={onPreviewReady}>
@@ -668,9 +761,30 @@ export default function TicketRenderer({
     );
   }
   return (
-    <Canvas ref={snapshotRef ? canvasRef : undefined} style={{ width, height }}>
-      {drawing}
-    </Canvas>
+    <View style={{ width, height }}>
+      <Canvas
+        ref={snapshotRef ? canvasRef : undefined}
+        style={{ width, height }}
+        pointerEvents={scrollMemo ? "none" : "auto"}
+      >
+        {drawing}
+      </Canvas>
+      {memoOp && displayedMemoBox && (
+        <ScrollableMemo
+          text={memoOp.text}
+          box={displayedMemoBox}
+          scale={scale}
+          font={memoOp.style.font}
+          size={memoOp.style.size}
+          color={memoOp.style.color}
+          weight={memoOp.style.weight}
+          italic={!!memoOp.style.italic}
+          align={memoOp.style.align}
+          letterSpacing={memoOp.style.letterSpacing}
+          lineHeight={memoOp.style.lineHeight}
+        />
+      )}
+    </View>
   );
 }
 
