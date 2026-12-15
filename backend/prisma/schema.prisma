@@ -134,6 +134,8 @@ model SharedTicket {
   groupId    Int      @map("group_id")
   ticketDate DateTime @map("ticket_date") @db.Date
   title      String?  @db.VarChar(12)
+  // 공동 쪽 글자(제목·날짜·그룹명) 글꼴 id (12/15). 생성할 때만 정하고 고칠 수 없다. 비어 있으면 디자인 파일의 글꼴
+  font       String?  @db.VarChar(30)
   groupName  String   @map("group_name") @db.VarChar(8)
   creatorId  Int      @map("creator_id")
   createdAt  DateTime @default(now()) @map("created_at")

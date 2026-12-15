@@ -4,6 +4,7 @@ import {
   SLOT_STATUS_COMPLETED,
   SLOT_STATUS_EMPTY,
   type MyTicket,
+  type TicketTextValues,
   type SharedTicketSummary,
 } from "@mind-do/shared";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +36,7 @@ import TicketFlipPreview, {
 } from "./TicketFlipPreview";
 
 import logo from "../../assets/memo-re-wordmark-transparent.png";
+import { sharedTicketTextValues } from "../lib/ticket-text-values";
 
 const colors = {
   canvas: "#FFFFFF",
@@ -107,12 +109,7 @@ function dateLongTitle(date: string) {
 type HomeGroupTicket = {
   sharedTicketId: number;
   ticket: MyTicket;
-  values: {
-    title: string | null;
-    date: string;
-    groupName: string;
-    participants: string[];
-  };
+  values: TicketTextValues;
 };
 
 // 공동 쪽에는 사진과 스티커가 보이지 않는다. 서명 링크만 바뀌면 기존 그림을 유지한다.
@@ -260,12 +257,7 @@ export default function HomeScreen({
             ? {
                 sharedTicketId,
                 ticket: { ...ticket, visitDate: detail.ticketDate },
-                values: {
-                  title: detail.title,
-                  date: detail.ticketDate,
-                  groupName: detail.groupName,
-                  participants: detail.slots.map((slot) => slot.name),
-                },
+                values: sharedTicketTextValues(detail),
               }
             : null,
         ] as const;
