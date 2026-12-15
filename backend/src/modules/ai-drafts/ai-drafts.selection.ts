@@ -1,33 +1,33 @@
 import {
   AI_DRAFT_COUNT,
   AI_DRAFT_SOURCES,
-  DESIGN_CATEGORIES,
   DESIGNS,
   MOOD_TAGS,
   TICKET_DESIGN_VERSION,
   aiDraftsResponseSchema,
+  designMoodTags,
   moodTagSchema,
   type AiDraftSource,
   type AiDraftsResponse,
-  type DesignCategory,
   type DesignFile,
   type DesignOrientation,
   type MoodTag,
 } from "@mind-do/shared";
 import { z } from "zod";
 import {
-  COLOR_SCORE_WEIGHT,
-  DRAFT_CANDIDATE_POOL,
+  COLOR_PICK_BASE_WEIGHT,
   MOOD_CLASHES,
   MOOD_CLASH_PENALTY,
+  PROMPT_TAG_MATCH_SCORE,
   TAG_MATCH_SCORE,
 } from "./ai-drafts.catalog.js";
 import { colorCloseness } from "./ai-drafts.color.js";
 
-// AI는 분위기 태그와 카테고리만 정하고, 그 카테고리 안에서 디자인 3개는 코드가 고른다 (11/24 결정).
+// AI는 사진의 분위기 태그만 정하고, 디자인 3개는 코드가 고른다 (11/24).
+// 12/15부터 카테고리를 고르지 않고 같은 방향의 디자인 전체에서 고른다 (디자인이 많아도 골고루 나오게).
 // AI가 목록에 없는 디자인 id를 지어낼 수 없고, 디자인이 늘어도 프롬프트가 길어지지 않는다.
 
-export class NoEligibleCategoryError extends Error {}
+export class NotEnoughDesignsError extends Error {}
 export class NoAlternativeDraftsError extends Error {}
 
 export function designsForOrientation(
@@ -38,159 +38,155 @@ export function designsForOrientation(
 
 export type RandomSource = () => number;
 
-// 점수 상위 후보(DRAFT_CANDIDATE_POOL개) 안에서 3개를 고른다. 순위가 높을수록 뽑힐 확률이 크다(가중치 = 후보 수 - 순위).
-// 고른 3개는 순위 순서로 돌려준다. 재생성(previous 있음)이면 지난 3개와 똑같은 조합은 피한다
-function pickCandidates(
-  ranked: DesignFile[],
-  previous: readonly string[],
-  random: RandomSource,
-) {
-  const pool = ranked.slice(0, DRAFT_CANDIDATE_POOL);
-  const isPrevious = (picked: DesignFile[]) =>
-    previous.length > 0 && picked.every(({ id }) => previous.includes(id));
-  const hasOther = pool.some(({ id }) => !previous.includes(id));
-  if (pool.length < AI_DRAFT_COUNT || (previous.length > 0 && !hasOther))
-    return [];
-  let picked = weightedSample(pool, random);
-  if (isPrevious(picked)) {
-    // 지난 조합과 같으면 가장 낮은 순위 하나를 지난 3개에 없는 후보로 바꾼다
-    const other = pool.find(
-      (design) => !previous.includes(design.id) && !picked.includes(design),
-    );
-    picked = other ? [...picked.slice(0, -1), other] : [];
-  }
-  return picked.sort((x, y) => pool.indexOf(x) - pool.indexOf(y));
-}
+// AI가 읽은 태그. photo: 사진에서, prompt: 사용자가 적은 분위기 프롬프트에서 (12/15)
+export type DraftTags = {
+  photo: readonly MoodTag[];
+  prompt: readonly MoodTag[];
+};
 
-function weightedSample(pool: DesignFile[], random: RandomSource) {
-  const remaining = pool.map((design, rank) => ({
-    design,
-    weight: pool.length - rank,
-  }));
-  const picked: DesignFile[] = [];
-  while (picked.length < AI_DRAFT_COUNT && remaining.length > 0) {
-    const total = remaining.reduce((sum, { weight }) => sum + weight, 0);
-    let roll = random() * total;
-    let index = remaining.findIndex(({ weight }) => (roll -= weight) < 0);
-    if (index < 0) index = remaining.length - 1;
-    const [chosen] = remaining.splice(index, 1);
-    if (chosen) picked.push(chosen.design);
-  }
-  return picked;
-}
+const NO_TAGS: DraftTags = { photo: [], prompt: [] };
 
-// 초안 3개는 같은 카테고리 안의 서로 다른 디자인이라(AGENTS.md "AI 초안"), 디자인이 3개 이상인 카테고리만 후보다
-export function eligibleCategories(
-  designs: readonly DesignFile[] = DESIGNS,
-): DesignCategory[] {
-  return DESIGN_CATEGORIES.filter(
-    (category) =>
-      designs.filter((design) => design.category === category).length >=
-      AI_DRAFT_COUNT,
+// 태그 점수: 사진·프롬프트 태그와 겹치는 점수 - 정반대 분위기 감점. 디자인을 고르는 1순위 기준이다.
+// 디자인 태그는 디자인 파일의 태그 + 연결한 스티커 팩의 태그다 (12/15)
+function tagScore(design: DesignFile, tags: DraftTags): number {
+  const designTags = designMoodTags(design);
+  const overlap = (list: readonly MoodTag[]) =>
+    designTags.filter((tag) => list.includes(tag)).length;
+  const wanted = [...new Set([...tags.photo, ...tags.prompt])];
+  const clashes = MOOD_CLASHES.filter(
+    ([first, second]) =>
+      (wanted.includes(first) && designTags.includes(second)) ||
+      (wanted.includes(second) && designTags.includes(first)),
+  ).length;
+  return (
+    overlap(tags.photo) * TAG_MATCH_SCORE +
+    overlap(tags.prompt) * PROMPT_TAG_MATCH_SCORE -
+    clashes * MOOD_CLASH_PENALTY
   );
 }
 
+// 보여 줄 순서: 태그 점수가 높은 순, 같으면 대표 색이 사진 색과 가까운 순, 그다음 id 순
+export function rankDesigns(
+  designs: readonly DesignFile[],
+  tags: DraftTags,
+  photoColors: readonly string[],
+): DesignFile[] {
+  return designs
+    .map((design) => ({
+      design,
+      tags: tagScore(design, tags),
+      color: colorCloseness(design.mainColor, photoColors),
+    }))
+    .sort(
+      (x, y) =>
+        y.tags - x.tags ||
+        y.color - x.color ||
+        x.design.id.localeCompare(y.design.id),
+    )
+    .map(({ design }) => design);
+}
+
+// 태그 점수가 높은 묶음부터 채운다. 태그 점수가 같은 디자인끼리는 무작위로 고르되 색이 가까울수록 잘 뽑힌다 (12/15).
+// 점수 1~3등을 고정으로 주면 비슷한 사진에는 늘 같은 3개가 나와서, 잘 맞는 순서는 지키면서 같은 묶음 안에서만 섞는다
+function pickDesigns(
+  designs: readonly DesignFile[],
+  tags: DraftTags,
+  photoColors: readonly string[],
+  random: RandomSource,
+): DesignFile[] {
+  const tiers = new Map<number, DesignFile[]>();
+  for (const design of designs) {
+    const score = tagScore(design, tags);
+    tiers.set(score, [...(tiers.get(score) ?? []), design]);
+  }
+  const picked: DesignFile[] = [];
+  for (const score of [...tiers.keys()].sort((x, y) => y - x)) {
+    const remaining = (tiers.get(score) ?? []).map((design) => ({
+      design,
+      weight:
+        COLOR_PICK_BASE_WEIGHT + colorCloseness(design.mainColor, photoColors),
+    }));
+    while (picked.length < AI_DRAFT_COUNT && remaining.length > 0) {
+      const total = remaining.reduce((sum, { weight }) => sum + weight, 0);
+      let roll = random() * total;
+      let index = remaining.findIndex(({ weight }) => (roll -= weight) < 0);
+      if (index < 0) index = remaining.length - 1;
+      const [chosen] = remaining.splice(index, 1);
+      if (chosen) picked.push(chosen.design);
+    }
+    if (picked.length === AI_DRAFT_COUNT) break;
+  }
+  return rankDesigns(picked, tags, photoColors);
+}
+
+const tagListSchema = z
+  .array(moodTagSchema)
+  .max(MOOD_TAGS.length)
+  .refine((moodTags) => new Set(moodTags).size === moodTags.length);
+
+// promptTags: 분위기 프롬프트에서 읽은 태그. 프롬프트가 없으면 빈 목록
 const selectionSchema = z.object({
-  category: z.enum(DESIGN_CATEGORIES),
-  moodTags: z
-    .array(moodTagSchema)
-    .max(MOOD_TAGS.length)
-    .refine((moodTags) => new Set(moodTags).size === moodTags.length),
+  moodTags: tagListSchema,
+  promptTags: tagListSchema.default([]),
 });
 
 export type AiDraftSelection = z.infer<typeof selectionSchema>;
 
 export function normalizeAiDraftSelection(
   value: unknown,
-  categories: readonly DesignCategory[],
 ): AiDraftSelection | undefined {
   const parsed = selectionSchema.safeParse(value);
-  if (!parsed.success) return undefined;
-  if (!categories.includes(parsed.data.category)) return undefined;
-  return parsed.data;
+  return parsed.success ? parsed.data : undefined;
+}
+
+// shown: 이 슬롯에서 이미 보여 준 디자인 id. 재생성 때는 모두 빼고 고른다 (12/15)
+function draftsFrom(
+  tags: DraftTags,
+  photoColors: readonly string[],
+  designs: readonly DesignFile[],
+  shown: readonly string[],
+  random: RandomSource,
+  source: AiDraftSource,
+): AiDraftsResponse {
+  const candidates = designs.filter(({ id }) => !shown.includes(id));
+  if (candidates.length < AI_DRAFT_COUNT) {
+    if (shown.length > 0) throw new NoAlternativeDraftsError();
+    throw new NotEnoughDesignsError();
+  }
+  return toResponse(pickDesigns(candidates, tags, photoColors, random), source);
 }
 
 export function selectionToDrafts(
   selection: AiDraftSelection,
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
-  previous: readonly string[] = [],
+  shown: readonly string[] = [],
   random: RandomSource = Math.random,
 ): AiDraftsResponse {
-  const ranked = rankDesigns(
-    designs.filter((design) => design.category === selection.category),
-    selection.moodTags,
+  return draftsFrom(
+    { photo: selection.moodTags, prompt: selection.promptTags },
     photoColors,
+    designs,
+    shown,
+    random,
+    AI_DRAFT_SOURCES[0],
   );
-  const candidates = pickCandidates(ranked, previous, random);
-  if (candidates.length === 0 && previous.length) {
-    return createFallbackDrafts(photoColors, designs, previous, random);
-  }
-  return toResponse(candidates, AI_DRAFT_SOURCES[0]);
 }
 
-// AI가 실패하면 색만으로 고른다: 카테고리마다 상위 3개의 색 점수 합이 가장 높은 카테고리
+// AI가 실패하면 태그 없이 색만으로 고른다
 export function createFallbackDrafts(
   photoColors: readonly string[],
   designs: readonly DesignFile[] = DESIGNS,
-  previous: readonly string[] = [],
+  shown: readonly string[] = [],
   random: RandomSource = Math.random,
 ): AiDraftsResponse {
-  let best: { ranked: DesignFile[]; score: number } | undefined;
-  for (const category of eligibleCategories(designs)) {
-    const ranked = rankDesigns(
-      designs.filter((design) => design.category === category),
-      [],
-      photoColors,
-    );
-    const candidates = pickCandidates(ranked, previous, random);
-    if (candidates.length < AI_DRAFT_COUNT) continue;
-    // 카테고리끼리는 무작위가 아니라 색 점수 상위 3개의 합으로 비교한다
-    const score = ranked
-      .slice(0, AI_DRAFT_COUNT)
-      .reduce(
-        (sum, design) => sum + colorCloseness(design.mainColor, photoColors),
-        0,
-      );
-    if (!best || score > best.score) best = { ranked: candidates, score };
-  }
-  if (!best && previous.length) throw new NoAlternativeDraftsError();
-  return toResponse(best?.ranked ?? [], AI_DRAFT_SOURCES[1]);
-}
-
-export function rankDesigns(
-  designs: readonly DesignFile[],
-  moodTags: readonly MoodTag[],
-  photoColors: readonly string[],
-): DesignFile[] {
-  const scored = designs.map((design) => ({
-    design,
-    score: scoreDesign(design, moodTags, photoColors),
-  }));
-  // 점수가 같으면 id 순서로 정해 같은 입력에는 늘 같은 결과가 나오게 한다
-  scored.sort(
-    (x, y) => y.score - x.score || x.design.id.localeCompare(y.design.id),
-  );
-  return scored.map(({ design }) => design);
-}
-
-function scoreDesign(
-  design: DesignFile,
-  moodTags: readonly MoodTag[],
-  photoColors: readonly string[],
-): number {
-  const tagScore =
-    design.tags.filter((tag) => moodTags.includes(tag)).length *
-    TAG_MATCH_SCORE;
-  const clashes = MOOD_CLASHES.filter(
-    ([first, second]) =>
-      (moodTags.includes(first) && design.tags.includes(second)) ||
-      (moodTags.includes(second) && design.tags.includes(first)),
-  ).length;
-  return (
-    tagScore +
-    colorCloseness(design.mainColor, photoColors) * COLOR_SCORE_WEIGHT -
-    clashes * MOOD_CLASH_PENALTY
+  return draftsFrom(
+    NO_TAGS,
+    photoColors,
+    designs,
+    shown,
+    random,
+    AI_DRAFT_SOURCES[1],
   );
 }
 
@@ -199,8 +195,7 @@ function toResponse(
   source: AiDraftSource,
 ): AiDraftsResponse {
   const picked = ranked.slice(0, AI_DRAFT_COUNT);
-  // 카테고리마다 디자인이 3개 이상 들어오기 전(디자인 PR 머지 전)에만 생긴다
-  if (picked.length < AI_DRAFT_COUNT) throw new NoEligibleCategoryError();
+  if (picked.length < AI_DRAFT_COUNT) throw new NotEnoughDesignsError();
   return aiDraftsResponseSchema.parse({
     drafts: picked.map((design, index) => ({
       draftNo: index + 1,
@@ -215,16 +210,30 @@ function toResponse(
 }
 
 // 슬롯에 남기는 초안 결과 (12/2). 디자인 id와 출처만 두고, 다시 돌려줄 때 디자인 목록 기준으로 검증한다
+// shownDesignIds(12/15): 이 슬롯에서 지금까지 보여 준 디자인 id. 재생성 때 모두 빼고 고르려고 둔다 (없으면 designIds만 본 것)
 const savedResultSchema = z.object({
   source: z.enum(AI_DRAFT_SOURCES),
   designIds: z.array(z.string()).length(AI_DRAFT_COUNT),
+  shownDesignIds: z.array(z.string()).optional(),
 });
 
-export function toSavedResult(response: AiDraftsResponse) {
+export function toSavedResult(
+  response: AiDraftsResponse,
+  shownBefore: readonly string[] = [],
+) {
+  const designIds = response.drafts.map((draft) => draft.design.designId);
   return {
     source: response.drafts[0]?.source ?? AI_DRAFT_SOURCES[1],
-    designIds: response.drafts.map((draft) => draft.design.designId),
+    designIds,
+    shownDesignIds: [...new Set([...shownBefore, ...designIds])],
   };
+}
+
+// 저장된 값에서 지금까지 보여 준 디자인 id를 꺼낸다. 형식이 맞지 않으면 빈 목록
+export function shownDesignIds(value: unknown): string[] {
+  const saved = savedResultSchema.safeParse(value);
+  if (!saved.success) return [];
+  return saved.data.shownDesignIds ?? saved.data.designIds;
 }
 
 // 저장된 값이 형식에 맞지 않거나 그 사이 디자인이 빠졌으면 undefined (다시 줄 초안이 없음)

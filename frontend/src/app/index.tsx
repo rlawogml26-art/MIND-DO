@@ -2,6 +2,7 @@ import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 import {
+  initialWindowMetrics,
   SafeAreaProvider,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
@@ -31,14 +32,17 @@ import { clearStickerImageCache } from "../lib/sticker-images";
 type RootScreen = "home" | "group" | "my" | "store";
 export default function App() {
   return (
-    <SafeAreaProvider style={styles.provider}>
+    <SafeAreaProvider
+      initialMetrics={initialWindowMetrics}
+      style={styles.provider}
+    >
       <AppContent />
     </SafeAreaProvider>
   );
 }
 
 function AppContent() {
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, top } = useSafeAreaInsets();
   // 로그인한 사용자. 로그인 토큰은 쿠키에 있고 앱은 읽지 않는다 (AGENTS.md "보안")
   const [user, setUser] = useState<LoginResponse | null>(null);
   // 앱을 다시 켜도 로그인 쿠키(리프레시 30일)는 기기에 남아 있다. 시작할 때 서버에 내 정보를 물어
@@ -67,6 +71,7 @@ function AppContent() {
 
   const [groups, setGroups] = useState<DemoGroup[]>([]);
   const [screen, setScreen] = useState<RootScreen>("home");
+  const [hasVisitedMyPage, setHasVisitedMyPage] = useState(false);
   // 초대 링크로 앱이 열리면 +native-intent가 ?invite={토큰}을 붙여 준다.
   // 로그인 전이면 토큰을 들고 있다가, 로그인한 뒤 그룹 화면에서 참여 화면을 연다
   const { invite } = useLocalSearchParams<{ invite?: string }>();
@@ -130,6 +135,7 @@ function AppContent() {
           clearArchiveTextCache();
           clearStickerCatalog();
           clearStickerImageCache();
+          setHasVisitedMyPage(false);
           setUser(null);
           Alert.alert("로그인 만료", "다시 로그인해 주세요.");
           return;
@@ -155,6 +161,7 @@ function AppContent() {
         setGroups([]);
         setHomeTicket(null);
         setIssuedTickets(undefined);
+        setHasVisitedMyPage(false);
         setUser(null);
       });
   };
@@ -188,6 +195,10 @@ function AppContent() {
   }
 
   const openStore = () => setScreen("store");
+  const openMy = () => {
+    setHasVisitedMyPage(true);
+    setScreen("my");
+  };
 
   const homeOpen = screen === "home";
   const groupOpen = screen === "group";
@@ -195,69 +206,81 @@ function AppContent() {
   return (
     // 하단 탭과 절대 위치 버튼도 시스템 내비게이션 위에 오도록 화면 전체의 높이를 줄인다.
     <View style={[styles.screen, { marginBottom: bottom }]}>
-      <View
-        style={
-          !homeOpen && !groupOpenedFromHome ? styles.hidden : styles.screen
-        }
-        pointerEvents={homeOpen ? "auto" : "none"}
-        importantForAccessibility={homeOpen ? "auto" : "no-hide-descendants"}
-        accessibilityElementsHidden={!homeOpen}
-      >
-        <HomeScreen
-          key={user.userId}
-          isActive={homeOpen}
-          issuedTickets={issuedTickets}
-          groups={groups}
-          currentUserId={user.userId}
-          onOpenGroupSlot={(groupId, date, sharedTicketId) => {
-            setHomeTicket({ groupId, date, sharedTicketId });
-            setScreen("group");
-          }}
-          onOpenStore={openStore}
-          onOpenMy={() => setScreen("my")}
-          onOpenGroup={openGroups}
-          onLogout={handleLogout}
-        />
-      </View>
-      {screen === "store" && (
-        <StoreScreen
-          onOpenHome={() => setScreen("home")}
-          onOpenGroup={openGroups}
-          onOpenMy={() => setScreen("my")}
-        />
-      )}
-      {screen === "my" && (
-        <MyPageScreen
-          onOpenStore={openStore}
-          onOpenHome={() => setScreen("home")}
-          onOpenGroup={openGroups}
-          onLogout={handleLogout}
-        />
-      )}
-      {groupOpen && (
-        <View style={groupOpenedFromHome ? styles.groupLayer : styles.screen}>
-          <GroupScreen
-            onOpenTodaysTickets={(date) => {
-              setIssuedTickets({ date });
-              setHomeTicket(null);
-              setScreen("home");
+      <View style={[styles.screen, { paddingTop: top }]}>
+        <View
+          style={
+            !homeOpen && !groupOpenedFromHome ? styles.hidden : styles.screen
+          }
+          pointerEvents={homeOpen ? "auto" : "none"}
+          importantForAccessibility={homeOpen ? "auto" : "no-hide-descendants"}
+          accessibilityElementsHidden={!homeOpen}
+        >
+          <HomeScreen
+            key={user.userId}
+            isActive={homeOpen}
+            issuedTickets={issuedTickets}
+            groups={groups}
+            currentUserId={user.userId}
+            onOpenGroupSlot={(groupId, date, sharedTicketId) => {
+              setHomeTicket({ groupId, date, sharedTicketId });
+              setScreen("group");
             }}
             onOpenStore={openStore}
-            onOpenHome={() => {
-              setHomeTicket(null);
-              setScreen("home");
-            }}
-            onOpenMy={() => setScreen("my")}
-            groups={groups}
-            onGroupsChange={setGroups}
-            onGroupLeft={handleGroupLeft}
-            currentUserId={user.userId}
-            homeTicket={homeTicket}
-            inviteToken={pendingInvite}
-            onInviteHandled={() => setPendingInvite(null)}
+            onOpenMy={openMy}
+            onOpenGroup={openGroups}
+            onLogout={handleLogout}
           />
         </View>
-      )}
+        {screen === "store" && (
+          <StoreScreen
+            onOpenHome={() => setScreen("home")}
+            onOpenGroup={openGroups}
+            onOpenMy={openMy}
+          />
+        )}
+        {hasVisitedMyPage && (
+          <View
+            style={screen === "my" ? styles.screen : styles.hidden}
+            pointerEvents={screen === "my" ? "auto" : "none"}
+            importantForAccessibility={
+              screen === "my" ? "auto" : "no-hide-descendants"
+            }
+            accessibilityElementsHidden={screen !== "my"}
+          >
+            <MyPageScreen
+              isActive={screen === "my"}
+              onOpenStore={openStore}
+              onOpenHome={() => setScreen("home")}
+              onOpenGroup={openGroups}
+              onLogout={handleLogout}
+            />
+          </View>
+        )}
+        {groupOpen && (
+          <View style={groupOpenedFromHome ? styles.groupLayer : styles.screen}>
+            <GroupScreen
+              onOpenTodaysTickets={(date) => {
+                setIssuedTickets({ date });
+                setHomeTicket(null);
+                setScreen("home");
+              }}
+              onOpenStore={openStore}
+              onOpenHome={() => {
+                setHomeTicket(null);
+                setScreen("home");
+              }}
+              onOpenMy={openMy}
+              groups={groups}
+              onGroupsChange={setGroups}
+              onGroupLeft={handleGroupLeft}
+              currentUserId={user.userId}
+              homeTicket={homeTicket}
+              inviteToken={pendingInvite}
+              onInviteHandled={() => setPendingInvite(null)}
+            />
+          </View>
+        )}
+      </View>
     </View>
   );
 }

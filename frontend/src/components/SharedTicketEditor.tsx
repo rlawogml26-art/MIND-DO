@@ -2,9 +2,11 @@ import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   DESIGN_LAYOUTS,
   DESIGN_ORIENTATIONS,
+  DESIGNS,
   ErrorCode,
   findDesign,
   MOOD_PROMPT_MAX,
+  TICKET_DESIGN_VERSION,
   PHOTO_UPLOAD_MAX_COUNT,
   TICKET_STICKER_MAX,
   TICKET_STICKER_SCALE_MAX,
@@ -44,8 +46,9 @@ import {
   uploadTicketPhotos,
 } from "../lib/photo-upload";
 import { prepareDisplayPhotos } from "../lib/display-photos";
-import TicketRenderer from "./TicketRenderer";
+import TicketRenderer, { preloadTicketBackImage } from "./TicketRenderer";
 import TicketMemoEditor from "./TicketMemoEditor";
+import DesignBrowser from "./DesignBrowser";
 import TicketEditorSlider from "./TicketEditorSlider";
 import TicketStickerEditor, {
   ticketTabBorderColor,
@@ -126,7 +129,12 @@ export default function SharedTicketEditor({
   const [regenerationRemaining, setRegenerationRemaining] = useState<
     number | null | undefined
   >();
-  const [selected, setSelected] = useState<AiDraft | null>(null);
+  const [selected, setSelected] = useState<Pick<AiDraft, "design"> | null>(
+    null,
+  );
+  // "디자인 전체 보기"에서 고른 디자인 (AI 추천 3개 밖의 디자인도 고를 수 있다, 12/15)
+  const [pickedDesignId, setPickedDesignId] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const [mood, setMood] = useState("");
   const [memo, setMemo] = useState("");
   const [memoAppearance, setMemoAppearance] = useState<MemoStyle>({});
@@ -208,6 +216,25 @@ export default function SharedTicketEditor({
     Math.min(84, (draftPreviewWidth - 24) / 3 - 18),
   );
   const values = sharedTicketTextValues(detail);
+  const previewDesignId =
+    pickedDesignId ?? highlightedDraft?.design.designId ?? "";
+  const browseCount = DESIGNS.filter(
+    (design) => design.orientation === orientation,
+  ).length;
+  const pickDesign = useCallback(
+    (designId: string) => {
+      const draft = drafts.find((item) => item.design.designId === designId);
+      // AI 추천 중 하나면 그 초안을, 아니면 고른 디자인을 미리보기에 띄운다
+      if (draft) {
+        setPickedDesignId(null);
+        setHighlightedDraftNo(draft.draftNo);
+      } else {
+        setPickedDesignId(designId);
+      }
+      setBrowsing(false);
+    },
+    [drafts],
+  );
   useEffect(() => {
     if (!issued) return;
     const animation = Animated.timing(printProgress, {
@@ -336,6 +363,7 @@ export default function SharedTicketEditor({
     setPhotoKeys([]);
     setDrafts([]);
     setHighlightedDraftNo(undefined);
+    setPickedDesignId(null);
     setRegenerationRemaining(undefined);
     setSelected(null);
   }
@@ -372,6 +400,7 @@ export default function SharedTicketEditor({
       });
       setDrafts(result.drafts);
       setHighlightedDraftNo(undefined);
+      setPickedDesignId(null);
       setRegenerationRemaining(
         result.regeneration === null ? null : result.regeneration?.remaining,
       );
@@ -392,6 +421,25 @@ export default function SharedTicketEditor({
       );
       setPhotoKeys([]);
     }, "사진을 바꾸지 못했어요.");
+
+  const addPhotos = () =>
+    run(async () => {
+      const remaining = PHOTO_UPLOAD_MAX_COUNT - photos.length;
+      if (remaining <= 0) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      setPhotos((current) =>
+        [...current, ...result.assets.map((asset) => asset.uri)].slice(
+          0,
+          PHOTO_UPLOAD_MAX_COUNT,
+        ),
+      );
+      setPhotoKeys([]);
+    }, "사진을 추가하지 못했어요.");
 
   const closeEditor = () => {
     if (drafts.length === 0) {
@@ -438,9 +486,12 @@ export default function SharedTicketEditor({
       DESIGN_LAYOUTS[
         findDesign(selected.design.designId)?.orientation ?? "horizontal"
       ].body;
+    const isVertical =
+      findDesign(selected.design.designId)?.orientation === "vertical";
     const previewWidth = Math.min(
       dispenserWidth,
-      (Math.min(dispenserWidth, height / 3) * body.w) / body.h,
+      (Math.min(dispenserWidth, height / (isVertical ? 2.7 : 3)) * body.w) /
+        body.h,
     );
     const previewHeight = (previewWidth * body.h) / body.w;
     const editorDisabled = busy || editingUnavailable;
@@ -455,7 +506,8 @@ export default function SharedTicketEditor({
         : stage === "memo"
           ? "뒷면 메모"
           : "발권하기";
-    const openMemo = () => {
+    const openMemo = async () => {
+      if (selected) await preloadTicketBackImage(selected.design.designId);
       setMemoBeforeEdit(memo);
       setMemoAppearanceBeforeEdit(memoAppearance);
       setStage("memo");
@@ -504,7 +556,7 @@ export default function SharedTicketEditor({
 
     if (stage === "decorate") {
       return (
-        <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+        <SafeAreaView style={styles.screen} edges={["left", "right"]}>
           <View style={[styles.assembly, styles.decorateHeader]}>
             {header}
             <View style={styles.faceTabs}>
@@ -614,6 +666,9 @@ export default function SharedTicketEditor({
               )}
             {frontTool === "스티커" ? (
               <TicketStickerEditor
+                designPack={
+                  findDesign(selected.design.designId)?.stickerPack ?? null
+                }
                 stickerCount={stickers.length}
                 recentIds={recentStickerIds}
                 disabled={editorDisabled}
@@ -635,6 +690,17 @@ export default function SharedTicketEditor({
                     <Text style={styles.photoChangeBadge}>변경</Text>
                   </Pressable>
                 ))}
+                {photos.length < PHOTO_UPLOAD_MAX_COUNT && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="추억 사진 추가"
+                    disabled={busy || editingUnavailable}
+                    onPress={() => void addPhotos()}
+                    style={styles.slot}
+                  >
+                    <Text style={styles.addIcon}>＋</Text>
+                  </Pressable>
+                )}
               </ScrollView>
             )}
           </View>
@@ -644,7 +710,7 @@ export default function SharedTicketEditor({
 
     if (stage === "memo") {
       return (
-        <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+        <SafeAreaView style={styles.screen} edges={["left", "right"]}>
           <TicketMemoEditor
             header={header}
             designId={selected.design.designId}
@@ -665,7 +731,7 @@ export default function SharedTicketEditor({
     }
 
     return (
-      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.screen} edges={["left", "right"]}>
         <ScrollView contentContainerStyle={styles.assembly}>
           {header}
           <View style={styles.dispenserScreen}>
@@ -774,7 +840,7 @@ export default function SharedTicketEditor({
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.screen} edges={["left", "right"]}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -925,19 +991,18 @@ export default function SharedTicketEditor({
           <View style={[styles.draft, { width: draftPreviewWidth }]}>
             <View style={styles.draftPreview}>
               <TicketRenderer
-                designId={highlightedDraft.design.designId}
+                designId={previewDesignId}
                 photoUris={photos}
-                width={ticketPreviewWidth(
-                  highlightedDraft.design.designId,
-                  draftPreviewWidth,
-                )}
+                width={ticketPreviewWidth(previewDesignId, draftPreviewWidth)}
                 values={values}
                 showPhotoLoading
               />
             </View>
             <View style={styles.draftCandidates}>
               {drafts.map((draft) => {
-                const active = highlightedDraft.draftNo === draft.draftNo;
+                const active =
+                  pickedDesignId === null &&
+                  highlightedDraft.draftNo === draft.draftNo;
                 return (
                   <Pressable
                     key={draft.draftNo}
@@ -945,7 +1010,10 @@ export default function SharedTicketEditor({
                     accessibilityLabel={`초안 ${draft.draftNo} 미리보기`}
                     accessibilityState={{ selected: active }}
                     disabled={busy || editingUnavailable}
-                    onPress={() => setHighlightedDraftNo(draft.draftNo)}
+                    onPress={() => {
+                      setPickedDesignId(null);
+                      setHighlightedDraftNo(draft.draftNo);
+                    }}
                     style={[
                       styles.draftCandidate,
                       active && styles.draftCandidateSelected,
@@ -973,9 +1041,32 @@ export default function SharedTicketEditor({
             <EditorButton
               label="이 디자인 선택"
               disabled={busy || editingUnavailable}
-              onPress={() => setSelected(highlightedDraft)}
+              onPress={() => {
+                void preloadTicketBackImage(previewDesignId);
+                setSelected(
+                  pickedDesignId === null
+                    ? highlightedDraft
+                    : {
+                        design: {
+                          version: TICKET_DESIGN_VERSION,
+                          method: "design",
+                          designId: pickedDesignId,
+                        },
+                      },
+                );
+              }}
               draftAction
             />
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || editingUnavailable}
+              onPress={() => setBrowsing(true)}
+              style={styles.browseAction}
+            >
+              <Text style={styles.browseLabel}>
+                디자인 전체 보기 · {browseCount}개
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={regenerateDisabled}
@@ -992,6 +1083,17 @@ export default function SharedTicketEditor({
           </View>
         )}
         {busy && <Text accessibilityLiveRegion="polite">처리 중이에요.</Text>}
+        {browsing && (
+          <DesignBrowser
+            orientation={orientation}
+            photos={photos}
+            values={values}
+            recommendedIds={drafts.map((draft) => draft.design.designId)}
+            selectedId={previewDesignId}
+            onPick={pickDesign}
+            onClose={() => setBrowsing(false)}
+          />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -1096,7 +1198,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     borderRadius: 14,
     backgroundColor: "#F4F5F7",
-    marginTop: 36,
+    marginTop: 0,
     overflow: "hidden",
   },
   frontTools: {
@@ -1107,7 +1209,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 8,
   },
-  stickerPreviewSpacing: { marginTop: 16 },
+  stickerPreviewSpacing: { marginTop: 0 },
   stickerFrontTools: { marginTop: 0 },
   photoChangeBadge: {
     position: "absolute",
@@ -1249,7 +1351,13 @@ const styles = StyleSheet.create({
   },
   label: { color: ink, fontSize: 12, lineHeight: 16 },
   count: { color: accent, fontSize: 12, lineHeight: 16 },
-  photos: { flexDirection: "row", gap: 8, marginBottom: 4 },
+  photos: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
   slot: {
     flex: 1,
     maxWidth: 76,
@@ -1323,4 +1431,15 @@ const styles = StyleSheet.create({
   },
   regenerateDisabled: { opacity: 0.5 },
   regenerateLabel: { color: BRAND_PRIMARY, fontSize: 14, fontWeight: "500" },
+  browseAction: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  browseLabel: {
+    color: BRAND_PRIMARY,
+    fontSize: 14,
+    fontWeight: "600",
+    textDecorationLine: "underline",
+  },
 });

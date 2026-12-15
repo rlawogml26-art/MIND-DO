@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["따뜻함", "귀여움", "활기참", "공연", "축하"],
   "mainColor": "#FDE9D1",
+  "stickerPack": "vivid-art-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

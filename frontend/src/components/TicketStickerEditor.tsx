@@ -96,15 +96,25 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
   onAdd,
   disabled,
   scrollEnabled,
+  designPack = null,
 }: {
   stickerCount: number;
   recentIds: number[];
   onAdd: (sticker: StickerDraft) => void;
   disabled: boolean;
   scrollEnabled: boolean;
+  // 고른 디자인에 연결된 스티커 팩 (디자인 파일의 stickerPack, AGENTS.md "티켓 디자인")
+  designPack?: string | null;
 }) {
+  // 디자인에 연결된 팩이 있으면 그 팩이 있는 탭에서 시작한다
   const [category, setCategory] = useState<(typeof categories)[number]>(() =>
-    recentIds.length > 0 ? "최근" : "소품",
+    designPack
+      ? characterPacks.has(designPack)
+        ? "캐릭터"
+        : "소품"
+      : recentIds.length > 0
+        ? "최근"
+        : "소품",
   );
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
   const [products, setProducts] = useState<StickerProduct[] | undefined>(
@@ -190,8 +200,16 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
         (product) => stickerPack(product) === selectedPack,
       )
     : categoryProducts;
+  // 디자인에 연결된 팩의 스티커를 맨 앞에, 그다음 쓸 수 있는 스티커를 앞에 둔다
+  const fromDesignPack = (product: StickerProduct) =>
+    designPack !== null && stickerPack(product) === designPack;
   const sorted = [...visible].sort(
-    (a, b) => Number(canUseSticker(b)) - Number(canUseSticker(a)),
+    (a, b) =>
+      Number(fromDesignPack(b)) - Number(fromDesignPack(a)) ||
+      Number(canUseSticker(b)) - Number(canUseSticker(a)),
+  );
+  const packChips = [...packs].sort(
+    (a, b) => Number(b === designPack) - Number(a === designPack),
   );
   const rows = Array.from(
     { length: Math.ceil(visible.length / columns) },
@@ -264,7 +282,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filters}
           >
-            {[null, ...packs].map((pack) => (
+            {[null, ...packChips].map((pack) => (
               <Pressable
                 key={pack ?? "all"}
                 accessibilityRole="button"
