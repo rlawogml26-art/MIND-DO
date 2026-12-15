@@ -31,6 +31,8 @@ export const MOOD_TAGS = [
   "음악",
   "스포츠",
   "화려함",
+  // 학교(한국항공대) 이스터에그 태그 (12/15). 항공대 스티커 팩에만 붙인다
+  "항공대",
 ] as const;
 
 export const moodTagSchema = z.enum(MOOD_TAGS);

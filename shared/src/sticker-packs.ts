@@ -89,7 +89,7 @@ export const STICKER_PACK_TAGS: Record<StickerPackCode, readonly MoodTag[]> = {
   "glitter-pop-v1": ["화려함", "활기참", "귀여움"],
   "gothic-crystal-v1": ["밤", "화려함", "감성"],
   "hawaii-white-v1": ["바다", "여행", "맑음"],
-  "kau-flight-v1": ["여행", "설렘", "귀여움"],
+  "kau-flight-v1": ["여행", "설렘", "귀여움", "항공대"],
   "marker-doodles-pink-v1": ["설렘", "귀여움"],
   "marker-doodles-v1": ["활기참", "귀여움"],
   "new-year-party-v1": ["축하", "모임", "활기참"],
