@@ -105,9 +105,11 @@ export default function DesignBrowser({
           renderItem={renderItem}
           columnWrapperStyle={styles.row}
           contentContainerStyle={styles.list}
-          initialNumToRender={vertical ? 6 : 8}
-          maxToRenderPerBatch={4}
-          windowSize={5}
+          // 여러 열 목록에서는 아래 숫자가 행 단위다. 칸마다 배경·장식 그림을 따로 읽어서
+          // 한꺼번에 많이 그리면 메모리가 커진다
+          initialNumToRender={vertical ? 2 : 5}
+          maxToRenderPerBatch={2}
+          windowSize={3}
           removeClippedSubviews
         />
       </SafeAreaView>
@@ -140,7 +142,7 @@ const DesignCell = memo(function DesignCell({
       accessibilityLabel={`디자인 ${design.name} 고르기`}
       accessibilityState={{ selected }}
       onPress={() => onPick(design.id)}
-      style={[styles.cell, { width }, selected && styles.cellSelected]}
+      style={[styles.cell, { width }]}
     >
       <View style={{ width, height }}>
         <TicketRenderer
@@ -150,6 +152,11 @@ const DesignCell = memo(function DesignCell({
           values={values}
         />
       </View>
+      {/* 테두리를 위에 겹쳐 그려서 티켓 너비를 줄이거나 오른쪽을 자르지 않는다 */}
+      <View
+        pointerEvents="none"
+        style={[styles.frame, selected && styles.frameSelected]}
+      />
       {recommended && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>AI 추천</Text>
@@ -182,13 +189,18 @@ const styles = StyleSheet.create({
   },
   list: { paddingHorizontal: sidePadding, paddingBottom: 32, gap },
   row: { gap },
-  cell: {
+  cell: { borderRadius: 8, overflow: "hidden" },
+  frame: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     borderRadius: 8,
     borderWidth: 2,
     borderColor: "transparent",
-    overflow: "hidden",
   },
-  cellSelected: { borderColor: BRAND_PRIMARY },
+  frameSelected: { borderColor: BRAND_PRIMARY },
   badge: {
     position: "absolute",
     top: 6,
