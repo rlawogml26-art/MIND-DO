@@ -4,6 +4,7 @@ import {
   MEMO_STYLE_BASE_SIZE,
   MEMO_STYLE_LIMITS,
   PERSONAL_TICKET_MEMO_MAX,
+  DESIGN_LAYOUTS,
   findDesign,
   type MemoStyle,
   type TicketTextValues,
@@ -40,6 +41,7 @@ const palettes = [
 const ink = "#282B33";
 const blue = "#0750ED";
 const line = "#E7E8EC";
+const editorInset = 24;
 
 function withOpacity(color: string, opacity: number) {
   return (
@@ -213,7 +215,14 @@ export default function TicketMemoEditor({
     return () => subscription.remove();
   }, []);
 
-  const back = findDesign(designId)?.back;
+  const design = findDesign(designId);
+  const back = design?.back;
+  const verticalDesign = design?.orientation === "vertical";
+  const verticalPreviewHeight =
+    verticalDesign && back
+      ? previewWidth *
+        (DESIGN_LAYOUTS.vertical.ticket.h / DESIGN_LAYOUTS.vertical.ticket.w)
+      : undefined;
   const selectedFont = appearance.font ?? back?.memo.font ?? "sans";
   const fontTab = tab === "폰트";
   const update = (patch: MemoStyle) =>
@@ -269,8 +278,15 @@ export default function TicketMemoEditor({
 
   const content = (
     <>
-      {header}
-      <View style={[styles.stage, fontTab && styles.fontStage]}>
+      <View
+        style={[
+          styles.stage,
+          verticalDesign && styles.verticalMemoStage,
+          verticalPreviewHeight !== undefined && {
+            height: verticalPreviewHeight + 8,
+          },
+        ]}
+      >
         {back ? (
           <TicketRenderer
             designId={designId}
@@ -287,7 +303,11 @@ export default function TicketMemoEditor({
         )}
       </View>
       <View
-        style={[styles.dock, fontTab && styles.fontDock]}
+        style={[
+          styles.dock,
+          fontTab && styles.fontDock,
+          tab === "입력" && styles.inputDock,
+        ]}
         pointerEvents={disabled ? "none" : "auto"}
       >
         <View style={styles.tabs}>
@@ -302,8 +322,16 @@ export default function TicketMemoEditor({
               }}
               style={styles.tab}
             >
-              <Text style={styles.label}>{item}</Text>
-              {tab === item && <View style={styles.tabIndicator} />}
+              <Text
+                style={[styles.label, tab === item && styles.selectedLabel]}
+              >
+                {item}
+              </Text>
+              {tab === item && (
+                <View
+                  style={[styles.tabIndicator, { width: item.length * 13 }]}
+                />
+              )}
             </Pressable>
           ))}
         </View>
@@ -317,8 +345,16 @@ export default function TicketMemoEditor({
                 onPress={() => setTool(item)}
                 style={styles.tool}
               >
-                <Text style={styles.label}>{item}</Text>
-                {tool === item && <View style={styles.tabIndicator} />}
+                <Text
+                  style={[styles.label, tool === item && styles.selectedLabel]}
+                >
+                  {item}
+                </Text>
+                {tool === item && (
+                  <View
+                    style={[styles.tabIndicator, { width: item.length * 13 }]}
+                  />
+                )}
               </Pressable>
             ))}
           </View>
@@ -334,6 +370,8 @@ export default function TicketMemoEditor({
               )}
             </View>
             <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
               style={styles.fontList}
               contentContainerStyle={styles.panel}
             >
@@ -488,18 +526,18 @@ export default function TicketMemoEditor({
       </View>
     </>
   );
-  return fontTab ? (
-    <View style={styles.fontLayout}>{content}</View>
-  ) : (
+  return (
     <KeyboardAvoidingView
       style={styles.fill}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
+      <View style={styles.header}>{header}</View>
       <ScrollView
         ref={editorScroll}
-        contentContainerStyle={styles.scrollLayout}
+        scrollEnabled={tab === "입력"}
         keyboardShouldPersistTaps="handled"
         onLayout={revealMemoInput}
+        contentContainerStyle={[styles.scrollLayout, fontTab && styles.fill]}
       >
         {content}
       </ScrollView>
@@ -509,19 +547,25 @@ export default function TicketMemoEditor({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  fontLayout: { flex: 1, paddingTop: 12 },
-  scrollLayout: { flexGrow: 1, paddingTop: 12 },
-  fontStage: { flexGrow: 0, minHeight: 190, paddingVertical: 8 },
+  header: { paddingTop: 12 },
+  scrollLayout: { flexGrow: 1 },
+  verticalMemoStage: {
+    flexGrow: 0,
+    justifyContent: "flex-start",
+    paddingTop: 8,
+    marginBottom: 16,
+  },
   fontDock: { flex: 1, minHeight: 0 },
-  fontSizeControl: { paddingHorizontal: 23, paddingTop: 8 },
-  fontList: { flex: 1 },
+  fontSizeControl: { paddingHorizontal: editorInset, paddingTop: 8 },
+  inputDock: { minHeight: 0 },
+  fontList: { flex: 1, minHeight: 0 },
   previewPlaceholder: { color: "#767A85", fontSize: 14, lineHeight: 22 },
   stage: {
     flexGrow: 1,
     minHeight: 270,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: editorInset,
   },
   note: {
     width: "100%",
@@ -556,35 +600,47 @@ const styles = StyleSheet.create({
   tabs: {
     flexDirection: "row",
     gap: 16,
-    paddingHorizontal: 23,
+    paddingHorizontal: editorInset,
     paddingTop: 9,
     height: 64,
     borderBottomWidth: 1,
     borderBottomColor: line,
   },
   tab: {
-    width: 68,
+    flex: 1,
     height: 40,
     paddingTop: 8,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
   },
-  tools: { flexDirection: "row", gap: 4, marginHorizontal: 23, marginTop: 11 },
+  tools: {
+    flexDirection: "row",
+    gap: 4,
+    marginHorizontal: editorInset,
+    marginTop: 11,
+  },
   tool: {
     flex: 1,
     height: 34,
     paddingTop: 8,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
   },
   tabIndicator: {
     width: 24,
     height: 3,
+    marginTop: 3,
     borderRadius: 1.5,
     backgroundColor: coralAccent,
   },
-  panel: { paddingHorizontal: 23, paddingTop: 16, paddingBottom: 18, gap: 14 },
+  panel: {
+    paddingHorizontal: editorInset,
+    paddingTop: 16,
+    paddingBottom: 8,
+    gap: 14,
+  },
   label: { color: ink, fontSize: 13, fontWeight: "500" },
+  selectedLabel: { color: coralAccent, fontWeight: "600" },
   input: {
     height: 116,
     borderWidth: 1,
@@ -597,10 +653,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlignVertical: "top",
   },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  options: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   font: {
-    flexBasis: "45%",
-    flexGrow: 1,
+    flexBasis: "48%",
+    flexGrow: 0,
+    flexShrink: 0,
     minHeight: 92,
     paddingHorizontal: 14,
     justifyContent: "center",
