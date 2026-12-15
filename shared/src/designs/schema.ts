@@ -166,7 +166,8 @@ export const designBodyVariantSchema = z.object({
 export const designFileSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9_]+$/),
-    name: z.string().min(1).max(20),
+    // 이름은 디자인 확인 화면에만 보여서 길이를 제한하지 않는다 (12/15)
+    name: z.string().min(1),
     category: z.enum(DESIGN_CATEGORIES),
     // 선택 칸이라 방향이 없는 기존 디자인 파일은 가로형으로 읽힌다
     orientation: z.enum(DESIGN_ORIENTATIONS).default("horizontal"),
@@ -254,19 +255,6 @@ export const designFileSchema = z
       v.photos.forEach((p, i) =>
         inside(p, layout.body, "개인 쪽", ["body", n, "photos", i]),
       );
-      // 대표 사진(1번)이 가장 작은 칸이면 안 된다 (11/18). 다른 칸과 같거나 큰 칸이 하나라도 있으면 됨
-      const [main, ...rest] = v.photos;
-      if (main && rest.length > 0) {
-        const area = (p: Box) => p.w * p.h;
-        if (rest.every((p) => area(main) < area(p))) {
-          ctx.addIssue({
-            code: "custom",
-            message:
-              "대표 사진(1번) 칸이 가장 작습니다. 다른 칸 중 하나보다는 크거나 같아야 합니다",
-            path: ["body", n, "photos", 0],
-          });
-        }
-      }
       v.texts.forEach((t, i) =>
         inside(shownBox(t), layout.body, "개인 쪽", ["body", n, "texts", i]),
       );
