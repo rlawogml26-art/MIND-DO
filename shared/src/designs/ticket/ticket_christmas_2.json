@@ -5,6 +5,7 @@
   "orientation": "vertical",
   "tags": ["따뜻함", "밤", "공연", "데이트", "모임"],
   "mainColor": "#360000",
+  "stickerPack": "christmas-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

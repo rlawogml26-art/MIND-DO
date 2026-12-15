@@ -5,6 +5,7 @@
   "orientation": "vertical",
   "tags": ["낮", "여행", "활기참", "모임"],
   "mainColor": "#FBEDDD",
+  "stickerPack": "ocean-trip-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

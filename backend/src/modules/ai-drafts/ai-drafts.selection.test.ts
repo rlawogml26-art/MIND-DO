@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DESIGNS,
+  MOOD_TAGS,
+  STICKER_PACK_CODES,
+  STICKER_PACK_TAGS,
   aiDraftsRequestSchema,
+  designMoodTags,
   ticketDesignSchema,
   type DesignFile,
+  type StickerPackCode,
 } from "@mind-do/shared";
 import {
   createFallbackDrafts,
@@ -20,14 +25,18 @@ import {
 
 // 레포의 실제 디자인을 태그·대표 색만 바꿔 쓴다.
 // 초안 응답은 디자인 id가 디자인 목록에 있는지 검증하므로 id는 실제 것이어야 한다
+// 실제 디자인 파일의 스티커 팩 태그가 섞이지 않게, 팩은 테스트가 정한 것만 쓴다
 function fixture(
   index: number,
   tags: DesignFile["tags"],
   mainColor: string,
+  stickerPack?: StickerPackCode,
 ): DesignFile {
   const base = DESIGNS[index];
   assert.ok(base, "테스트에 디자인이 충분히 필요");
-  return { ...base, tags, mainColor };
+  const copy: DesignFile = { ...base, tags, mainColor };
+  delete copy.stickerPack;
+  return stickerPack ? { ...copy, stickerPack } : copy;
 }
 
 const designs: DesignFile[] = [
@@ -298,4 +307,28 @@ test("a tag from the mood prompt outweighs a tag from the photos", () => {
     normalizeAiDraftSelection({ moodTags: [], promptTags: ["없는태그"] }),
     undefined,
   );
+});
+
+test("a linked sticker pack adds its tags to the design", () => {
+  const withPack = fixture(0, ["따뜻함"], "#202840", "christmas-v1");
+  const withoutPack = fixture(1, ["따뜻함"], "#202840");
+  const ranked = rankDesigns(
+    [withoutPack, withPack],
+    { photo: ["겨울"], prompt: [] },
+    [],
+  );
+  assert.equal(ranked[0]?.id, withPack.id);
+  assert.deepEqual(designMoodTags(withPack), ["따뜻함", "겨울", "축하"]);
+});
+
+test("every sticker pack has tags from the mood tag list", () => {
+  for (const code of STICKER_PACK_CODES) {
+    const tags = STICKER_PACK_TAGS[code];
+    assert.ok(tags.length >= 2 && tags.length <= 4, code);
+    assert.equal(new Set(tags).size, tags.length, code);
+    assert.ok(
+      tags.every((tag) => MOOD_TAGS.includes(tag)),
+      code,
+    );
+  }
 });

@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["따뜻함", "낮", "맑음", "자연"],
   "mainColor": "#1E1A15",
+  "stickerPack": "cinema-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

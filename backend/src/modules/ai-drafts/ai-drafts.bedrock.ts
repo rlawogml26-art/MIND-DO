@@ -2,7 +2,7 @@ import {
   BedrockRuntimeClient,
   ConverseCommand,
 } from "@aws-sdk/client-bedrock-runtime";
-import { DESIGNS, MOOD_TAGS } from "@mind-do/shared";
+import { DESIGNS, MOOD_TAGS, designMoodTags } from "@mind-do/shared";
 import type { AiDraftsConfig } from "./ai-drafts.config.js";
 import { MOOD_TAG_INFO } from "./ai-drafts.catalog.js";
 import { normalizeAiDraftSelection } from "./ai-drafts.selection.js";
@@ -127,7 +127,7 @@ export async function generateAiDraftSelection(
 
 // 태그 뜻풀이와, 디자인에 실제로 붙어 있는 태그를 준다. AI가 태그를 같은 뜻으로 읽게 한다
 function buildCatalogDescription(): string {
-  const used = [...new Set(DESIGNS.flatMap((design) => design.tags))];
+  const used = [...new Set(DESIGNS.flatMap(designMoodTags))];
   const glossary = MOOD_TAGS.map((tag) => `${tag}: ${MOOD_TAG_INFO[tag]}`);
   return `Mood tags used by designs: ${used.join(", ")}\nMood tag meanings:\n${glossary.join("\n")}`;
 }

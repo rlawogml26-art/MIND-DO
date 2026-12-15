@@ -171,11 +171,12 @@ export const designFileSchema = z
     category: z.enum(DESIGN_CATEGORIES),
     // 선택 칸이라 방향이 없는 기존 디자인 파일은 가로형으로 읽힌다
     orientation: z.enum(DESIGN_ORIENTATIONS).default("horizontal"),
-    tags: z.array(moodTagSchema).min(1).max(5),
+    // 스티커 팩을 연결하면 팩 태그를 물려받으므로 비워 둘 수 있다 (12/15). 팩이 없으면 1개 이상 (아래 검사)
+    tags: z.array(moodTagSchema).max(5),
     // 사진 색과 어울리는지 코드가 비교하는 대표 색
     mainColor: hex,
     // 이 디자인에 맞춰 만든 스티커 팩 (12/14). 이 디자인을 고르면 꾸미기 화면이 이 팩 스티커를 맨 위에 보여 준다.
-    // 스티커와 맞춰 만들지 않은 디자인은 비워 둔다. 초안을 고르는 점수에는 쓰지 않는다
+    // 스티커와 맞춰 만들지 않은 디자인은 비워 둔다. 팩의 분위기 태그를 물려받아 초안 점수에도 쓴다 (12/15)
     stickerPack: z.enum(STICKER_PACK_CODES).optional(),
     // 사진이 티켓 밖으로 나가지 않게 자르는 바깥 모양
     shape: z.object({
@@ -199,6 +200,13 @@ export const designFileSchema = z
   })
   .superRefine((d, ctx) => {
     const layout = DESIGN_LAYOUTS[d.orientation];
+    if (d.tags.length === 0 && !d.stickerPack) {
+      ctx.addIssue({
+        code: "custom",
+        message: "분위기 태그를 1개 이상 고르거나 스티커 팩을 연결해 주세요",
+        path: ["tags"],
+      });
+    }
     // id 규칙을 형식에 두어 플러그인 [검사]와 CI가 같은 기준으로 막는다 (11/18)
     if (!new RegExp(`^${d.category}_[a-z0-9_]+_[0-9]+$`).test(d.id)) {
       ctx.addIssue({

@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["밤"],
   "mainColor": "#49427E",
+  "stickerPack": "night-sky-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

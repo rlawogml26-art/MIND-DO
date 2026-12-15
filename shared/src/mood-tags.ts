@@ -25,6 +25,12 @@ export const MOOD_TAGS = [
   "축하",
   "모임",
   "감성",
+  // 스티커 팩 태그에 맞춰 더했다 (12/15). 이미 저장된 디자인 파일이 깨지지 않게 늘리기만 한다
+  "겨울",
+  "바다",
+  "음악",
+  "스포츠",
+  "화려함",
 ] as const;
 
 export const moodTagSchema = z.enum(MOOD_TAGS);

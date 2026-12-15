@@ -5,6 +5,7 @@ import {
   MOOD_TAGS,
   TICKET_DESIGN_VERSION,
   aiDraftsResponseSchema,
+  designMoodTags,
   moodTagSchema,
   type AiDraftSource,
   type AiDraftsResponse,
@@ -45,15 +46,17 @@ export type DraftTags = {
 
 const NO_TAGS: DraftTags = { photo: [], prompt: [] };
 
-// 태그 점수: 사진·프롬프트 태그와 겹치는 점수 - 정반대 분위기 감점. 디자인을 고르는 1순위 기준이다
+// 태그 점수: 사진·프롬프트 태그와 겹치는 점수 - 정반대 분위기 감점. 디자인을 고르는 1순위 기준이다.
+// 디자인 태그는 디자인 파일의 태그 + 연결한 스티커 팩의 태그다 (12/15)
 function tagScore(design: DesignFile, tags: DraftTags): number {
+  const designTags = designMoodTags(design);
   const overlap = (list: readonly MoodTag[]) =>
-    design.tags.filter((tag) => list.includes(tag)).length;
+    designTags.filter((tag) => list.includes(tag)).length;
   const wanted = [...new Set([...tags.photo, ...tags.prompt])];
   const clashes = MOOD_CLASHES.filter(
     ([first, second]) =>
-      (wanted.includes(first) && design.tags.includes(second)) ||
-      (wanted.includes(second) && design.tags.includes(first)),
+      (wanted.includes(first) && designTags.includes(second)) ||
+      (wanted.includes(second) && designTags.includes(first)),
   ).length;
   return (
     overlap(tags.photo) * TAG_MATCH_SCORE +

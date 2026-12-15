@@ -5,6 +5,7 @@ import {
   MOOD_TAGS,
   STICKER_PACK_CODES,
   STICKER_PACK_NAMES,
+  STICKER_PACK_TAGS,
   type DesignBackFile,
   type DesignFile,
   type MoodTag,
@@ -45,6 +46,15 @@ packSelect.append(new Option("없음", ""));
 for (const code of STICKER_PACK_CODES)
   packSelect.append(new Option(`${STICKER_PACK_NAMES[code]} (${code})`, code));
 
+// 팩을 고르면 그 팩의 태그가 초안 점수에 자동으로 더해진다 (12/15). 아래 태그는 팩에 없는 것만 더 고르면 된다
+const packTags = $("packTags");
+function showPackTags() {
+  const code = STICKER_PACK_CODES.find((c) => c === packSelect.value);
+  packTags.textContent = code
+    ? `이 팩의 태그가 자동으로 붙어요: ${STICKER_PACK_TAGS[code].join(", ")}`
+    : "";
+}
+
 function readForm(): Meta {
   const tags = [
     ...tagBox.querySelectorAll<HTMLInputElement>("input:checked"),
@@ -69,7 +79,10 @@ function saveSoon() {
 }
 for (const id of ["name", "id", "mainColor"])
   $(id).addEventListener("input", saveSoon);
-packSelect.addEventListener("change", saveSoon);
+packSelect.addEventListener("change", () => {
+  showPackTags();
+  saveSoon();
+});
 tagBox.addEventListener("change", (e) => {
   const checked = tagBox.querySelectorAll("input:checked");
   if (checked.length > 5) {
@@ -85,6 +98,7 @@ function fillForm(m: Meta, category: string | null, pageName: string) {
   $<HTMLInputElement>("id").value = m.id;
   $<HTMLInputElement>("mainColor").value = m.mainColor.toLowerCase();
   packSelect.value = m.stickerPack ?? "";
+  showPackTags();
   tagBox
     .querySelectorAll<HTMLInputElement>("input")
     .forEach((i) => (i.checked = m.tags.includes(i.value as MoodTag)));
