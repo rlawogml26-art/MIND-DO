@@ -367,6 +367,7 @@ export default function TicketMemoEditor({
               )}
             </View>
             <ScrollView
+              nestedScrollEnabled
               style={styles.fontList}
               contentContainerStyle={styles.panel}
             >
@@ -528,6 +529,7 @@ export default function TicketMemoEditor({
     >
       <ScrollView
         ref={editorScroll}
+        nestedScrollEnabled
         contentContainerStyle={styles.scrollLayout}
         keyboardShouldPersistTaps="handled"
         onLayout={revealMemoInput}
