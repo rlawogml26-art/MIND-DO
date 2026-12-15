@@ -43,6 +43,7 @@ import {
   PHOTO_UPLOAD_FAILED,
   uploadTicketPhotos,
 } from "../lib/photo-upload";
+import { prepareDisplayPhotos } from "../lib/display-photos";
 import TicketRenderer from "./TicketRenderer";
 import TicketMemoEditor from "./TicketMemoEditor";
 import TicketEditorSlider from "./TicketEditorSlider";
@@ -69,6 +70,37 @@ type Props = {
   onIssued: () => void;
   onOpenTodaysTickets: () => void;
 };
+
+// 같은 사진을 두 번 고를 수 있어 몇 번째로 나온 사진인지까지 붙여 구분한다
+function photoUploadIds(uris: readonly string[]) {
+  const seen = new Map<string, number>();
+  return uris.map((uri) => {
+    const count = (seen.get(uri) ?? 0) + 1;
+    seen.set(uri, count);
+    return `${count}\n${uri}`;
+  });
+}
+
+// 사진 한 장을 올리고 그 올리기를 기억한다. 같은 사진은 진행 중이거나 끝난 올리기를 다시 쓴다
+function uploadPhoto(
+  uploads: Map<string, Promise<string>>,
+  sharedTicketId: number,
+  id: string,
+  uri: string,
+) {
+  const existing = uploads.get(id);
+  if (existing) return existing;
+  const upload = uploadTicketPhotos(sharedTicketId, [uri]).then(([key]) => {
+    if (!key) throw new ApiError(0, PHOTO_UPLOAD_FAILED);
+    return key;
+  });
+  // 실패한 올리기는 잊어서 다음에 다시 올린다. 오류는 버튼을 눌렀을 때 알린다
+  upload.catch(() => {
+    if (uploads.get(id) === upload) uploads.delete(id);
+  });
+  uploads.set(id, upload);
+  return upload;
+}
 
 export default function SharedTicketEditor({
   detail,
@@ -114,6 +146,9 @@ export default function SharedTicketEditor({
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [editingUnavailable, setEditingUnavailable] = useState(false);
   const operation = useRef(false);
+  // 사진을 고르면 분위기를 입력하는 동안 한 장씩 미리 올려 둔다. "초안 만들기"를 누른 뒤 기다리는 시간을 줄이기 위해서다.
+  // 사진마다 올리기를 기억해, 사진을 더하거나 바꿔도 그대로인 사진은 다시 올리지 않는다
+  const photoUploads = useRef(new Map<string, Promise<string>>());
   const [stage, setStage] = useState<"decorate" | "memo" | "issue">("decorate");
   const [memoBeforeEdit, setMemoBeforeEdit] = useState("");
   const [issued, setIssued] = useState<IssuedTicketResponse | null>(null);
@@ -234,7 +269,11 @@ export default function SharedTicketEditor({
         code === PHOTO_TOO_LARGE ||
         code === ErrorCode.INVALID_PHOTO_KEY
       ) {
-        if (code === ErrorCode.INVALID_PHOTO_KEY) setPhotoKeys([]);
+        if (code === ErrorCode.INVALID_PHOTO_KEY) {
+          // 서버가 거절한 키를 다시 쓰지 않도록 미리 올린 결과도 버린다
+          photoUploads.current.clear();
+          setPhotoKeys([]);
+        }
         message = "선택한 사진을 사용할 수 없어요. 다른 사진을 선택해 주세요.";
       } else if (
         code === ErrorCode.INVALID_DESIGN ||
@@ -256,6 +295,44 @@ export default function SharedTicketEditor({
       operation.current = false;
       setBusy(false);
     }
+  }
+
+  const photoListKey = photos.join("\n");
+  useEffect(() => {
+    if (!photoListKey || editingUnavailable) return;
+    const list = photoListKey.split("\n");
+    // 초안이 오면 바로 그리도록 화면용 사본도 지금 만든다
+    prepareDisplayPhotos(list);
+    const ids = photoUploadIds(list);
+    ids.forEach(
+      (id, index) =>
+        void uploadPhoto(
+          photoUploads.current,
+          detail.sharedTicketId,
+          id,
+          list[index],
+        ),
+    );
+    // 목록에서 빠진 사진의 올리기는 더 쓰지 않는다
+    for (const id of photoUploads.current.keys()) {
+      if (!ids.includes(id)) photoUploads.current.delete(id);
+    }
+  }, [photoListKey, editingUnavailable, detail.sharedTicketId]);
+
+  // 키는 고른 순서대로 모은다. 첫 사진이 대표 사진이다
+  async function uploadedPhotoKeys() {
+    if (photoKeys.length) return photoKeys;
+    const ids = photoUploadIds(photos);
+    return Promise.all(
+      ids.map((id, index) =>
+        uploadPhoto(
+          photoUploads.current,
+          detail.sharedTicketId,
+          id,
+          photos[index],
+        ),
+      ),
+    );
   }
 
   function replacePhotos(uris: string[]) {
@@ -287,9 +364,7 @@ export default function SharedTicketEditor({
   const generate = (regenerate = false) =>
     run(async () => {
       if (draftLimitReached) return;
-      const keys = photoKeys.length
-        ? photoKeys
-        : await uploadTicketPhotos(detail.sharedTicketId, photos);
+      const keys = await uploadedPhotoKeys();
       setPhotoKeys(keys);
       const result = await createAiDrafts(detail.sharedTicketId, {
         photoKeys: keys,
@@ -336,9 +411,7 @@ export default function SharedTicketEditor({
   const save = () =>
     run(async () => {
       if (!selected || issued) return;
-      const keys = photoKeys.length
-        ? photoKeys
-        : await uploadTicketPhotos(detail.sharedTicketId, photos);
+      const keys = await uploadedPhotoKeys();
       setPhotoKeys(keys);
       const result = await issueTicket(detail.sharedTicketId, {
         photoKeys: keys,

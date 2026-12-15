@@ -2,6 +2,7 @@ import {
   PHOTO_UPLOAD_MAX_SIZE_BYTES,
   type SharedTicketPhotoUploadUrlsResponse,
 } from "@mind-do/shared";
+import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Image } from "react-native";
 
@@ -45,18 +46,14 @@ async function toJpeg(
     }
   }
   const image = await context.renderAsync();
+  // 크기는 저장된 파일에서 읽는다. base64로 받으면 수 MB 문자열을 앱의 JS 스레드가 들고 있어 화면이 멈칫한다
   const jpeg = await image.saveAsync({
     format: SaveFormat.JPEG,
     compress: quality,
-    base64: true,
   });
-  if (!jpeg.base64) throw new ApiError(0, PHOTO_UPLOAD_FAILED);
-  const padding = jpeg.base64.endsWith("==")
-    ? 2
-    : jpeg.base64.endsWith("=")
-      ? 1
-      : 0;
-  return { uri: jpeg.uri, size: (jpeg.base64.length * 3) / 4 - padding };
+  const size = new File(jpeg.uri).size;
+  if (!size) throw new ApiError(0, PHOTO_UPLOAD_FAILED);
+  return { uri: jpeg.uri, size };
 }
 
 // 기기 사진(JPEG·PNG·HEIC 등)을 JPEG로 바꾼다. 서버는 JPEG·PNG, 10MB 이하만 받는다.
