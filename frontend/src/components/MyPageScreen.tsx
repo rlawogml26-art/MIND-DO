@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -51,7 +52,7 @@ const colors = {
   "background/surface": "#FFFFFF",
   "text/primary": "#282B33",
   "text/secondary": "#767A85",
-  "brand/primary": "#0750ED",
+  "brand/primary": BRAND_PRIMARY,
   "accent/primary": "#FF7868",
   "accent/soft": "#FFF0EC",
   "border/default": "#DFE5EF",
@@ -1528,7 +1529,7 @@ const styles = StyleSheet.create({
     marginTop: 48,
     alignSelf: "flex-end",
     borderRadius: 24,
-    backgroundColor: "#4354F0",
+    backgroundColor: BRAND_PRIMARY,
     alignItems: "center",
     justifyContent: "center",
   },
