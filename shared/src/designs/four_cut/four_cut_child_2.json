@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["따뜻함", "모임"],
   "mainColor": "#84A0E6",
+  "stickerPack": "crayon-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

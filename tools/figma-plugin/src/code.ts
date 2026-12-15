@@ -1578,10 +1578,10 @@ async function convert(frame: FrameNode): Promise<{
       level: "error",
       message: "디자인 id를 적어 주세요 (영어 소문자·숫자·_).",
     });
-  if (meta.tags.length === 0)
+  if (meta.tags.length === 0 && !meta.stickerPack)
     issues.push({
       level: "error",
-      message: "분위기 태그를 1~5개 골라 주세요.",
+      message: "분위기 태그를 1개 이상 고르거나 스티커 팩을 연결해 주세요.",
     });
 
   const candidate = {
@@ -1603,7 +1603,8 @@ async function convert(frame: FrameNode): Promise<{
       const path = e.path.map(String);
       // 위에서 이미 이유를 알려 준 칸(id·태그 빈칸, 못 읽은 사진 판)은 같은 오류를 두 번 내지 않는다
       if (path[0] === "id" && !meta.id) continue;
-      if (path[0] === "tags" && meta.tags.length === 0) continue;
+      if (path[0] === "tags" && meta.tags.length === 0 && !meta.stickerPack)
+        continue;
       if (path[0] === "body" && path.length === 2 && !(path[1] in body))
         continue;
       let node: SceneNode | undefined;
