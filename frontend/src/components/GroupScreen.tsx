@@ -916,39 +916,70 @@ export default function GroupScreen({
     return group;
   }
 
-  // 다른 멤버의 참여·새 공동 티켓·발권은 서버가 알려 주지 않는다. 그룹 상세와 일괄 보기가
+  // 다른 멤버의 참여·새 공동 티켓·발권은 서버가 알려 주지 않는다. 그룹 상세와 전체 보기(티켓 확대 포함)가
   // 떠 있는 동안 주기적으로, 그리고 앱으로 돌아올 때(카톡 공유 후 등) 바로 다시 받는다
   const refreshGroupId = page === "group" ? selectedGroupId : "";
   const refreshTicketId =
-    page === "ticketMembers" ? (ticketDetail?.sharedTicketId ?? null) : null;
+    page === "ticketMembers" || page === "personalTicket"
+      ? (ticketDetail?.sharedTicketId ?? null)
+      : null;
+  const accessGroupId =
+    refreshGroupId || (refreshTicketId ? selectedGroupId : "");
   useEffect(() => {
     if (!refreshGroupId && refreshTicketId === null) return;
     let active = true;
+    // 응답이 주기보다 늦으면 같은 대상에 요청이 겹쳐 늦게 온 옛 응답이 새 내용을 덮을 수 있어 하나씩만 보낸다
+    let groupPending = false;
+    let ticketPending = false;
+    const lostAccess = (error: unknown) =>
+      error instanceof ApiError && error.status === 404;
+    // 강퇴 등으로 볼 권한이 없어지면 서버가 404를 준다. 보고 있던 사진·정보를 닫고 그룹 목록으로 돌아간다
+    const closeLostGroup = () => {
+      active = false;
+      requestVersion.current += 1;
+      if (accessGroupId) onGroupLeft(accessGroupId);
+      setSelectedGroupId("");
+      setTicketDetail(null);
+      setSelectedSlotUserId(null);
+      setUnlinkableSharedTicketId(null);
+      setPopup("none");
+      setPage("groups");
+      Alert.alert("그룹을 볼 수 없어요", "이 그룹의 멤버가 아니에요.");
+    };
     const refresh = () => {
-      if (AppState.currentState !== "active") return;
+      if (!active || AppState.currentState !== "active") return;
       const version = requestVersion.current;
       const current = () => active && version === requestVersion.current;
-      if (refreshGroupId) {
-        void loadGroup(Number(refreshGroupId)).then(
-          (group) => {
-            if (!current()) return;
-            setGroups((previous) => {
-              const before = previous.find((entry) => entry.id === group.id);
-              if (!before) return previous;
-              // 바뀐 게 없으면 그대로 두어 화면을 다시 그리지 않는다
-              if (JSON.stringify(before) === JSON.stringify(group))
-                return previous;
-              return previous.map((entry) =>
-                entry.id === group.id ? group : entry,
-              );
-            });
-          },
-          () => {},
-        );
+      if (refreshGroupId && !groupPending) {
+        groupPending = true;
+        void loadGroup(Number(refreshGroupId))
+          .then(
+            (group) => {
+              if (!current()) return;
+              setGroups((previous) => {
+                const before = previous.find((entry) => entry.id === group.id);
+                if (!before) return previous;
+                // 바뀐 게 없으면 그대로 두어 화면을 다시 그리지 않는다
+                if (JSON.stringify(before) === JSON.stringify(group))
+                  return previous;
+                return previous.map((entry) =>
+                  entry.id === group.id ? group : entry,
+                );
+              });
+            },
+            (error: unknown) => {
+              // 일시적인 오류는 다음 주기에 다시 시도한다
+              if (current() && lostAccess(error)) closeLostGroup();
+            },
+          )
+          .finally(() => {
+            groupPending = false;
+          });
       }
-      if (refreshTicketId !== null) {
-        void getSharedTicketDetail(refreshTicketId).then(
-          (detail) => {
+      if (refreshTicketId !== null && !ticketPending) {
+        ticketPending = true;
+        void getSharedTicketDetail(refreshTicketId)
+          .then(async (detail) => {
             if (!current()) return;
             setTicketDetail((before) =>
               before?.sharedTicketId !== detail.sharedTicketId ||
@@ -956,9 +987,25 @@ export default function GroupScreen({
                 ? before
                 : detail,
             );
-          },
-          () => {},
-        );
+            // 탈퇴 멤버 기록이 새로 생기거나 그룹장이 바뀌면 연결 제거 버튼 표시도 다시 정한다
+            if (
+              !detail.slots.some((slot) => !slot.isCurrentMember && slot.ticket)
+            ) {
+              setUnlinkableSharedTicketId(null);
+              return;
+            }
+            const { myRole } = await getGroupDetail(detail.groupId);
+            if (!current()) return;
+            setUnlinkableSharedTicketId(
+              myRole === GROUP_ROLE_LEADER ? detail.sharedTicketId : null,
+            );
+          })
+          .catch((error: unknown) => {
+            if (current() && lostAccess(error)) closeLostGroup();
+          })
+          .finally(() => {
+            ticketPending = false;
+          });
       }
     };
     const timer = setInterval(refresh, AUTO_REFRESH_MS);
@@ -970,8 +1017,8 @@ export default function GroupScreen({
       clearInterval(timer);
       subscription.remove();
     };
-    // loadGroup은 렌더마다 새로 만들어지지만 currentUserId·setGroups만 쓰므로 대상이 바뀔 때만 다시 건다
-  }, [refreshGroupId, refreshTicketId]);
+    // loadGroup·onGroupLeft는 렌더마다 새로 만들어지지만 바깥 값(currentUserId·setGroups·부모 상태 변경)만 쓰므로 대상이 바뀔 때만 다시 건다
+  }, [refreshGroupId, refreshTicketId, accessGroupId]);
 
   function updateGroup(group: DemoGroup) {
     setGroups((previous) =>
