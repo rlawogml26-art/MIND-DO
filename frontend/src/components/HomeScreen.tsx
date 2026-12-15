@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   SLOT_STATUS_COMPLETED,
@@ -38,7 +39,7 @@ import logo from "../../assets/memo-re-wordmark-transparent.png";
 const colors = {
   canvas: "#FFFFFF",
   surface: "#FFFFFF",
-  primary: "#303CB5",
+  primary: BRAND_PRIMARY,
   secondary: "#78819A",
   accent: "#EC806F",
   soft: "#DCE5F7",
@@ -1080,7 +1081,7 @@ const styles = StyleSheet.create({
   },
   selectedDateTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   fullViewButton: { paddingVertical: 6, paddingHorizontal: 8 },
-  fullViewText: { color: "#3F63E9", fontSize: 11, fontWeight: "700" },
+  fullViewText: { color: BRAND_PRIMARY, fontSize: 11, fontWeight: "700" },
   ticketSlots: { gap: 12, paddingRight: 16, paddingBottom: 8 },
   ticketSlot: {
     width: homeTicketSlotWidth,
@@ -1241,7 +1242,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 16,
   },
-  ticketImageSaveText: { color: "#3F63E9", fontSize: 11, fontWeight: "600" },
+  ticketImageSaveText: {
+    color: BRAND_PRIMARY,
+    fontSize: 11,
+    fontWeight: "600",
+  },
 
   fullListPage: { flex: 1, backgroundColor: colors.surface },
   fullListHeader: {
@@ -1273,7 +1278,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   fullListGroupLabel: {
-    color: "#3F63E9",
+    color: BRAND_PRIMARY,
     fontSize: 12,
     fontWeight: "700",
     marginBottom: 8,

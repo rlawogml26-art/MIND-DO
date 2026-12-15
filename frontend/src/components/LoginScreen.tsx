@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   ErrorCode,
   signupRequestSchema,
@@ -33,7 +34,7 @@ const color = {
   text: "#202431",
   muted: "#747B8A",
   line: "#E6EAF1",
-  blue: "#174BE8",
+  blue: BRAND_PRIMARY,
   blueSoft: "#EAF0FF",
   coral: "#FF7068",
 };
@@ -414,7 +415,12 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginBottom: 24,
   },
-  startActions: { alignItems: "flex-end", gap: 12, paddingBottom: 8 },
+  startActions: {
+    alignSelf: "flex-end",
+    alignItems: "stretch",
+    gap: 12,
+    paddingBottom: 8,
+  },
   page: {
     flexGrow: 1,
     width: "100%",

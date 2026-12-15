@@ -1,3 +1,4 @@
+import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   DESIGN_FONT_IDS,
@@ -65,7 +66,7 @@ type Props = {
   onOpenMy: () => void;
 };
 
-const blue = "#0750ED";
+const blue = BRAND_PRIMARY;
 const ink = "#282B33";
 const muted = "#767A85";
 const soft = "#F4F5F7";
@@ -982,10 +983,12 @@ function StickerThemeCard({
           />
         ))}
       </View>
-      <Text style={styles.productName}>{stickerPackLabel(theme.pack)}</Text>
-      <Text style={styles.productMeta}>
-        {samePrice ? price : "개별 가격"} · 스티커 {theme.products.length}개
-      </Text>
+      <View style={styles.productText}>
+        <Text style={styles.productName}>{stickerPackLabel(theme.pack)}</Text>
+        <Text style={styles.productMeta}>
+          {samePrice ? price : "개별 가격"} · 스티커 {theme.products.length}개
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -1020,17 +1023,19 @@ function StickerCard({
           contentFit="contain"
         />
       </View>
-      <Text style={styles.productMeta}>
-        {canUseSticker(product)
-          ? "이용 가능"
-          : product.vipIncluded
-            ? "VIP 이용 가능"
-            : "스티커"}
-      </Text>
-      <Text numberOfLines={1} style={styles.productName}>
-        {name || product.name}
-      </Text>
-      <Text style={styles.productPrice}>{priceLabel(product.price)}</Text>
+      <View style={styles.productText}>
+        <Text style={styles.productMeta}>
+          {canUseSticker(product)
+            ? "이용 가능"
+            : product.vipIncluded
+              ? "VIP 이용 가능"
+              : "스티커"}
+        </Text>
+        <Text numberOfLines={1} style={styles.productName}>
+          {name || product.name}
+        </Text>
+        <Text style={styles.productPrice}>{priceLabel(product.price)}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -1374,6 +1379,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stickerImage: { width: "100%", height: "100%" },
+  productText: { paddingHorizontal: 6, paddingBottom: 4, gap: 6 },
   productMeta: { color: blue, fontSize: 10, lineHeight: 14 },
   productName: { color: ink, fontSize: 13, lineHeight: 18 },
   productPrice: { color: ink, fontSize: 14, lineHeight: 20 },
