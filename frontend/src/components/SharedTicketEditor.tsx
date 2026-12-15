@@ -637,6 +637,9 @@ export default function SharedTicketEditor({
               )}
             {frontTool === "스티커" ? (
               <TicketStickerEditor
+                designPack={
+                  findDesign(selected.design.designId)?.stickerPack ?? null
+                }
                 stickerCount={stickers.length}
                 recentIds={recentStickerIds}
                 disabled={editorDisabled}
