@@ -47,10 +47,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { useFonts } from "expo-font";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
-import { FONT_FILES } from "../lib/ticket-fonts";
 import {
   cachedPhotoImage,
   loadPhotoImage,
@@ -221,8 +219,9 @@ function buildParagraph(
 ) {
   const s = op.style;
   const paragraphStyle = {
-    maxLines: s.maxLines,
-    ellipsis: "…",
+    ...(s.maxLines === undefined
+      ? {}
+      : { maxLines: s.maxLines, ellipsis: "…" }),
     textAlign: TEXT_ALIGN[s.align],
   };
   // 파일로 넣은 글꼴만 등록한 글꼴 묶음에서 찾고, 나머지는 기기 글꼴로 그린다
@@ -383,36 +382,31 @@ export function ArchivePreview({
 }
 
 function ScrollableMemo({
-  text,
+  op,
   box,
   scale,
-  font,
-  size,
-  color,
-  weight,
-  italic,
-  align,
-  letterSpacing,
-  lineHeight,
+  fonts,
 }: {
-  text: string;
+  op: DrawText;
   box: { x: number; y: number; w: number; h: number };
   scale: number;
-  font: DrawText["style"]["font"];
-  size: number;
-  color: string;
-  weight: DrawText["style"]["weight"];
-  italic: boolean;
-  align: DrawText["style"]["align"];
-  letterSpacing: number;
-  lineHeight?: number;
+  fonts: SkTypefaceFontProvider | null;
 }) {
-  const fontFile = FONT_FILES[font];
-  const [loaded] = useFonts(fontFile ? { [font]: fontFile } : {});
-  const fontSize = size * scale;
+  const paragraph = useMemo(
+    () => buildParagraph(op, false, fonts),
+    [op, fonts],
+  );
+  const outline = useMemo(
+    () => (op.style.stroke ? buildParagraph(op, true, fonts) : null),
+    [op, fonts],
+  );
+  const paragraphHeight = paragraph.getHeight();
+  const viewportHeight = box.h / scale;
+  const contentHeight = Math.max(viewportHeight, paragraphHeight);
   return (
     <ScrollView
       nestedScrollEnabled
+      scrollEnabled={paragraphHeight > viewportHeight}
       style={{
         position: "absolute",
         left: box.x,
@@ -421,25 +415,14 @@ function ScrollableMemo({
         height: box.h,
       }}
     >
-      <Text
-        style={{
-          color,
-          fontFamily:
-            font === "serif"
-              ? "serif"
-              : font === "sans" || !loaded
-                ? undefined
-                : font,
-          fontSize,
-          lineHeight: lineHeight ? fontSize * lineHeight : undefined,
-          fontWeight: weight === "bold" ? "700" : "400",
-          fontStyle: italic ? "italic" : "normal",
-          textAlign: align,
-          letterSpacing: letterSpacing * scale,
-        }}
-      >
-        {text}
-      </Text>
+      <Canvas style={{ width: box.w, height: contentHeight * scale }}>
+        <Group transform={[{ scale }]}>
+          {outline && (
+            <Paragraph paragraph={outline} x={0} y={0} width={op.style.w} />
+          )}
+          <Paragraph paragraph={paragraph} x={0} y={0} width={op.style.w} />
+        </Group>
+      </Canvas>
     </ScrollView>
   );
 }
@@ -530,10 +513,22 @@ export default function TicketRenderer({
   const baseList = useMemo(() => {
     if (!design) return null;
     return back
-      ? buildBackDrawList(design, memo, memoStyle)
+      ? buildBackDrawList(design, memo, memoStyle, {
+          fullMemo:
+            scrollMemo && !(lieDown && design.orientation === "vertical"),
+        })
       : buildDrawList(design, photoCount, values);
     // memoStyle은 객체라 내용으로 비교한다
-  }, [design, back, memo, memoStyleKey, photoCount, valuesKey]);
+  }, [
+    design,
+    back,
+    memo,
+    memoStyleKey,
+    photoCount,
+    valuesKey,
+    scrollMemo,
+    lieDown,
+  ]);
   const list = useMemo(
     () =>
       baseList && !back && stickers
@@ -666,7 +661,7 @@ export default function TicketRenderer({
   }
 
   const render = (op: DrawOp, i: number) => {
-    if (scrollMemo && back && op.kind === "text") return null;
+    if (scrollMemo && back && !rotated && op.kind === "text") return null;
     switch (op.kind) {
       case "image": {
         const img = imageByFile.get(op.file) ?? null;
@@ -733,10 +728,10 @@ export default function TicketRenderer({
     </Group>
   );
   const height = shownH * scale;
-  const memoOp =
-    scrollMemo && back
-      ? list.ops.find((op): op is DrawText => op.kind === "text")
-      : undefined;
+  const canScrollMemo = scrollMemo && back && !rotated;
+  const memoOp = canScrollMemo
+    ? list.ops.find((op): op is DrawText => op.kind === "text")
+    : undefined;
   const memoBox = design?.back?.memo;
   const displayedMemoBox = memoBox
     ? rotated
@@ -765,23 +760,16 @@ export default function TicketRenderer({
       <Canvas
         ref={snapshotRef ? canvasRef : undefined}
         style={{ width, height }}
-        pointerEvents={scrollMemo ? "none" : "auto"}
+        pointerEvents={canScrollMemo ? "none" : "auto"}
       >
         {drawing}
       </Canvas>
       {memoOp && displayedMemoBox && (
         <ScrollableMemo
-          text={memoOp.text}
+          op={memoOp}
           box={displayedMemoBox}
           scale={scale}
-          font={memoOp.style.font}
-          size={memoOp.style.size}
-          color={memoOp.style.color}
-          weight={memoOp.style.weight}
-          italic={!!memoOp.style.italic}
-          align={memoOp.style.align}
-          letterSpacing={memoOp.style.letterSpacing}
-          lineHeight={memoOp.style.lineHeight}
+          fonts={fonts}
         />
       )}
     </View>

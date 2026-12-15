@@ -279,7 +279,6 @@ export default function TicketMemoEditor({
             side="back"
             memo={memo}
             memoStyle={appearance}
-            scrollMemo
             width={previewWidth}
             showPhotoLoading
           />

@@ -51,7 +51,8 @@ export type DrawText = {
   text: string;
   // lineHeight는 뒷면 메모처럼 여러 줄인 글자만 쓴다 (글자 크기 대비 줄 높이). 없으면 글꼴 기본 줄 높이.
   // 나머지 선택 칸은 사용자가 꾸민 뒷면 메모 서식에서만 온다 (투명도는 0~1)
-  style: Omit<DesignText, "bind" | "value" | "fallback"> & {
+  style: Omit<DesignText, "bind" | "value" | "fallback" | "maxLines"> & {
+    maxLines?: number;
     lineHeight?: number;
     opacity?: number;
     italic?: boolean;
@@ -305,6 +306,7 @@ function memoOp(
   memo: DesignMemo,
   text: string,
   style: MemoStyle | undefined,
+  fullMemo = false,
 ): DrawText {
   // 편집기 단위(기준 글자 크기 14)를 디자이너가 정한 메모 크기에 비례해 캔버스 px로 바꾼다
   const unit = memo.size / MEMO_STYLE_BASE_SIZE;
@@ -331,9 +333,10 @@ function memoOp(
       color: style?.color ?? memo.color,
       align: style?.align ?? memo.align,
       rotate: 0,
-      // 칸에 들어가는 줄까지만 그리고 넘치면 말줄임표로 끝낸다.
-      // 후속 Issue #140: 잘린 메모를 누르면 전체 메모를 보여 주는 화면을 붙인다
-      maxLines: Math.max(1, Math.floor(memo.h / (size * lineHeight))),
+      // 기본 미리보기는 칸에 들어가는 줄까지만 그리고, 전체 메모 보기에서는 제한하지 않는다.
+      maxLines: fullMemo
+        ? undefined
+        : Math.max(1, Math.floor(memo.h / (size * lineHeight))),
       letterSpacing:
         style?.letterSpacing === undefined
           ? memo.letterSpacing
@@ -373,6 +376,7 @@ export function buildBackDrawList(
   design: DesignFile,
   memo: string | null | undefined,
   memoStyle?: MemoStyle,
+  options: { fullMemo?: boolean } = {},
 ): DrawList | null {
   if (!design.back) return null;
   const layout = DESIGN_LAYOUTS[design.orientation];
@@ -387,7 +391,8 @@ export function buildBackDrawList(
     },
   ];
   const text = (memo ?? "").trim();
-  if (text) ops.push(memoOp(design.back.memo, text, memoStyle));
+  if (text)
+    ops.push(memoOp(design.back.memo, text, memoStyle, options.fullMemo));
   return {
     orientation: design.orientation,
     width: layout.ticket.w,

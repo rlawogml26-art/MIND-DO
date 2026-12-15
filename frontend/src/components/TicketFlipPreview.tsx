@@ -111,7 +111,7 @@ export function TicketPortraitModal({
                   upright={upright}
                   showingBack={showingBack}
                   onPress={() => setShowingBack((current) => !current)}
-                  scrollableMemo
+                  scrollableMemo={upright}
                 />
               </View>
             </View>
@@ -282,7 +282,6 @@ export default function TicketFlipPreview({
 
   return (
     <Pressable
-      disabled={scrollableMemo && showingBack}
       accessibilityRole="button"
       accessibilityLabel={
         opensPortrait
