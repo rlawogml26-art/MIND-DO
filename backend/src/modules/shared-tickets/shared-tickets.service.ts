@@ -115,7 +115,7 @@ const stickerImagesFor = (
     return url ? [{ stickerId, url }] : [];
   });
 
-// 공동 티켓 제목 수정·초대자 추가·제외 권한. 요청자가 그룹의 현재 멤버로 확인된 뒤에만 부르므로
+// 초대자 추가·제외 권한 (공동 티켓 자체는 생성 후 고칠 수 없다). 요청자가 그룹의 현재 멤버로 확인된 뒤에만 부르므로
 // "생성자이면서 현재 멤버"는 creatorId 비교만으로 충분하다 (생성자가 나가면 그룹장만 남는다)
 const canEditSharedTicket = (
   sharedTicket: { creatorId: number; leaderId: number },
