@@ -343,6 +343,13 @@ const assetSource = (designId: string, file: string | undefined) => {
   return typeof src === "number" ? src : null;
 };
 
+export function preloadTicketBackImage(designId: string) {
+  const source = assetSource(designId, findDesign(designId)?.back?.image);
+  return typeof source === "number"
+    ? loadStubImage(source)
+    : Promise.resolve(null);
+}
+
 // 보관함을 벗어나면 비우고, 스크롤 중에는 최근에 본 축소본만 남긴다.
 export function createPreviewCache() {
   return createImageCache<{ image: SkImage; height: number }>(24 * 1024 * 1024);
@@ -562,7 +569,7 @@ export default function TicketRenderer({
   const stickerImage = useStickerImages(stickerUrls);
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
-  const stubImg = useTicketImage(stubSource, !back);
+  const stubImg = useTicketImage(stubSource, true);
   const underImg = useTicketImage(underSource);
   const overImg = useTicketImage(overSource);
   // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)

@@ -9,7 +9,7 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -199,21 +199,6 @@ export default function TicketMemoEditor({
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
   const memoInput = useRef<TextInput>(null);
-  const editorScroll = useRef<ScrollView>(null);
-
-  function revealMemoInput() {
-    if (memoInput.current?.isFocused()) {
-      editorScroll.current?.scrollToEnd({ animated: false });
-    }
-  }
-
-  useEffect(() => {
-    const subscription = Keyboard.addListener(
-      "keyboardDidShow",
-      revealMemoInput,
-    );
-    return () => subscription.remove();
-  }, []);
 
   const design = findDesign(designId);
   const back = design?.back;
@@ -368,6 +353,7 @@ export default function TicketMemoEditor({
             </View>
             <ScrollView
               nestedScrollEnabled
+              showsVerticalScrollIndicator
               style={styles.fontList}
               contentContainerStyle={styles.panel}
             >
@@ -527,16 +513,7 @@ export default function TicketMemoEditor({
       style={styles.fill}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScrollView
-        ref={editorScroll}
-        nestedScrollEnabled
-        contentContainerStyle={styles.scrollLayout}
-        keyboardShouldPersistTaps="handled"
-        onLayout={revealMemoInput}
-        scrollEnabled={!fontTab}
-      >
-        {content}
-      </ScrollView>
+      <View style={[styles.fill, styles.scrollLayout]}>{content}</View>
     </KeyboardAvoidingView>
   );
 }
@@ -552,7 +529,7 @@ const styles = StyleSheet.create({
   },
   fontDock: { flex: 1, minHeight: 0 },
   fontSizeControl: { paddingHorizontal: editorInset, paddingTop: 8 },
-  fontList: { flex: 1 },
+  fontList: { flexGrow: 0, height: 300 },
   previewPlaceholder: { color: "#767A85", fontSize: 14, lineHeight: 22 },
   stage: {
     flexGrow: 1,
@@ -647,10 +624,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlignVertical: "top",
   },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  options: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   font: {
-    flexBasis: "45%",
-    flexGrow: 1,
+    flexBasis: "48%",
+    flexGrow: 0,
+    flexShrink: 0,
     minHeight: 92,
     paddingHorizontal: 14,
     justifyContent: "center",

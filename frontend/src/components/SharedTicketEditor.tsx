@@ -44,7 +44,7 @@ import {
   uploadTicketPhotos,
 } from "../lib/photo-upload";
 import { prepareDisplayPhotos } from "../lib/display-photos";
-import TicketRenderer from "./TicketRenderer";
+import TicketRenderer, { preloadTicketBackImage } from "./TicketRenderer";
 import TicketMemoEditor from "./TicketMemoEditor";
 import TicketEditorSlider from "./TicketEditorSlider";
 import TicketStickerEditor, {
@@ -393,6 +393,25 @@ export default function SharedTicketEditor({
       setPhotoKeys([]);
     }, "사진을 바꾸지 못했어요.");
 
+  const addPhotos = () =>
+    run(async () => {
+      const remaining = PHOTO_UPLOAD_MAX_COUNT - photos.length;
+      if (remaining <= 0) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      setPhotos((current) =>
+        [...current, ...result.assets.map((asset) => asset.uri)].slice(
+          0,
+          PHOTO_UPLOAD_MAX_COUNT,
+        ),
+      );
+      setPhotoKeys([]);
+    }, "사진을 추가하지 못했어요.");
+
   const closeEditor = () => {
     if (drafts.length === 0) {
       onClose();
@@ -438,9 +457,12 @@ export default function SharedTicketEditor({
       DESIGN_LAYOUTS[
         findDesign(selected.design.designId)?.orientation ?? "horizontal"
       ].body;
+    const isVertical =
+      findDesign(selected.design.designId)?.orientation === "vertical";
     const previewWidth = Math.min(
       dispenserWidth,
-      (Math.min(dispenserWidth, height / 3) * body.w) / body.h,
+      (Math.min(dispenserWidth, height / (isVertical ? 2.7 : 3)) * body.w) /
+        body.h,
     );
     const previewHeight = (previewWidth * body.h) / body.w;
     const editorDisabled = busy || editingUnavailable;
@@ -455,7 +477,8 @@ export default function SharedTicketEditor({
         : stage === "memo"
           ? "뒷면 메모"
           : "발권하기";
-    const openMemo = () => {
+    const openMemo = async () => {
+      if (selected) await preloadTicketBackImage(selected.design.designId);
       setMemoBeforeEdit(memo);
       setMemoAppearanceBeforeEdit(memoAppearance);
       setStage("memo");
@@ -635,6 +658,17 @@ export default function SharedTicketEditor({
                     <Text style={styles.photoChangeBadge}>변경</Text>
                   </Pressable>
                 ))}
+                {photos.length < PHOTO_UPLOAD_MAX_COUNT && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="추억 사진 추가"
+                    disabled={busy || editingUnavailable}
+                    onPress={() => void addPhotos()}
+                    style={styles.slot}
+                  >
+                    <Text style={styles.addIcon}>＋</Text>
+                  </Pressable>
+                )}
               </ScrollView>
             )}
           </View>
@@ -973,7 +1007,10 @@ export default function SharedTicketEditor({
             <EditorButton
               label="이 디자인 선택"
               disabled={busy || editingUnavailable}
-              onPress={() => setSelected(highlightedDraft)}
+              onPress={() => {
+                void preloadTicketBackImage(highlightedDraft.design.designId);
+                setSelected(highlightedDraft);
+              }}
               draftAction
             />
             <Pressable
@@ -1096,7 +1133,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     borderRadius: 14,
     backgroundColor: "#F4F5F7",
-    marginTop: 36,
+    marginTop: 0,
     overflow: "hidden",
   },
   frontTools: {
@@ -1107,7 +1144,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 8,
   },
-  stickerPreviewSpacing: { marginTop: 16 },
+  stickerPreviewSpacing: { marginTop: 0 },
   stickerFrontTools: { marginTop: 0 },
   photoChangeBadge: {
     position: "absolute",
@@ -1249,7 +1286,13 @@ const styles = StyleSheet.create({
   },
   label: { color: ink, fontSize: 12, lineHeight: 16 },
   count: { color: accent, fontSize: 12, lineHeight: 16 },
-  photos: { flexDirection: "row", gap: 8, marginBottom: 4 },
+  photos: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
   slot: {
     flex: 1,
     maxWidth: 76,
