@@ -349,11 +349,7 @@ export default function TicketMemoEditor({
                       selectedFont === font && styles.activeOption,
                     ]}
                   >
-                    <Text
-                      style={[styles.sample, font === "serif" && styles.serif]}
-                    >
-                      가나다 Aa
-                    </Text>
+                    <Text style={styles.sample}>가나다 Aa</Text>
                     <Text style={styles.caption}>
                       {DESIGN_FONT_LABELS[font]}
                     </Text>
@@ -614,7 +610,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   sample: { fontSize: 22, color: ink },
-  serif: { fontFamily: "serif" },
   option: {
     minWidth: 54,
     paddingHorizontal: 10,

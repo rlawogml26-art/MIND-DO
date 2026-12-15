@@ -66,7 +66,7 @@ export default function SharedTicketFontPicker({
                   styles.sample,
                   font && familyOf(font)
                     ? { fontFamily: familyOf(font) }
-                    : font === "serif" && styles.serif,
+                    : undefined,
                 ]}
               >
                 가나다 12
@@ -104,7 +104,6 @@ const styles = StyleSheet.create({
   },
   selected: { borderColor: BRAND_PRIMARY, backgroundColor: "#EEF3FF" },
   sample: { color: "#252B45", fontSize: 15, lineHeight: 22 },
-  serif: { fontFamily: "serif" },
   caption: { color: "#7C8292", fontSize: 10, lineHeight: 14 },
   hint: { color: "#7C8292", fontSize: 10, lineHeight: 14 },
 });
