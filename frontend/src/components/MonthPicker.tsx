@@ -1,4 +1,5 @@
 import { BRAND_PRIMARY } from "../lib/brand-color";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -20,7 +21,7 @@ export default function MonthPicker({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.monthSelectBackdrop}>
+      <SafeAreaView style={styles.monthSelectBackdrop}>
         <Pressable
           accessibilityLabel="월별 보기 닫기"
           onPress={onClose}
@@ -107,7 +108,7 @@ export default function MonthPicker({
             <Text style={styles.monthSelectApplyText}>적용</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

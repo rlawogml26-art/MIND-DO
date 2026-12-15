@@ -1096,8 +1096,8 @@ function ProductDetails({
           </>
         )}
       </ScrollView>
-      {sticker && !available ? (
-        <SafeAreaView edges={["bottom"]} style={styles.purchaseBar}>
+      {sticker && !available && (
+        <View style={styles.purchaseBar}>
           <Pressable
             accessibilityRole="button"
             onPress={() => onBuy(sticker)}
@@ -1116,9 +1116,7 @@ function ProductDetails({
               <Text style={styles.vipAltText}>VIP 알아보기</Text>
             </Pressable>
           )}
-        </SafeAreaView>
-      ) : (
-        <SafeAreaView edges={["bottom"]} />
+        </View>
       )}
     </View>
   );

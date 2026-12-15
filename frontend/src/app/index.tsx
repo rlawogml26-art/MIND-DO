@@ -1,7 +1,10 @@
 import { ErrorCode, type LoginResponse } from "@mind-do/shared";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import {
   router,
   useLocalSearchParams,
@@ -28,13 +31,14 @@ import { clearStickerImageCache } from "../lib/sticker-images";
 type RootScreen = "home" | "group" | "my" | "store";
 export default function App() {
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={styles.provider}>
       <AppContent />
     </SafeAreaProvider>
   );
 }
 
 function AppContent() {
+  const { bottom } = useSafeAreaInsets();
   // 로그인한 사용자. 로그인 토큰은 쿠키에 있고 앱은 읽지 않는다 (AGENTS.md "보안")
   const [user, setUser] = useState<LoginResponse | null>(null);
   // 앱을 다시 켜도 로그인 쿠키(리프레시 30일)는 기기에 남아 있다. 시작할 때 서버에 내 정보를 물어
@@ -189,7 +193,8 @@ function AppContent() {
   const groupOpen = screen === "group";
   const groupOpenedFromHome = groupOpen && homeTicket !== null;
   return (
-    <View style={styles.screen}>
+    // 하단 탭과 절대 위치 버튼도 시스템 내비게이션 위에 오도록 화면 전체의 높이를 줄인다.
+    <View style={[styles.screen, { marginBottom: bottom }]}>
       <View
         style={
           !homeOpen && !groupOpenedFromHome ? styles.hidden : styles.screen
@@ -258,6 +263,7 @@ function AppContent() {
 }
 
 const styles = StyleSheet.create({
+  provider: { backgroundColor: "#FFFFFF" },
   screen: { flex: 1 },
   hidden: { display: "none" },
   groupLayer: { ...StyleSheet.absoluteFill, backgroundColor: "#FFFFFF" },
