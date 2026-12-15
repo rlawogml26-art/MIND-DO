@@ -28,6 +28,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -97,6 +98,8 @@ export type DemoGroup = {
   memberNames?: Record<string, string>;
   formerMembers?: GroupDetailResponse["formerMembers"];
 };
+
+const AUTO_REFRESH_MS = 5000;
 
 type GroupScreenProps = {
   onOpenHome: () => void;
@@ -911,6 +914,63 @@ export default function GroupScreen({
     };
     return group;
   }
+
+  // 다른 멤버의 참여·새 공동 티켓·발권은 서버가 알려 주지 않는다. 그룹 상세와 일괄 보기가
+  // 떠 있는 동안 주기적으로, 그리고 앱으로 돌아올 때(카톡 공유 후 등) 바로 다시 받는다
+  const refreshGroupId = page === "group" ? selectedGroupId : "";
+  const refreshTicketId =
+    page === "ticketMembers" ? (ticketDetail?.sharedTicketId ?? null) : null;
+  useEffect(() => {
+    if (!refreshGroupId && refreshTicketId === null) return;
+    let active = true;
+    const refresh = () => {
+      if (AppState.currentState !== "active") return;
+      const version = requestVersion.current;
+      const current = () => active && version === requestVersion.current;
+      if (refreshGroupId) {
+        void loadGroup(Number(refreshGroupId)).then(
+          (group) => {
+            if (!current()) return;
+            setGroups((previous) => {
+              const before = previous.find((entry) => entry.id === group.id);
+              if (!before) return previous;
+              // 바뀐 게 없으면 그대로 두어 화면을 다시 그리지 않는다
+              if (JSON.stringify(before) === JSON.stringify(group))
+                return previous;
+              return previous.map((entry) =>
+                entry.id === group.id ? group : entry,
+              );
+            });
+          },
+          () => {},
+        );
+      }
+      if (refreshTicketId !== null) {
+        void getSharedTicketDetail(refreshTicketId).then(
+          (detail) => {
+            if (!current()) return;
+            setTicketDetail((before) =>
+              before?.sharedTicketId !== detail.sharedTicketId ||
+              JSON.stringify(before) === JSON.stringify(detail)
+                ? before
+                : detail,
+            );
+          },
+          () => {},
+        );
+      }
+    };
+    const timer = setInterval(refresh, AUTO_REFRESH_MS);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+    // loadGroup은 렌더마다 새로 만들어지지만 currentUserId·setGroups만 쓰므로 대상이 바뀔 때만 다시 건다
+  }, [refreshGroupId, refreshTicketId]);
 
   function updateGroup(group: DemoGroup) {
     setGroups((previous) =>
