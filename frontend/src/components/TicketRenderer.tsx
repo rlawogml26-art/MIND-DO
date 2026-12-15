@@ -92,42 +92,54 @@ type TicketRendererProps = {
 
 // 그룹 카드가 다시 열릴 때 바로 그릴 수 있도록 공동 쪽 그림만 공유한다.
 const stubImages = new Map<number, SkImage>();
-const pendingStubImages = new Map<number, Promise<SkImage | null>>();
+const backImages = createImageCache<{ image: SkImage }>(24 * 1024 * 1024);
+type ImageSide = "front" | "back";
 
-function loadStubImage(source: number) {
-  const cached = stubImages.get(source);
+function cachedArtwork(source: number, side: ImageSide) {
+  return side === "back"
+    ? backImages.get(String(source))?.image
+    : stubImages.get(source);
+}
+
+const pendingArtwork = new Map<string, Promise<SkImage | null>>();
+
+function loadArtwork(source: number, side: ImageSide) {
+  const key = `${side}:${source}`;
+  const cached = cachedArtwork(source, side);
   if (cached) return Promise.resolve(cached);
-  const pending = pendingStubImages.get(source);
+  const pending = pendingArtwork.get(key);
   if (pending) return pending;
 
   const loading = loadImage(source).then((image) => {
-    if (image) stubImages.set(source, image);
-    pendingStubImages.delete(source);
+    if (image) {
+      if (side === "back") backImages.put(String(source), { image });
+      else stubImages.set(source, image);
+    }
+    pendingArtwork.delete(key);
     return image;
   });
-  pendingStubImages.set(source, loading);
+  pendingArtwork.set(key, loading);
   return loading;
 }
 
-function useTicketImage(source: string | number | null, cacheStub = false) {
+function useTicketImage(source: number | null, side?: ImageSide) {
   const [loaded, setLoaded] = useState<{
-    source: string | number;
+    source: number;
     image: SkImage | null;
   }>();
-  const stubSource = cacheStub && typeof source === "number" ? source : null;
-  const cached = stubSource === null ? undefined : stubImages.get(stubSource);
+  const cached =
+    source !== null && side ? cachedArtwork(source, side) : undefined;
   useEffect(() => {
     if (source === null || cached) return;
     let active = true;
-    const loading =
-      stubSource === null ? loadImage(source) : loadStubImage(stubSource);
+    const loading = side ? loadArtwork(source, side) : loadImage(source);
     void loading.then((image) => {
       if (active) setLoaded({ source, image });
     });
     return () => {
       active = false;
     };
-  }, [source, stubSource, cached]);
+  }, [source, side, cached]);
   return cached ?? (loaded?.source === source ? loaded.image : undefined);
 }
 
@@ -346,7 +358,7 @@ const assetSource = (designId: string, file: string | undefined) => {
 export function preloadTicketBackImage(designId: string) {
   const source = assetSource(designId, findDesign(designId)?.back?.image);
   return typeof source === "number"
-    ? loadStubImage(source)
+    ? loadArtwork(source, "back")
     : Promise.resolve(null);
 }
 
@@ -569,7 +581,7 @@ export default function TicketRenderer({
   const stickerImage = useStickerImages(stickerUrls);
   const underSource = showBody ? assetSource(designId, images[1]?.file) : null;
   const overSource = showBody ? assetSource(designId, images[2]?.file) : null;
-  const stubImg = useTicketImage(stubSource, true);
+  const stubImg = useTicketImage(stubSource, side);
   const underImg = useTicketImage(underSource);
   const overImg = useTicketImage(overSource);
   // 원본 대신 화면용으로 줄인 사본을 그린다 (lib/display-photos)

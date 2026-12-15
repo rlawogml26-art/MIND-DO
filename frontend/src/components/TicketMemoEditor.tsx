@@ -9,7 +9,7 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -199,6 +199,18 @@ export default function TicketMemoEditor({
   const [tab, setTab] = useState<(typeof tabs)[number]>("입력");
   const [tool, setTool] = useState<(typeof tools)[number]>("색상");
   const memoInput = useRef<TextInput>(null);
+  const editorScroll = useRef<ScrollView>(null);
+
+  function revealMemoInput() {
+    if (memoInput.current?.isFocused()) {
+      editorScroll.current?.scrollToEnd({ animated: false });
+    }
+  }
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener("keyboardDidShow", revealMemoInput);
+    return () => subscription.remove();
+  }, []);
 
   const design = findDesign(designId);
   const back = design?.back;
@@ -263,7 +275,6 @@ export default function TicketMemoEditor({
 
   const content = (
     <>
-      {header}
       <View
         style={[
           styles.stage,
@@ -289,7 +300,11 @@ export default function TicketMemoEditor({
         )}
       </View>
       <View
-        style={[styles.dock, fontTab && styles.fontDock]}
+        style={[
+          styles.dock,
+          fontTab && styles.fontDock,
+          tab === "입력" && styles.inputDock,
+        ]}
         pointerEvents={disabled ? "none" : "auto"}
       >
         <View style={styles.tabs}>
@@ -513,14 +528,24 @@ export default function TicketMemoEditor({
       style={styles.fill}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View style={[styles.fill, styles.scrollLayout]}>{content}</View>
+      <View style={styles.header}>{header}</View>
+      <ScrollView
+        ref={editorScroll}
+        scrollEnabled={tab === "입력"}
+        keyboardShouldPersistTaps="handled"
+        onLayout={revealMemoInput}
+        contentContainerStyle={[styles.scrollLayout, fontTab && styles.fill]}
+      >
+        {content}
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  scrollLayout: { flexGrow: 1, paddingTop: 12 },
+  header: { paddingTop: 12 },
+  scrollLayout: { flexGrow: 1 },
   verticalMemoStage: {
     flexGrow: 0,
     justifyContent: "flex-start",
@@ -529,7 +554,8 @@ const styles = StyleSheet.create({
   },
   fontDock: { flex: 1, minHeight: 0 },
   fontSizeControl: { paddingHorizontal: editorInset, paddingTop: 8 },
-  fontList: { flexGrow: 0, height: 300 },
+  inputDock: { minHeight: 0 },
+  fontList: { flex: 1, minHeight: 0 },
   previewPlaceholder: { color: "#767A85", fontSize: 14, lineHeight: 22 },
   stage: {
     flexGrow: 1,
