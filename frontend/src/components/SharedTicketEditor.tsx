@@ -43,6 +43,7 @@ import {
   PHOTO_UPLOAD_FAILED,
   uploadTicketPhotos,
 } from "../lib/photo-upload";
+import { prepareDisplayPhotos } from "../lib/display-photos";
 import TicketRenderer from "./TicketRenderer";
 import TicketMemoEditor from "./TicketMemoEditor";
 import TicketEditorSlider from "./TicketEditorSlider";
@@ -114,6 +115,11 @@ export default function SharedTicketEditor({
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [editingUnavailable, setEditingUnavailable] = useState(false);
   const operation = useRef(false);
+  // 사진을 고르면 분위기를 입력하는 동안 미리 올려 둔다. "초안 만들기"를 누른 뒤 기다리는 시간을 줄이기 위해서다.
+  // 사진이 바뀌면 그 사진 목록으로 다시 올리고, 미리 올리기가 실패했으면 버튼을 누를 때 다시 올린다
+  const earlyUpload = useRef<{ key: string; keys: Promise<string[]> } | null>(
+    null,
+  );
   const [stage, setStage] = useState<"decorate" | "memo" | "issue">("decorate");
   const [memoBeforeEdit, setMemoBeforeEdit] = useState("");
   const [issued, setIssued] = useState<IssuedTicketResponse | null>(null);
@@ -258,6 +264,32 @@ export default function SharedTicketEditor({
     }
   }
 
+  const photoListKey = photos.join("\n");
+  useEffect(() => {
+    if (!photoListKey || editingUnavailable) return;
+    const list = photoListKey.split("\n");
+    // 초안이 오면 바로 그리도록 화면용 사본도 지금 만든다
+    prepareDisplayPhotos(list);
+    if (earlyUpload.current?.key === photoListKey) return;
+    const keys = uploadTicketPhotos(detail.sharedTicketId, list);
+    // 여기서 난 오류는 버튼을 눌렀을 때 다시 올리면서 알린다
+    keys.catch(() => {});
+    earlyUpload.current = { key: photoListKey, keys };
+  }, [photoListKey, editingUnavailable, detail.sharedTicketId]);
+
+  async function uploadedPhotoKeys() {
+    if (photoKeys.length) return photoKeys;
+    const early = earlyUpload.current;
+    if (early?.key === photos.join("\n")) {
+      try {
+        return await early.keys;
+      } catch {
+        earlyUpload.current = null;
+      }
+    }
+    return uploadTicketPhotos(detail.sharedTicketId, photos);
+  }
+
   function replacePhotos(uris: string[]) {
     setPhotos(uris);
     setPhotoKeys([]);
@@ -287,9 +319,7 @@ export default function SharedTicketEditor({
   const generate = (regenerate = false) =>
     run(async () => {
       if (draftLimitReached) return;
-      const keys = photoKeys.length
-        ? photoKeys
-        : await uploadTicketPhotos(detail.sharedTicketId, photos);
+      const keys = await uploadedPhotoKeys();
       setPhotoKeys(keys);
       const result = await createAiDrafts(detail.sharedTicketId, {
         photoKeys: keys,
@@ -336,9 +366,7 @@ export default function SharedTicketEditor({
   const save = () =>
     run(async () => {
       if (!selected || issued) return;
-      const keys = photoKeys.length
-        ? photoKeys
-        : await uploadTicketPhotos(detail.sharedTicketId, photos);
+      const keys = await uploadedPhotoKeys();
       setPhotoKeys(keys);
       const result = await issueTicket(detail.sharedTicketId, {
         photoKeys: keys,

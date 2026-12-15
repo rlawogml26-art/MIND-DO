@@ -43,7 +43,11 @@ import {
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { DESIGN_ASSETS } from "../designs/assets.generated";
-import { useDisplayPhotos } from "../lib/display-photos";
+import {
+  cachedPhotoImage,
+  loadPhotoImage,
+  useDisplayPhotos,
+} from "../lib/display-photos";
 import { createImageCache, loadImage } from "../lib/skia-image";
 import { useStickerImages } from "../lib/sticker-images";
 import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
@@ -117,6 +121,26 @@ function useTicketImage(source: string | number | null, cacheStub = false) {
       active = false;
     };
   }, [source, stubSource, cached]);
+  return cached ?? (loaded?.source === source ? loaded.image : undefined);
+}
+
+// 사진은 티켓끼리 같은 그림을 같이 쓴다 (lib/display-photos의 loadPhotoImage)
+function usePhotoImage(source: string | null) {
+  const [loaded, setLoaded] = useState<{
+    source: string;
+    image: SkImage | null;
+  }>();
+  const cached = source === null ? undefined : cachedPhotoImage(source);
+  useEffect(() => {
+    if (source === null || cached) return;
+    let active = true;
+    void loadPhotoImage(source).then((image) => {
+      if (active) setLoaded({ source, image });
+    });
+    return () => {
+      active = false;
+    };
+  }, [source, cached]);
   return cached ?? (loaded?.source === source ? loaded.image : undefined);
 }
 
@@ -481,10 +505,10 @@ export default function TicketRenderer({
       : [],
   );
   const shownPhotos = showBody ? (preparedPhotoUris ?? displayPhotos) : [];
-  const p0 = useTicketImage(shownPhotos[0] ?? null);
-  const p1 = useTicketImage(shownPhotos[1] ?? null);
-  const p2 = useTicketImage(shownPhotos[2] ?? null);
-  const p3 = useTicketImage(shownPhotos[3] ?? null);
+  const p0 = usePhotoImage(shownPhotos[0] ?? null);
+  const p1 = usePhotoImage(shownPhotos[1] ?? null);
+  const p2 = usePhotoImage(shownPhotos[2] ?? null);
+  const p3 = usePhotoImage(shownPhotos[3] ?? null);
 
   const clip = useMemo(
     () => (baseList ? ticketClip(baseList) : null),
