@@ -17,6 +17,7 @@ import GroupScreen, {
   type DemoGroup,
 } from "../components/GroupScreen";
 import { ApiError, getMe, getMyGroups, logout } from "../lib/api";
+import { clearArchiveTextCache } from "../lib/archive-texts";
 import { clearDisplayPhotoCache } from "../lib/display-photos";
 import {
   clearStickerCatalog,
@@ -122,6 +123,7 @@ function AppContent() {
           setGroups([]);
           setHomeTicket(null);
           setIssuedTickets(undefined);
+          clearArchiveTextCache();
           clearStickerCatalog();
           clearStickerImageCache();
           setUser(null);
@@ -139,6 +141,7 @@ function AppContent() {
   // 남아 있는 쿠키로 다시 로그인된다. 서버 응답이 실패해도 로그인 화면으로는 보낸다
   const handleLogout = () => {
     clearDisplayPhotoCache();
+    clearArchiveTextCache();
     clearStickerCatalog();
     clearStickerImageCache();
     void logout()

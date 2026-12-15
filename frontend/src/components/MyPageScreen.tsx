@@ -1,10 +1,9 @@
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ErrorCode,
   PROFILE_NICKNAME_MAX,
   updateProfileRequestSchema,
-  SLOT_STATUS_COMPLETED,
   type TicketTextValues,
   type MyTicket,
 } from "@mind-do/shared";
@@ -29,13 +28,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import {
   ApiError,
-  getMyGroups,
-  getGroupSharedTickets,
-  getSharedTicketDetail,
   getMe,
   getPersonalTicket,
   updateMyProfile,
 } from "../lib/api";
+import { loadArchiveTexts } from "../lib/archive-texts";
 import { PHOTO_TOO_LARGE, uploadProfilePhoto } from "../lib/photo-upload";
 import { useArchivePhotoPreviews } from "../hooks/use-archive-photo-previews";
 import { useMyTickets } from "../hooks/use-my-tickets";
@@ -79,54 +76,17 @@ type TicketListEntry = {
   segment: "full" | "shared" | "personal";
 };
 
-async function loadArchiveTexts(tickets: MyTicket[]) {
-  const values = new Map<number, TicketTextValues>();
-  const owned = new Set(tickets.map((ticket) => ticket.ticketId));
-  const dates = new Set(tickets.map((ticket) => ticket.visitDate));
-  const { groups } = await getMyGroups();
-  const results = await Promise.allSettled(
-    groups.map(async ({ groupId }) => {
-      const { sharedTickets } = await getGroupSharedTickets(groupId);
-      const details = await Promise.allSettled(
-        sharedTickets
-          .filter(
-            (item) =>
-              item.myStatus === SLOT_STATUS_COMPLETED &&
-              dates.has(item.ticketDate),
-          )
-          .map(async ({ sharedTicketId }) => {
-            const detail = await getSharedTicketDetail(sharedTicketId);
-            // 같은 날짜에 여러 그룹에서 발권할 수 있어 내 개인 티켓 ID로 연결한다.
-            const ticket = detail.slots.find(
-              (slot) => slot.ticket && owned.has(slot.ticket.ticketId),
-            )?.ticket;
-            if (ticket)
-              values.set(ticket.ticketId, {
-                title: detail.title,
-                date: detail.ticketDate,
-                groupName: detail.groupName,
-                participants: detail.slots.map((slot) => slot.name),
-              });
-          }),
-      );
-      return details.some((item) => item.status === "rejected");
-    }),
-  );
-  return {
-    values,
-    failed: results.some((item) => item.status === "rejected" || item.value),
-  };
-}
-
 async function loadPreview(entry: TicketListEntry): Promise<TicketListEntry> {
   return { ...entry, ticket: await getPersonalTicket(entry.ticket.ticketId) };
 }
 
 function ArchiveTicketDetail({
   entry,
+  values,
   onClose,
 }: {
   entry: TicketListEntry;
+  values: TicketTextValues;
   onClose: () => void;
 }) {
   const [preview, setPreview] = useState<TicketListEntry>();
@@ -155,7 +115,6 @@ function ArchiveTicketDetail({
   }, [entry, attempt]);
 
   if (preview) {
-    const values = preview.values;
     if (preview.segment === "shared") {
       return (
         <TicketPortraitModal
@@ -231,37 +190,64 @@ export default function MyPageScreen({
     failed: ticketLoadError,
     reload,
   } = useMyTickets();
-  const [texts, setTexts] =
-    useState<Awaited<ReturnType<typeof loadArchiveTexts>>>();
+  const [ticketViewMode, setTicketViewMode] = useState<TicketViewMode>("all");
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  });
+
+  const month = ticketViewMode === "month" ? selectedYearMonth : undefined;
+  const visibleTickets = useMemo(
+    () =>
+      month
+        ? tickets.filter((ticket) => ticket.visitDate.slice(0, 7) === month)
+        : tickets,
+    [tickets, month],
+  );
+  const [texts, setTexts] = useState<Map<number, TicketTextValues>>(
+    () => new Map(),
+  );
+  const [textError, setTextError] = useState(false);
+  const [textAttempt, setTextAttempt] = useState(0);
   useEffect(() => {
-    setTexts(undefined);
+    setTexts(new Map());
+    setTextError(false);
     if (
       screen !== "tickets" ||
       ticketLoading ||
       ticketLoadError ||
-      !tickets.length
+      !visibleTickets.length
     )
       return;
     let active = true;
-    void loadArchiveTexts(tickets).then(
-      (result) => {
-        if (active) setTexts(result);
+    void loadArchiveTexts(
+      visibleTickets,
+      month,
+      () => active,
+      ({ ticketId, values }) => {
+        setTexts((previous) => new Map(previous).set(ticketId, values));
       },
-      () => {
-        if (active) setTexts({ values: new Map(), failed: true });
-      },
+      () => setTextError(true),
     );
     return () => {
       active = false;
     };
-  }, [screen, tickets, ticketLoading, ticketLoadError]);
+  }, [
+    screen,
+    visibleTickets,
+    month,
+    ticketLoading,
+    ticketLoadError,
+    textAttempt,
+  ]);
   const [previewCache] = useState(createPreviewCache);
   useEffect(() => {
     if (screen !== "tickets" || ticketLoading || ticketLoadError)
       previewCache.clear();
   }, [previewCache, screen, ticketLoading, ticketLoadError]);
   const archivePhotos = useArchivePhotoPreviews(
-    tickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
+    visibleTickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
     screen === "tickets" && !ticketLoading && !ticketLoadError,
   );
   const [savedProfile, setSavedProfile] = useState<Profile | null>(null);
@@ -296,13 +282,6 @@ export default function MyPageScreen({
   const [profilePhotoExpanded, setProfilePhotoExpanded] = useState(false);
   const [ticketTypeFilter, setTicketTypeFilter] =
     useState<TicketTypeFilter>("all");
-  const [ticketViewMode, setTicketViewMode] = useState<TicketViewMode>("all");
-  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
-  const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
-    const today = new Date();
-    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-  });
-
   const editingProfile = screen === "edit" ? draftProfile : null;
   const isEditing = editingProfile !== null;
 
@@ -444,10 +423,11 @@ export default function MyPageScreen({
           sharedTicketColumns,
       ),
     );
-    const ticketEntries: TicketListEntry[] = tickets.map((ticket) => ({
+    const ticketEntries: TicketListEntry[] = visibleTickets.map((ticket) => ({
       key: String(ticket.ticketId),
       visitDate: ticket.visitDate,
-      values: texts?.values.get(ticket.ticketId) ?? {
+      values: texts.get(ticket.ticketId) ?? {
+        title: "나의 티켓",
         date: ticket.visitDate,
         groupName: "",
         participants: [],
@@ -456,17 +436,9 @@ export default function MyPageScreen({
       ticket,
       segment: ticketTypeFilter === "all" ? "full" : ticketTypeFilter,
     }));
-    const monthFilteredEntries =
-      ticketViewMode === "month"
-        ? ticketEntries.filter(
-            (ticket) => ticket.visitDate.slice(0, 7) === selectedYearMonth,
-          )
-        : ticketEntries;
-    const visibleTickets = [...monthFilteredEntries].sort((a, b) =>
-      b.visitDate.localeCompare(a.visitDate),
-    );
+    ticketEntries.sort((a, b) => b.visitDate.localeCompare(a.visitDate));
     const monthGroups = Array.from(
-      visibleTickets.reduce((groups, ticket) => {
+      ticketEntries.reduce((groups, ticket) => {
         const month = ticket.visitDate.slice(0, 7);
         const group = groups.get(month) ?? [];
         group.push(ticket);
@@ -481,14 +453,9 @@ export default function MyPageScreen({
       ...monthTickets.map((ticket) => ({ key: ticket.key, ticket })),
     ]);
     const loadingTicketList =
-      ticketLoading ||
-      (tickets.length > 0 && !texts && !ticketLoadError) ||
-      (ticketTypeFilter !== "shared" && archivePhotos.loading);
+      ticketLoading || (ticketTypeFilter !== "shared" && archivePhotos.loading);
     const showTicketRows =
-      ticketTypeFilter !== "shared" &&
-      !ticketLoadError &&
-      !ticketLoading &&
-      !!texts;
+      ticketTypeFilter !== "shared" && !ticketLoadError && !ticketLoading;
     const ticketLoadingIndicator = (
       <View style={styles.ticketListLoading}>
         <ActivityIndicator size="small" color={colors["brand/primary"]} />
@@ -510,7 +477,12 @@ export default function MyPageScreen({
               ? "body"
               : undefined;
         const fullWidth = Math.min(windowWidth, 420) - 16;
-        const cacheKey = [ticket.key, ticket.segment, fullWidth].join("-");
+        const cacheKey = JSON.stringify([
+          ticket.key,
+          ticket.segment,
+          fullWidth,
+          part === "body" ? null : ticket.values,
+        ]);
         const Preview = part === "stub" ? TicketRenderer : ArchivePreview;
         return (
           <View
@@ -730,8 +702,11 @@ export default function MyPageScreen({
                   )}
                 </View>
                 {loadingTicketList && ticketLoadingIndicator}
-                {texts?.failed && (
-                  <Pressable accessibilityRole="button" onPress={reload}>
+                {textError && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setTextAttempt((value) => value + 1)}
+                  >
                     <Text style={styles.ticketListEmpty}>
                       일부 공동 티켓 정보를 불러오지 못했어요. 다시 시도
                     </Text>
@@ -774,7 +749,7 @@ export default function MyPageScreen({
                     },
                   ]}
                 >
-                  {visibleTickets.map((entry) => (
+                  {ticketEntries.map((entry) => (
                     <Pressable
                       key={entry.key}
                       accessibilityRole="button"
@@ -794,6 +769,9 @@ export default function MyPageScreen({
             <ArchiveTicketDetail
               key={detailEntry.key}
               entry={detailEntry}
+              values={
+                texts.get(detailEntry.ticket.ticketId) ?? detailEntry.values
+              }
               onClose={() => setDetailEntry(undefined)}
             />
           )}
