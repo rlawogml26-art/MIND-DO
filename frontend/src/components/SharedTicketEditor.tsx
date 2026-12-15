@@ -55,6 +55,7 @@ import TicketStickerEditor, {
 } from "./TicketStickerEditor";
 import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
 import editorBackIcon from "../../assets/images/ticket-editor-back.svg";
+import { sharedTicketTextValues } from "../lib/ticket-text-values";
 const dispenserOutputPadding = 8;
 const verticalTicket = DESIGN_LAYOUTS.vertical.ticket;
 
@@ -206,12 +207,7 @@ export default function SharedTicketEditor({
     1,
     Math.min(84, (draftPreviewWidth - 24) / 3 - 18),
   );
-  const values = {
-    title: detail.title,
-    date: detail.ticketDate,
-    groupName: detail.groupName,
-    participants: detail.slots.map((slot) => slot.name),
-  };
+  const values = sharedTicketTextValues(detail);
   useEffect(() => {
     if (!issued) return;
     const animation = Animated.timing(printProgress, {

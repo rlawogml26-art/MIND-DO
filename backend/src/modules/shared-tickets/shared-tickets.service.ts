@@ -245,6 +245,7 @@ async function toSharedTicketDetail(
     groupName: detail.groupName,
     ticketDate: detail.ticketDate,
     title: detail.title,
+    font: detail.font,
     creatorId: detail.creatorId,
     canEdit: canEditSharedTicket(detail, userId),
     createdAt: detail.createdAt.toISOString(),
@@ -297,6 +298,7 @@ export const createSharedTicket = async (
     userId,
     ticketDate: input.ticketDate,
     title: input.title,
+    font: input.font ?? null,
     inviteeIds,
   });
   if (result.status === "group_not_found") throw new GroupNotFoundError();
