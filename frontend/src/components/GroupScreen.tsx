@@ -923,6 +923,7 @@ export default function GroupScreen({
     page === "ticketMembers" || page === "personalTicket"
       ? (ticketDetail?.sharedTicketId ?? null)
       : null;
+  const openedFromHome = homeTicket != null;
   const accessGroupId =
     refreshGroupId || (refreshTicketId ? selectedGroupId : "");
   useEffect(() => {
@@ -943,7 +944,9 @@ export default function GroupScreen({
       setSelectedSlotUserId(null);
       setUnlinkableSharedTicketId(null);
       setPopup("none");
-      setPage("groups");
+      // 홈에서 공동 티켓으로 들어왔으면 그룹 목록이 아니라 홈으로 돌아간다 (그룹 목록 + homeTicket이면 로딩 화면에 머문다)
+      if (openedFromHome) onOpenHome();
+      else setPage("groups");
       Alert.alert("그룹을 볼 수 없어요", "이 그룹의 멤버가 아니에요.");
     };
     const refresh = () => {
@@ -1017,8 +1020,8 @@ export default function GroupScreen({
       clearInterval(timer);
       subscription.remove();
     };
-    // loadGroup·onGroupLeft는 렌더마다 새로 만들어지지만 바깥 값(currentUserId·setGroups·부모 상태 변경)만 쓰므로 대상이 바뀔 때만 다시 건다
-  }, [refreshGroupId, refreshTicketId, accessGroupId]);
+    // loadGroup·onGroupLeft·onOpenHome은 렌더마다 새로 만들어지지만 바깥 값(currentUserId·setGroups·부모 상태 변경)만 쓰므로 대상이 바뀔 때만 다시 건다
+  }, [refreshGroupId, refreshTicketId, accessGroupId, openedFromHome]);
 
   function updateGroup(group: DemoGroup) {
     setGroups((previous) =>
