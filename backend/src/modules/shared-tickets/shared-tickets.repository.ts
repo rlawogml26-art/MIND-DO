@@ -100,6 +100,7 @@ type CreateSharedTicketInput = {
   userId: number;
   ticketDate: string;
   title: string | null;
+  font: string | null;
   // 생성자가 맨 앞. 이 순서대로 행을 넣어 슬롯 순서(생성자 → 초대 순서)가 된다.
   inviteeIds: number[];
 };
@@ -109,6 +110,7 @@ export const createSharedTicket = async ({
   userId,
   ticketDate,
   title,
+  font,
   inviteeIds,
 }: CreateSharedTicketInput) => {
   try {
@@ -139,6 +141,7 @@ export const createSharedTicket = async ({
           groupId,
           ticketDate: fromDateOnly(ticketDate),
           title,
+          font,
           groupName: group.name,
           creatorId: userId,
         },
@@ -186,6 +189,7 @@ export const findSharedTicketDetail = async (
       groupName: true,
       ticketDate: true,
       title: true,
+      font: true,
       creatorId: true,
       createdAt: true,
       group: {
@@ -222,6 +226,7 @@ export const findSharedTicketDetail = async (
     groupName: sharedTicket.groupName,
     ticketDate: toDateOnly(sharedTicket.ticketDate),
     title: sharedTicket.title,
+    font: sharedTicket.font,
     creatorId: sharedTicket.creatorId,
     createdAt: sharedTicket.createdAt,
     leaderId: sharedTicket.group.leaderId,

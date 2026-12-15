@@ -9,6 +9,7 @@ import {
   getMyGroups,
   getSharedTicketDetail,
 } from "./api";
+import { sharedTicketTextValues } from "./ticket-text-values";
 
 type ArchiveText = { ticketId: number; values: TicketTextValues };
 type CacheEntry = {
@@ -49,12 +50,7 @@ async function readText(
     if (!ticket) return;
     return {
       ticketId: ticket.ticketId,
-      values: {
-        title: detail.title,
-        date: detail.ticketDate,
-        groupName: detail.groupName,
-        participants: detail.slots.map((slot) => slot.name),
-      },
+      values: sharedTicketTextValues(detail),
     };
   });
   session.set(sharedTicketId, { title, slotCount, result });

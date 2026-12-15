@@ -4,6 +4,7 @@ import {
   PHOTO_UPLOAD_MAX_COUNT,
   PHOTO_UPLOAD_MIN_COUNT,
 } from "./photo-upload.js";
+import { DESIGN_FONT_IDS, MEMO_FONT_IDS } from "./designs/constants.js";
 import { stickerIdSchema, ticketDesignSchema } from "./ticket-design.js";
 
 export const JOINT_TITLE_MAX = 12;
@@ -71,6 +72,8 @@ export const removeInviteeParamsSchema = z.object({
 export const createSharedTicketRequestSchema = z.object({
   ticketDate: ticketDateSchema,
   title: optionalTrimmedText(JOINT_TITLE_MAX),
+  // 공동 쪽 글자 글꼴 (12/15). 글꼴 파일이 있는 글꼴만 고를 수 있다. 없으면 디자인 파일의 글꼴
+  font: z.enum(MEMO_FONT_IDS).nullish(),
   inviteeIds: z
     .array(positiveIdSchema)
     .max(SHARED_TICKET_INVITEES_MAX)
@@ -172,6 +175,8 @@ export const sharedTicketDetailResponseSchema = z.object({
   groupName: z.string(),
   ticketDate: ticketDateSchema,
   title: z.string().nullable(),
+  // 저장된 값이 글꼴 목록에 없으면(목록이 바뀐 경우) 디자인 파일의 글꼴로 그리도록 null
+  font: z.enum(DESIGN_FONT_IDS).nullable().catch(null),
   creatorId: z.number().int().positive(),
   canEdit: z.boolean(),
   createdAt: z.iso.datetime(),

@@ -2,6 +2,7 @@ import {
   DESIGN_LAYOUTS,
   DESIGN_PHOTO_COUNTS,
   MEMO_STYLE_BASE_SIZE,
+  type DesignFontId,
   type DesignOrientation,
 } from "./constants.js";
 import type {
@@ -20,6 +21,8 @@ import type { StickerInkBounds } from "../ticket-design.js";
 // 공동 티켓에서 오는 글자 값 (글자 모양은 디자인 파일이 정한다)
 export type TicketTextValues = {
   title?: string | null;
+  // 공동 티켓 글꼴 (12/15). 있으면 공동 쪽 글자만 이 글꼴로 그린다
+  font?: DesignFontId | null;
   // YYYY-MM-DD
   date: string;
   groupName: string;
@@ -195,6 +198,7 @@ function textOps(
   texts: DesignText[],
   values: TicketTextValues,
   offset: { x: number; y: number },
+  font?: DesignFontId | null,
 ): DrawText[] {
   const ops: DrawText[] = [];
   for (const t of texts) {
@@ -208,7 +212,7 @@ function textOps(
         y: t.y + offset.y,
         w: t.w,
         h: t.h,
-        font: t.font,
+        font: font ?? t.font,
         size: t.size,
         weight: t.weight,
         color: t.color,
@@ -261,7 +265,7 @@ export function buildDrawList(
     ops.push({ kind: "image", file: variant.over, ...body });
   }
   // 4. 글자
-  ops.push(...textOps(design.stub.texts, values, stub));
+  ops.push(...textOps(design.stub.texts, values, stub, values.font));
   ops.push(...textOps(variant.texts, values, body));
   return withStickerOps(
     {

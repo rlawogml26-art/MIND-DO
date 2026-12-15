@@ -12,6 +12,7 @@ import {
   GROUP_NAME_MAX,
   USER_GROUP_MAX,
   JOINT_TITLE_MAX,
+  MEMO_FONT_IDS,
   groupNameSchema,
   jointTitleSchema,
 } from "@mind-do/shared";
@@ -70,6 +71,8 @@ import {
   transferGroupLeader,
   unlinkFormerMemberTickets,
 } from "../lib/api";
+import { sharedTicketTextValues } from "../lib/ticket-text-values";
+import SharedTicketFontPicker from "./SharedTicketFontPicker";
 
 export type JointTicket = {
   date: string;
@@ -612,6 +615,9 @@ export default function GroupScreen({
   const [createdGroup, setCreatedGroup] = useState<DemoGroup | null>(null);
   const [jointDate, setJointDate] = useState(fmtDate(dateToday()));
   const [jointTitle, setJointTitle] = useState("");
+  const [jointFont, setJointFont] = useState<
+    (typeof MEMO_FONT_IDS)[number] | null
+  >(null);
   const [selectedSlotUserId, setSelectedSlotUserId] = useState<number | null>(
     null,
   );
@@ -837,12 +843,7 @@ export default function GroupScreen({
           design && detail
             ? {
                 designId: design.designId,
-                values: {
-                  title: detail.title,
-                  date: detail.ticketDate,
-                  groupName: detail.groupName,
-                  participants: detail.slots.map((slot) => slot.name),
-                },
+                values: sharedTicketTextValues(detail),
               }
             : null;
         setTicketDesigns((current) => {
@@ -1293,6 +1294,7 @@ export default function GroupScreen({
       const result = await createSharedTicket(groupId, {
         ticketDate: date,
         title: title.data || null,
+        font: jointFont,
         inviteeIds: [currentUserId, ...selectedJointMembers.map(Number)],
       });
       const group = await loadGroup(groupId);
@@ -1319,6 +1321,7 @@ export default function GroupScreen({
   function startNewJoint(date = dateToday()) {
     setJointDate(fmtDate(date));
     setJointTitle("");
+    setJointFont(null);
     setSelectedJointMembers([]);
     setPage("newJoint");
   }
@@ -1873,12 +1876,7 @@ export default function GroupScreen({
           width={width}
           lieDown
           showPhotoLoading
-          values={{
-            title: ticketDetail.title,
-            date: ticketDetail.ticketDate,
-            groupName: ticketDetail.groupName,
-            participants: ticketDetail.slots.map((entry) => entry.name),
-          }}
+          values={sharedTicketTextValues(ticketDetail)}
         />
       );
     }
@@ -2081,12 +2079,7 @@ export default function GroupScreen({
         {selectedTicket && (
           <TicketPortraitModal
             ticket={{ ...selectedTicket, visitDate: ticketDetail.ticketDate }}
-            values={{
-              title: ticketDetail.title,
-              date: ticketDetail.ticketDate,
-              groupName: ticketDetail.groupName,
-              participants: ticketDetail.slots.map((slot) => slot.name),
-            }}
+            values={sharedTicketTextValues(ticketDetail)}
             onClose={() => setSelectedSlotUserId(null)}
           />
         )}
@@ -3082,6 +3075,11 @@ export default function GroupScreen({
                           {jointTitle.length} / {JOINT_TITLE_MAX}
                         </Text>
                       </View>
+
+                      <SharedTicketFontPicker
+                        value={jointFont}
+                        onChange={setJointFont}
+                      />
 
                       {!selectedGroup?.isDefault && (
                         <View style={styles.jointCreateMembers}>
