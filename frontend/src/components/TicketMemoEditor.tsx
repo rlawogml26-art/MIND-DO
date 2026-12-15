@@ -208,7 +208,10 @@ export default function TicketMemoEditor({
   }
 
   useEffect(() => {
-    const subscription = Keyboard.addListener("keyboardDidShow", revealMemoInput);
+    const subscription = Keyboard.addListener(
+      "keyboardDidShow",
+      revealMemoInput,
+    );
     return () => subscription.remove();
   }, []);
 
