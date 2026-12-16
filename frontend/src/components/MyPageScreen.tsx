@@ -129,7 +129,6 @@ function ArchiveTicketDetail({
     if (preview.ticket) {
       return (
         <TicketPortraitModal
-          part={preview.segment === "personal" ? "body" : undefined}
           ticket={preview.ticket}
           values={values}
           onClose={onClose}
