@@ -4,7 +4,7 @@
   "category": "ticket",
   "orientation": "vertical",
   "tags": ["생일", "설렘"],
-  "mainColor": "#E794AE",
+  "mainColor": "#FBF6DB",
   "stickerPack": "simple-bakery-v1",
   "shape": {
     "cornerRadius": 24,
