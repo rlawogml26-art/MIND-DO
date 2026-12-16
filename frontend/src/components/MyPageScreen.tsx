@@ -246,9 +246,8 @@ export default function MyPageScreen({
   ]);
   const [previewCache] = useState(createPreviewCache);
   useEffect(() => {
-    if (screen !== "tickets" || ticketLoading || ticketLoadError)
-      previewCache.clear();
-  }, [previewCache, screen, ticketLoading, ticketLoadError]);
+    if (ticketLoading || ticketLoadError) previewCache.clear();
+  }, [previewCache, ticketLoading, ticketLoadError]);
   const archivePhotos = useArchivePhotoPreviews(
     visibleTickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
     screen === "tickets" && !ticketLoading && !ticketLoadError,
@@ -455,8 +454,7 @@ export default function MyPageScreen({
       ...(ticketViewMode === "all" && index > 0 ? [{ key: month, month }] : []),
       ...monthTickets.map((ticket) => ({ key: ticket.key, ticket })),
     ]);
-    const loadingTicketList =
-      ticketLoading || (ticketTypeFilter !== "shared" && archivePhotos.loading);
+    const loadingTicketList = ticketLoading;
     const showTicketRows =
       ticketTypeFilter !== "shared" && !ticketLoadError && !ticketLoading;
     const ticketLoadingIndicator = (

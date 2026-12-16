@@ -1,6 +1,7 @@
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
+  DESIGN_LAYOUTS,
   SLOT_STATUS_COMPLETED,
   SLOT_STATUS_EMPTY,
   type MyTicket,
@@ -588,6 +589,12 @@ export default function HomeScreen({
                   summary?.myStatus === SLOT_STATUS_COMPLETED &&
                   ownTicket === undefined;
                 const width = Math.min(screenWidth - 32, 390);
+                const emptyTicketSize = {
+                  width,
+                  height:
+                    (width * DESIGN_LAYOUTS.horizontal.ticket.h) /
+                    DESIGN_LAYOUTS.horizontal.ticket.w,
+                };
                 return (
                   <View key={group.id} style={styles.fullGroupSection}>
                     <Text style={styles.fullListSectionLabel}>
@@ -636,7 +643,7 @@ export default function HomeScreen({
                         티켓을 불러오지 못했어요.
                       </Text>
                     ) : (
-                      <View style={styles.batchEmptyTicket}>
+                      <View style={[styles.batchEmptyTicket, emptyTicketSize]}>
                         <Text style={styles.batchEmptyPlus}>+</Text>
                         <Text style={styles.batchEmptyText}>
                           이 날에 만든 내 티켓이 없어요.
@@ -738,12 +745,16 @@ export default function HomeScreen({
                           (() => {
                             const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                             const issued = markedDates.has(date);
+                            const selected = date === selectedDate;
                             const isFutureDate = date > todayKey;
                             return (
                               <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={`${year}년 ${month + 1}월 ${day}일 ${isFutureDate ? "미래 날짜, 선택 불가" : issued ? "발권한 티켓 목록" : "발권된 티켓 없음"}`}
-                                accessibilityState={{ disabled: isFutureDate }}
+                                accessibilityState={{
+                                  disabled: isFutureDate,
+                                  selected,
+                                }}
                                 disabled={
                                   isFutureDate ||
                                   (listLoading && tickets.length === 0)
@@ -751,11 +762,19 @@ export default function HomeScreen({
                                 onPress={() => void openCalendarDate(date)}
                                 style={[
                                   styles.dateButton,
+                                  selected &&
+                                    !issued &&
+                                    styles.dateButtonSelected,
                                   isFutureDate && styles.futureDateButton,
                                 ]}
                               >
                                 {issued ? (
-                                  <View style={styles.issuedDay}>
+                                  <View
+                                    style={[
+                                      styles.issuedDay,
+                                      selected && styles.issuedDaySelected,
+                                    ]}
+                                  >
                                     <Text style={styles.issuedDayText}>
                                       {day}
                                     </Text>
@@ -1010,18 +1029,25 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
+    borderWidth: 2,
+    borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
+  dateButtonSelected: { borderColor: BRAND_PRIMARY, borderRadius: 8 },
   futureDateButton: { opacity: 0.32 },
   dayText: { fontSize: 13, lineHeight: 18, color: colors.text },
   issuedDay: {
     width: 34,
-    height: 28,
+    height: 34,
     borderRadius: 8,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
+  },
+  issuedDaySelected: {
+    borderWidth: 2,
+    borderColor: BRAND_PRIMARY,
   },
   issuedDayText: {
     fontSize: 13,
@@ -1278,7 +1304,6 @@ const styles = StyleSheet.create({
   },
   fullGroupSection: { marginTop: 18 },
   batchEmptyTicket: {
-    height: 110,
     borderRadius: 12,
     borderWidth: 1,
     borderStyle: "dashed",

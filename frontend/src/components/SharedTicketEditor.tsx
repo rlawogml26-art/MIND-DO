@@ -707,6 +707,7 @@ export default function SharedTicketEditor({
               selectedStickerIndex !== undefined && (
                 <View>
                   <TicketEditorSlider
+                    frameSync
                     label="크기"
                     value={selectedSticker.scale}
                     min={TICKET_STICKER_SCALE_MIN}
@@ -716,6 +717,7 @@ export default function SharedTicketEditor({
                     }
                   />
                   <TicketEditorSlider
+                    frameSync
                     label="회전"
                     value={selectedSticker.rotation}
                     min={0}
