@@ -1,3 +1,4 @@
+import { saveDraft, type RestoredDraft } from "../lib/ticket-drafts";
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   DESIGN_LAYOUTS,
@@ -68,6 +69,10 @@ function ticketPreviewWidth(designId: string, width: number) {
 }
 
 type Props = {
+  userId: number;
+  initial?: RestoredDraft;
+  onSaved: () => void;
+  onCompleted: () => void;
   detail: SharedTicketDetailResponse;
   onClose: () => void;
   onIssued: () => void;
@@ -106,6 +111,10 @@ function uploadPhoto(
 }
 
 export default function SharedTicketEditor({
+  userId,
+  initial,
+  onSaved,
+  onCompleted,
   detail,
   onClose,
   onIssued,
@@ -119,29 +128,38 @@ export default function SharedTicketEditor({
     dispenserTicketHeight + 34,
   );
   const dispenserOutputHeight = dispenserWidth + 14;
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
-  const [drafts, setDrafts] = useState<AiDraft[]>([]);
-  const [orientation, setOrientation] =
-    useState<DesignOrientation>("horizontal");
-  const [highlightedDraftNo, setHighlightedDraftNo] = useState<number>();
+  const [drafts, setDrafts] = useState<AiDraft[]>(initial?.drafts ?? []);
+  const [orientation, setOrientation] = useState<DesignOrientation>(
+    initial?.orientation ?? "horizontal",
+  );
+  const [highlightedDraftNo, setHighlightedDraftNo] = useState<
+    number | undefined
+  >(initial?.selectedNo);
   const [regenerationRemaining, setRegenerationRemaining] = useState<
     number | null | undefined
-  >();
+  >(initial?.regenerationRemaining);
   const [selected, setSelected] = useState<Pick<AiDraft, "design"> | null>(
-    null,
+    initial?.selected ?? null,
   );
   // "디자인 전체 보기"에서 고른 디자인 (AI 추천 3개 밖의 디자인도 고를 수 있다, 12/15)
-  const [pickedDesignId, setPickedDesignId] = useState<string | null>(null);
+  const [pickedDesignId, setPickedDesignId] = useState<string | null>(
+    initial?.pickedDesignId ?? null,
+  );
   const [browsing, setBrowsing] = useState(false);
-  const [mood, setMood] = useState("");
-  const [memo, setMemo] = useState("");
-  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>({});
+  const [mood, setMood] = useState(initial?.mood ?? "");
+  const [memo, setMemo] = useState(initial?.memo ?? "");
+  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>(
+    initial?.memoAppearance ?? {},
+  );
   const [memoAppearanceBeforeEdit, setMemoAppearanceBeforeEdit] =
     useState(memoAppearance);
   const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
   const [stickerDragging, setStickerDragging] = useState(false);
-  const [stickers, setStickers] = useState<StickerDraft[]>([]);
+  const [stickers, setStickers] = useState<StickerDraft[]>(
+    initial?.stickers ?? [],
+  );
   const [activeStickerIndex, setActiveStickerIndex] = useState<number>();
   const selectedStickerIndex =
     activeStickerIndex ?? (stickers.length ? stickers.length - 1 : undefined);
@@ -157,8 +175,10 @@ export default function SharedTicketEditor({
   // 사진을 고르면 분위기를 입력하는 동안 한 장씩 미리 올려 둔다. "초안 만들기"를 누른 뒤 기다리는 시간을 줄이기 위해서다.
   // 사진마다 올리기를 기억해, 사진을 더하거나 바꿔도 그대로인 사진은 다시 올리지 않는다
   const photoUploads = useRef(new Map<string, Promise<string>>());
-  const [stage, setStage] = useState<"decorate" | "memo" | "issue">("decorate");
-  const [memoBeforeEdit, setMemoBeforeEdit] = useState("");
+  const [stage, setStage] = useState<"decorate" | "memo" | "issue">(
+    initial?.stage ?? "decorate",
+  );
+  const [memoBeforeEdit, setMemoBeforeEdit] = useState(initial?.memo ?? "");
   const [issued, setIssued] = useState<IssuedTicketResponse | null>(null);
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
@@ -445,11 +465,42 @@ export default function SharedTicketEditor({
       onClose();
       return;
     }
-    Alert.alert("티켓 만들기를 그만할까요?", "초안은 다시 불러올 수 없어요.", [
-      { text: "이어서 만들기", style: "cancel" },
-      { text: "나가기", style: "destructive", onPress: onClose },
-    ]);
+    Alert.alert(
+      "티켓 만들기를 그만할까요?",
+      initial
+        ? "마지막 임시저장 이후 변경한 내용은 사라져요."
+        : "초안은 다시 불러올 수 없어요.",
+      [
+        { text: "이어서 만들기", style: "cancel" },
+        { text: "나가기", style: "destructive", onPress: onClose },
+      ],
+    );
   };
+
+  const saveProgress = () =>
+    run(async () => {
+      if (!selected || issued || stage === "issue") return;
+      await saveDraft(
+        userId,
+        {
+          groupId: detail.groupId,
+          sharedTicketId: detail.sharedTicketId,
+          date: detail.ticketDate,
+          drafts,
+          selectedNo: highlightedDraft.draftNo,
+          pickedDesignId,
+          regenerationRemaining,
+          orientation,
+          mood,
+          memo,
+          memoAppearance,
+          stickers,
+          stage,
+        },
+        photos,
+      );
+      onSaved();
+    }, "임시저장하지 못했어요.");
 
   const save = () =>
     run(async () => {
@@ -478,6 +529,7 @@ export default function SharedTicketEditor({
       });
       setPrinting(true);
       setIssued(result);
+      if (initial) onCompleted();
     }, "티켓을 저장하지 못했어요.");
 
   if (selected) {
@@ -520,6 +572,8 @@ export default function SharedTicketEditor({
       } else if (stage === "issue") setStage("decorate");
       else setSelected(null);
     };
+    const issuedPhotos =
+      issued && initial ? issued.photos.map((photo) => photo.url) : photos;
     const header = (
       <TicketHeader
         title={title}
@@ -530,14 +584,24 @@ export default function SharedTicketEditor({
         actions={
           !issued &&
           stage !== "issue" && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setStage("issue")}
-              disabled={busy || editingUnavailable}
-              style={styles.actionBox}
-            >
-              <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
-            </Pressable>
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void saveProgress()}
+                disabled={busy || editingUnavailable}
+                style={styles.actionBox}
+              >
+                <Text style={styles.headerAction}>임시저장</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setStage("issue")}
+                disabled={busy || editingUnavailable}
+                style={styles.actionBox}
+              >
+                <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
+              </Pressable>
+            </>
           )
         }
       />
@@ -766,7 +830,7 @@ export default function SharedTicketEditor({
                     <TicketRenderer
                       designId={dispenserDesignId}
                       stickers={stickers}
-                      photoUris={photos}
+                      photoUris={issuedPhotos}
                       values={values}
                       width={dispenserTicketHeight}
                       showPhotoLoading
@@ -782,7 +846,7 @@ export default function SharedTicketEditor({
                       <TicketRenderer
                         designId={dispenserDesignId}
                         stickers={stickers}
-                        photoUris={photos}
+                        photoUris={issuedPhotos}
                         values={values}
                         width={dispenserWidth}
                         showPhotoLoading
