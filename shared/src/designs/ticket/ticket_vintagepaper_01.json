@@ -1,6 +1,6 @@
 {
   "id": "ticket_vintagepaper_01",
-  "name": "ticket_vintage_paper1",
+  "name": "ticket_vintage_paper01",
   "category": "ticket",
   "orientation": "horizontal",
   "tags": ["맑음", "여행", "자연"],
@@ -48,7 +48,7 @@
       {
         "bind": "date",
         "x": 40,
-        "y": 343,
+        "y": 201,
         "w": 320,
         "h": 50,
         "font": "sans",
