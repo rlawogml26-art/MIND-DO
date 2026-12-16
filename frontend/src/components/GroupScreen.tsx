@@ -11,6 +11,7 @@ import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
   ErrorCode,
+  DESIGN_LAYOUTS,
   GROUP_ROLE_LEADER,
   type GroupDetailResponse,
   type InviteInfoResponse,
@@ -2199,6 +2200,11 @@ export default function GroupScreen({
       (slot) => slot.userId === selectedSlotUserId,
     )?.ticket;
     const ticketWidth = Math.min(360, windowWidth - 24);
+    const { w, h } = DESIGN_LAYOUTS.horizontal.ticket;
+    const emptyTicketSize = {
+      width: ticketWidth,
+      height: (ticketWidth * h) / w,
+    };
     return (
       <View style={styles.safe}>
         <TicketHeader
@@ -2265,10 +2271,7 @@ export default function GroupScreen({
                   onPress={() =>
                     void editPersonal(ticketDetail, ++requestVersion.current)
                   }
-                  style={[
-                    styles.emptyMemberTicketSlot,
-                    { width: ticketWidth, aspectRatio: 2.5 },
-                  ]}
+                  style={[styles.emptyMemberTicketSlot, emptyTicketSize]}
                 >
                   <Text style={styles.emptyMemberTicketText}>
                     {saved.some(
@@ -2279,12 +2282,7 @@ export default function GroupScreen({
                   </Text>
                 </Pressable>
               ) : (
-                <View
-                  style={[
-                    styles.emptyMemberTicketSlot,
-                    { width: ticketWidth, aspectRatio: 2.5 },
-                  ]}
-                >
+                <View style={[styles.emptyMemberTicketSlot, emptyTicketSize]}>
                   <Text style={styles.emptyMemberTicketText}>
                     아직 티켓을 만들지 않았어요
                   </Text>

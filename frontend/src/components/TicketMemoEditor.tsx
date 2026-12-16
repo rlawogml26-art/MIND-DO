@@ -242,6 +242,7 @@ export default function TicketMemoEditor({
     initial: number,
   ) => (
     <TicketEditorSlider
+      frameSync={false}
       label={label}
       min={limits.min}
       max={limits.max}

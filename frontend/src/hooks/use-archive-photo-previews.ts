@@ -13,10 +13,7 @@ export function useArchivePhotoPreviews(
   }>();
 
   useEffect(() => {
-    if (!key) {
-      setReady(undefined);
-      return;
-    }
+    if (!key) return;
 
     let active = true;
     async function prepare() {
