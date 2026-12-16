@@ -133,4 +133,3 @@ export async function restoreDraft(user: number, d: SavedDraft) {
   return { ...d, photos, stickers, selected };
 }
 export type RestoredDraft = Awaited<ReturnType<typeof restoreDraft>>;
-
