@@ -18,6 +18,7 @@ import {
 import { groupTicketPath } from "./BottomNavigation";
 import TicketRenderer from "./TicketRenderer";
 import { BRAND_PRIMARY } from "../lib/brand-color";
+import { useCanvasResumeKey } from "../hooks/use-canvas-resume-key";
 
 export function DraftButton({
   count,
@@ -26,6 +27,7 @@ export function DraftButton({
   count: number;
   onPress: () => void;
 }) {
+  const resumeKey = useCanvasResumeKey();
   return (
     <Pressable
       accessibilityRole="button"
@@ -33,7 +35,7 @@ export function DraftButton({
       style={styles.button}
       onPress={onPress}
     >
-      <Canvas style={{ width: 24, height: 24 }}>
+      <Canvas key={resumeKey} style={{ width: 24, height: 24 }}>
         <Path
           path={groupTicketPath}
           style="stroke"

@@ -55,6 +55,7 @@ import {
   useDisplayPhotos,
 } from "../lib/display-photos";
 import { createImageCache, loadImage } from "../lib/skia-image";
+import { useCanvasResumeKey } from "../hooks/use-canvas-resume-key";
 import { useStickerImages } from "../lib/sticker-images";
 import { bundledFontFamily, useTicketFonts } from "../lib/ticket-fonts";
 
@@ -377,6 +378,7 @@ export function ArchivePreview({
   cache: ReturnType<typeof createPreviewCache>;
   cacheKey: string;
 }) {
+  const resumeKey = useCanvasResumeKey();
   const [preview, setPreview] = useState(() => cache.get(cacheKey));
   useEffect(() => {
     if (preview) cache.put(cacheKey, preview);
@@ -389,7 +391,10 @@ export function ArchivePreview({
       />
     );
   return (
-    <Canvas style={{ width: props.width, height: preview.height }}>
+    <Canvas
+      key={resumeKey}
+      style={{ width: props.width, height: preview.height }}
+    >
       <Image
         image={preview.image}
         x={0}
@@ -413,6 +418,7 @@ function ScrollableMemo({
   scale: number;
   fonts: SkTypefaceFontProvider | null;
 }) {
+  const resumeKey = useCanvasResumeKey();
   const paragraph = useMemo(
     () => buildParagraph(op, false, fonts),
     [op, fonts],
@@ -436,7 +442,10 @@ function ScrollableMemo({
         height: box.h,
       }}
     >
-      <Canvas style={{ width: box.w, height: contentHeight * scale }}>
+      <Canvas
+        key={resumeKey}
+        style={{ width: box.w, height: contentHeight * scale }}
+      >
         <Group transform={[{ scale }]}>
           {outline && (
             <Paragraph paragraph={outline} x={0} y={0} width={op.style.w} />
@@ -462,6 +471,7 @@ function PreviewDrawing({
   // 같은 목록 항목의 다른 사진이 준비되어도 완성된 그림은 한 번만 합성한다.
   const [drawing] = useState(() => ({ children, width, height, onReady }));
   const [failed, setFailed] = useState(false);
+  const resumeKey = useCanvasResumeKey();
   useEffect(() => {
     let active = true;
     const scale = 2;
@@ -486,7 +496,9 @@ function PreviewDrawing({
   }, [drawing]);
   // 합성 전후에 캔버스를 교체하면 스크롤 중 빈 프레임이 보인다.
   return failed ? (
-    <Canvas style={{ width, height }}>{children}</Canvas>
+    <Canvas key={resumeKey} style={{ width, height }}>
+      {children}
+    </Canvas>
   ) : (
     <View style={[styles.photoStatus, { width, height }]}>
       <ActivityIndicator accessibilityLabel="티켓을 불러오는 중이에요." />
@@ -513,6 +525,7 @@ export default function TicketRenderer({
   onPreviewReady,
   snapshotRef,
 }: TicketRendererProps) {
+  const resumeKey = useCanvasResumeKey();
   const design = findDesign(designId);
   const photoCount = Math.min(
     Math.max(photoUris.length, 1),
@@ -780,6 +793,7 @@ export default function TicketRenderer({
   return (
     <View style={{ width, height }}>
       <Canvas
+        key={resumeKey}
         ref={snapshotRef ? canvasRef : undefined}
         style={{ width, height }}
         pointerEvents={canScrollMemo ? "none" : "auto"}
