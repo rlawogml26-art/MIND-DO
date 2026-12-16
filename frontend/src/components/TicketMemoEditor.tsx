@@ -9,7 +9,7 @@ import {
   type MemoStyle,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -174,7 +174,6 @@ type RangeKey =
   | "lineSpacing";
 
 export default function TicketMemoEditor({
-  header,
   designId,
   previewWidth,
   values,
@@ -185,7 +184,6 @@ export default function TicketMemoEditor({
   onAppearance,
   disabled,
 }: {
-  header: ReactNode;
   designId: string;
   previewWidth: number;
   values: TicketTextValues;
@@ -565,7 +563,6 @@ export default function TicketMemoEditor({
       style={styles.fill}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View style={styles.header}>{header}</View>
       <ScrollView
         ref={editorScroll}
         scrollEnabled
@@ -580,7 +577,6 @@ export default function TicketMemoEditor({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: { paddingTop: 12 },
   scrollLayout: { flexGrow: 1 },
   verticalMemoStage: {
     flexGrow: 0,

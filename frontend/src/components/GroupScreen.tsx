@@ -1,3 +1,11 @@
+import TicketHeader from "./TicketHeader";
+import DraftTickets, { DraftButton } from "./DraftTickets";
+import {
+  clearDraft,
+  readDrafts,
+  restoreDraft,
+  type RestoredDraft,
+} from "../lib/ticket-drafts";
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
@@ -130,6 +138,7 @@ type GroupScreenProps = {
 
 type Page =
   | "groups"
+  | "drafts"
   | "group"
   | "join"
   | "newGroup"
@@ -625,6 +634,53 @@ export default function GroupScreen({
   onInviteHandled,
 }: GroupScreenProps) {
   const [page, setPage] = useState<Page>("groups");
+  const [saved, setSaved] = useState(() => readDrafts(currentUserId));
+  const [fromDrafts, setFromDrafts] = useState(false);
+  const [initial, setInitial] = useState<RestoredDraft>();
+  const entries = saved.flatMap((d) => {
+    const group = groups.find((item) => item.id === String(d.groupId));
+    return group ? [{ draft: d, groupName: group.name }] : [];
+  });
+  function discardDraft(id: number) {
+    setSaved((old) => old.filter((d) => d.sharedTicketId !== id));
+    try {
+      clearDraft(currentUserId, id);
+    } catch {
+      Alert.alert("기기에 남은 임시저장 파일을 정리하지 못했어요.");
+    }
+  }
+  function resumeDate(date: string) {
+    const d = saved.find(
+      (item) =>
+        String(item.groupId) === selectedGroup?.id && item.date === date,
+    );
+    if (!d) return false;
+    void openSharedTicketMembers(d.sharedTicketId, undefined, true);
+    return true;
+  }
+  async function editPersonal(
+    detail: SharedTicketDetailResponse,
+    version: number,
+  ) {
+    const d = saved.find(
+      (item) =>
+        item.sharedTicketId === detail.sharedTicketId &&
+        item.groupId === detail.groupId,
+    );
+    try {
+      const value = d ? await restoreDraft(currentUserId, d) : undefined;
+      if (version !== requestVersion.current) return;
+      setFromDrafts(page === "drafts");
+      setInitial(value);
+      setPage("personalTicket");
+    } catch {
+      if (version === requestVersion.current)
+        Alert.alert(
+          "임시저장을 열지 못했어요",
+          "사진이나 스티커를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.",
+        );
+    }
+  }
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [popup, setPopup] = useState<Popup>("none");
   const [shareLink, setShareLink] = useState("");
@@ -1067,7 +1123,7 @@ export default function GroupScreen({
       requestVersion.current += 1;
       setSelectedGroupId(id);
       setPopup("none");
-      await openSharedTicketMembers(entry.sharedTicketId, onOpenHome);
+      await openSharedTicketMembers(entry.sharedTicketId, onOpenHome, true);
       return;
     }
     const version = ++requestVersion.current;
@@ -1086,7 +1142,7 @@ export default function GroupScreen({
         group.tickets.find((ticket) => ticket.date === entry.date)
           ?.sharedTicketId;
       if (sharedTicketId) {
-        await openSharedTicketMembers(sharedTicketId, onOpenHome);
+        await openSharedTicketMembers(sharedTicketId, onOpenHome, true);
       } else {
         startNewJoint(entry.date);
       }
@@ -1113,7 +1169,12 @@ export default function GroupScreen({
       onOpenHome();
       return;
     }
-    if (page === "newGroup" || page === "inviteLink" || page === "group") {
+    if (
+      page === "drafts" ||
+      page === "newGroup" ||
+      page === "inviteLink" ||
+      page === "group"
+    ) {
       setPage("groups");
       return;
     }
@@ -1302,6 +1363,7 @@ export default function GroupScreen({
     if (!selectedGroup || submitting.current) return;
     const date = getDate(jointDate);
     if (!date) return;
+    if (resumeDate(date)) return;
     const title = jointTitleSchema.safeParse(jointTitle);
     if (!title.success) {
       Alert.alert(
@@ -1375,7 +1437,10 @@ export default function GroupScreen({
     if (chosenIso > dateToday()) return;
     const formatted = fmtDate(chosenIso);
     if (datePickerTarget === "first") setFirstDate(formatted);
-    if (datePickerTarget === "joint") setJointDate(formatted);
+    if (datePickerTarget === "joint") {
+      setJointDate(formatted);
+      resumeDate(chosenIso);
+    }
     setDatePickerTarget(null);
   }
   function calendarDateIso(day: number) {
@@ -1451,6 +1516,7 @@ export default function GroupScreen({
   async function openSharedTicketMembers(
     sharedTicketId: number,
     onFailure?: () => void,
+    resume = false,
   ) {
     const version = ++requestVersion.current;
     setLoadingTicketVersion(version);
@@ -1459,10 +1525,39 @@ export default function GroupScreen({
       const detail = await getSharedTicketDetail(sharedTicketId);
       if (version !== requestVersion.current) return;
       setTicketDetail(detail);
+      const slot = detail.slots.find(
+        (item) => item.isCurrentMember && item.userId === currentUserId,
+      );
+      const hasDraft = saved.some(
+        (item) => item.sharedTicketId === detail.sharedTicketId,
+      );
+      if (hasDraft && slot?.ticket) discardDraft(detail.sharedTicketId);
+      setSelectedGroupId(String(detail.groupId));
       setSelectedSlotUserId(null);
       setJointDate(fmtDate(detail.ticketDate));
       setJointTitle(detail.title ?? "");
-      setPage("ticketMembers");
+      if (page !== "drafts") setPage("ticketMembers");
+      if (resume && hasDraft) {
+        if (page === "drafts" && !homeTicket) {
+          // 목록에서 바로 들어왔을 때도 뒤로 가면 그룹의 전체 티켓을 보여 준다.
+          void loadGroup(detail.groupId)
+            .then((group) => {
+              if (version === requestVersion.current) updateGroup(group);
+            })
+            .catch(() => {
+              if (version === requestVersion.current)
+                Alert.alert("그룹 목록을 갱신하지 못했어요.");
+            });
+        }
+        if (slot && !slot.ticket) await editPersonal(detail, version);
+        else
+          Alert.alert(
+            slot?.ticket
+              ? "이미 발권한 티켓이에요."
+              : "현재 초대된 티켓이 아니에요.",
+          );
+        return;
+      }
       if (detail.slots.some((slot) => !slot.isCurrentMember && slot.ticket)) {
         void getGroupDetail(detail.groupId).then(
           ({ myRole }) => {
@@ -1916,12 +2011,38 @@ export default function GroupScreen({
     );
   }
 
+  if (page === "drafts") {
+    return (
+      <View style={styles.safe}>
+        <TicketHeader
+          title="임시저장함"
+          backLabel="그룹 목록으로 돌아가기"
+          onBack={back}
+        />
+        <DraftTickets
+          entries={entries}
+          userId={currentUserId}
+          width={Math.min(372, windowWidth - 48)}
+          onOpen={(id) => void openSharedTicketMembers(id, undefined, true)}
+        />
+      </View>
+    );
+  }
   if (page === "personalTicket" && ticketDetail) {
     return (
       <SharedTicketEditor
+        userId={currentUserId}
+        initial={initial}
+        onSaved={() => {
+          setSaved(readDrafts(currentUserId));
+          setInitial(undefined);
+          if (homeTicket) onOpenHome();
+          else setPage("drafts");
+        }}
+        onCompleted={() => discardDraft(ticketDetail.sharedTicketId)}
         detail={ticketDetail}
         onOpenTodaysTickets={() => onOpenTodaysTickets(ticketDetail.ticketDate)}
-        onClose={() => setPage("ticketMembers")}
+        onClose={() => setPage(fromDrafts ? "drafts" : "ticketMembers")}
         onIssued={() => {
           const ticket = selectedGroup?.tickets.find(
             (entry) => entry.sharedTicketId === ticketDetail.sharedTicketId,
@@ -1944,24 +2065,17 @@ export default function GroupScreen({
   ) {
     return (
       <View style={styles.safe}>
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
-            onPress={() => {
-              if (homeTicket) back();
-              else {
-                requestVersion.current += 1;
-                setLoadingTicketVersion(undefined);
-              }
-            }}
-            style={styles.backBox}
-          >
-            <Text style={styles.backLabel}>‹</Text>
-          </Pressable>
-          <Text style={styles.detailHeaderTitle}>공동 티켓</Text>
-          <View style={styles.ellipsisBox} />
-        </View>
+        <TicketHeader
+          title="공동 티켓"
+          backLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
+          onBack={() => {
+            if (homeTicket) back();
+            else {
+              requestVersion.current += 1;
+              setLoadingTicketVersion(undefined);
+            }
+          }}
+        />
         <ActivityIndicator
           accessibilityLabel="공동 티켓을 불러오는 중이에요."
           style={styles.flex}
@@ -1977,22 +2091,11 @@ export default function GroupScreen({
     const ticketWidth = Math.min(360, windowWidth - 24);
     return (
       <View style={styles.safe}>
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              homeTicket ? "홈으로 돌아가기" : "그룹 티켓으로 돌아가기"
-            }
-            onPress={back}
-            style={styles.backBox}
-          >
-            <Text style={styles.backLabel}>‹</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={styles.detailHeaderTitle}>
-            {ticketDetail.groupName} 티켓
-          </Text>
-          <View style={styles.ellipsisBox} />
-        </View>
+        <TicketHeader
+          title="공동 티켓"
+          backLabel={homeTicket ? "홈으로 돌아가기" : "그룹 티켓으로 돌아가기"}
+          onBack={back}
+        />
         <ScrollView
           style={styles.flex}
           contentContainerStyle={styles.memberTicketContent}
@@ -2049,14 +2152,20 @@ export default function GroupScreen({
               ) : slot.userId === currentUserId && slot.isCurrentMember ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setPage("personalTicket")}
+                  onPress={() =>
+                    void editPersonal(ticketDetail, ++requestVersion.current)
+                  }
                   style={[
                     styles.emptyMemberTicketSlot,
                     { width: ticketWidth, aspectRatio: 2.5 },
                   ]}
                 >
                   <Text style={styles.emptyMemberTicketText}>
-                    내 티켓 만들기
+                    {saved.some(
+                      (d) => d.sharedTicketId === ticketDetail.sharedTicketId,
+                    )
+                      ? "임시저장 이어서 만들기"
+                      : "내 티켓 만들기"}
                   </Text>
                 </Pressable>
               ) : (
@@ -2136,16 +2245,22 @@ export default function GroupScreen({
                   resizeMode="contain"
                   accessibilityLabel="MEMO:RE 로고"
                 />
-                <View
-                  accessible
-                  accessibilityLabel="알림"
-                  style={styles.notificationButton}
-                >
-                  <View style={styles.bellIcon}>
-                    <View style={styles.bellHandle} />
-                    <View style={styles.bellBody} />
-                    <View style={styles.bellBase} />
-                    <View style={styles.bellClapper} />
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <DraftButton
+                    count={entries.length}
+                    onPress={() => setPage("drafts")}
+                  />
+                  <View
+                    accessible
+                    accessibilityLabel="알림"
+                    style={styles.notificationButton}
+                  >
+                    <View style={styles.bellIcon}>
+                      <View style={styles.bellHandle} />
+                      <View style={styles.bellBody} />
+                      <View style={styles.bellBase} />
+                      <View style={styles.bellClapper} />
+                    </View>
                   </View>
                 </View>
               </View>
@@ -2264,77 +2379,89 @@ export default function GroupScreen({
           </>
         ) : (
           <>
-            <View
-              style={[
-                styles.detailHeader,
-                isDetail && styles.groupDetailHeader,
-                (page === "newGroup" || page === "inviteLink") &&
-                  styles.newGroupHeader,
-                page === "kickSelect" && styles.memberManagementHeader,
-              ]}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="뒤로가기"
-                onPress={back}
+            {page === "newJoint" ||
+            page === "jointDone" ||
+            page === "duplicate" ||
+            page === "firstTicket" ? (
+              <TicketHeader
+                title="공동 티켓"
+                backLabel="뒤로가기"
+                onBack={back}
+              />
+            ) : (
+              <View
                 style={[
-                  styles.backBox,
-                  (isDetail || page === "newGroup" || page === "inviteLink") &&
-                    styles.groupDetailBackBox,
-                ]}
-              >
-                <Text style={styles.backLabel}>‹</Text>
-              </Pressable>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.detailHeaderTitle,
-                  (isDetail || page === "newGroup" || page === "inviteLink") &&
-                    styles.groupDetailHeaderTitle,
+                  styles.detailHeader,
+                  isDetail && styles.groupDetailHeader,
                   (page === "newGroup" || page === "inviteLink") &&
-                    styles.newGroupHeaderTitle,
-                  (page === "kickSelect" || page === "renameGroup") &&
-                    styles.memberManagementHeaderTitle,
+                    styles.newGroupHeader,
+                  page === "kickSelect" && styles.memberManagementHeader,
                 ]}
               >
-                {page === "newGroup"
-                  ? "새 그룹 만들기"
-                  : page === "inviteLink"
-                    ? "그룹 초대"
-                    : page === "renameGroup"
-                      ? "그룹 이름 변경"
-                      : page === "newJoint" || page === "jointDone"
-                        ? selectedGroup?.name || "그룹"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="뒤로가기"
+                  onPress={back}
+                  style={[
+                    styles.backBox,
+                    (isDetail ||
+                      page === "newGroup" ||
+                      page === "inviteLink") &&
+                      styles.groupDetailBackBox,
+                  ]}
+                >
+                  <Text style={styles.backLabel}>‹</Text>
+                </Pressable>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.detailHeaderTitle,
+                    (isDetail ||
+                      page === "newGroup" ||
+                      page === "inviteLink") &&
+                      styles.groupDetailHeaderTitle,
+                    (page === "newGroup" || page === "inviteLink") &&
+                      styles.newGroupHeaderTitle,
+                    (page === "kickSelect" || page === "renameGroup") &&
+                      styles.memberManagementHeaderTitle,
+                  ]}
+                >
+                  {page === "newGroup"
+                    ? "새 그룹 만들기"
+                    : page === "inviteLink"
+                      ? "그룹 초대"
+                      : page === "renameGroup"
+                        ? "그룹 이름 변경"
                         : page === "kickSelect"
                           ? "멤버 관리"
                           : ""}
-              </Text>
-              {isDetail && selectedGroup?.isDefault ? (
-                <View style={styles.ellipsisBox} />
-              ) : isDetail ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="그룹 더보기"
-                  onPress={() => {
-                    setPopup(popup === "more" ? "none" : "more");
-                  }}
-                  style={[styles.ellipsisBox, styles.groupDetailEllipsisBox]}
-                >
-                  <Text style={[styles.ellipsis, styles.groupDetailEllipsis]}>
-                    •••
-                  </Text>
-                </Pressable>
-              ) : (
-                <View
-                  style={[
-                    styles.ellipsisBox,
-                    (page === "newGroup" || page === "inviteLink") &&
-                      styles.newGroupHeaderSpacer,
-                  ]}
-                />
-              )}
-            </View>
-
+                </Text>
+                {isDetail && selectedGroup?.isDefault ? (
+                  <View style={styles.ellipsisBox} />
+                ) : isDetail ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="그룹 더보기"
+                    onPress={() => {
+                      setPopup(popup === "more" ? "none" : "more");
+                    }}
+                    style={[styles.ellipsisBox, styles.groupDetailEllipsisBox]}
+                  >
+                    <Text style={[styles.ellipsis, styles.groupDetailEllipsis]}>
+                      •••
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View
+                    style={[
+                      styles.ellipsisBox,
+                      (page === "newGroup" || page === "inviteLink") &&
+                        styles.newGroupHeaderSpacer,
+                    ]}
+                  />
+                )}
+              </View>
+            )}
             {isDetail && selectedGroup ? (
               <>
                 <ScrollView

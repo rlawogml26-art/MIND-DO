@@ -257,7 +257,11 @@ function AppContent() {
           </View>
         )}
         {groupOpen && (
-          <View style={groupOpenedFromHome ? styles.groupLayer : styles.screen}>
+          <View
+            style={
+              groupOpenedFromHome ? [styles.groupLayer, { top }] : styles.screen
+            }
+          >
             <GroupScreen
               onOpenTodaysTickets={(date) => {
                 setIssuedTickets({ date });
