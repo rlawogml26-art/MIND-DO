@@ -22,6 +22,7 @@ import TicketHeader from "./TicketHeader";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Easing,
@@ -169,6 +170,7 @@ export default function SharedTicketEditor({
       : stickers[selectedStickerIndex];
   const [recentStickerIds, setRecentStickerIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
+  const [draftGenerating, setDraftGenerating] = useState(false);
   const [draftLimitReached, setDraftLimitReached] = useState(false);
   const [editingUnavailable, setEditingUnavailable] = useState(false);
   const operation = useRef(false);
@@ -268,10 +270,15 @@ export default function SharedTicketEditor({
     return () => animation.stop();
   }, [issued, printProgress]);
 
-  async function run(action: () => Promise<void>, failure: string) {
+  async function run(
+    action: () => Promise<void>,
+    failure: string,
+    showDraftLoading = false,
+  ) {
     if (operation.current || editingUnavailable) return;
     operation.current = true;
     setBusy(true);
+    setDraftGenerating(showDraftLoading);
     try {
       await action();
     } catch (error: unknown) {
@@ -336,6 +343,7 @@ export default function SharedTicketEditor({
     } finally {
       operation.current = false;
       setBusy(false);
+      setDraftGenerating(false);
     }
   }
 
@@ -405,26 +413,30 @@ export default function SharedTicketEditor({
     }, "사진을 선택하지 못했어요.");
 
   const generate = (regenerate = false) =>
-    run(async () => {
-      if (draftLimitReached) return;
-      const keys = await uploadedPhotoKeys();
-      setPhotoKeys(keys);
-      const result = await createAiDrafts(detail.sharedTicketId, {
-        photoKeys: keys,
-        moodPrompt: mood,
-        orientation,
-        ...(regenerate
-          ? { regenerateFrom: drafts.map((draft) => draft.design.designId) }
-          : {}),
-      });
-      setDrafts(result.drafts);
-      setHighlightedDraftNo(undefined);
-      setPickedDesignId(null);
-      setRegenerationRemaining(
-        result.regeneration === null ? null : result.regeneration?.remaining,
-      );
-      setSelected(null);
-    }, "초안을 불러오지 못했어요.");
+    run(
+      async () => {
+        if (draftLimitReached) return;
+        const keys = await uploadedPhotoKeys();
+        setPhotoKeys(keys);
+        const result = await createAiDrafts(detail.sharedTicketId, {
+          photoKeys: keys,
+          moodPrompt: mood,
+          orientation,
+          ...(regenerate
+            ? { regenerateFrom: drafts.map((draft) => draft.design.designId) }
+            : {}),
+        });
+        setDrafts(result.drafts);
+        setHighlightedDraftNo(undefined);
+        setPickedDesignId(null);
+        setRegenerationRemaining(
+          result.regeneration === null ? null : result.regeneration?.remaining,
+        );
+        setSelected(null);
+      },
+      "초안을 불러오지 못했어요.",
+      true,
+    );
 
   const replacePhotoAt = (index: number) =>
     run(async () => {
@@ -1029,6 +1041,20 @@ export default function SharedTicketEditor({
               }
               onPress={() => void generate()}
             />
+            {draftGenerating && (
+              <View
+                style={styles.draftLoadingStatus}
+                accessibilityRole="progressbar"
+              >
+                <ActivityIndicator size="small" color={BRAND_PRIMARY} />
+                <Text
+                  style={styles.draftLoadingText}
+                  accessibilityLiveRegion="polite"
+                >
+                  티켓 초안을 만들고 있어요
+                </Text>
+              </View>
+            )}
           </>
         )}
         {highlightedDraft && (
@@ -1126,7 +1152,6 @@ export default function SharedTicketEditor({
             </Pressable>
           </View>
         )}
-        {busy && <Text accessibilityLiveRegion="polite">처리 중이에요.</Text>}
         {browsing && (
           <DesignBrowser
             orientation={orientation}
@@ -1299,6 +1324,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 14,
+  },
+  draftLoadingStatus: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: BRAND_PRIMARY,
+    backgroundColor: "#EEF3FF",
+    gap: 12,
+  },
+  draftLoadingText: {
+    color: BRAND_PRIMARY,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
   },
   heading: { color: ink, fontSize: 16, fontWeight: "600" },
   progress: { flexDirection: "row", gap: 8 },
