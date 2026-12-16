@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["밤", "레트로", "감성"],
   "mainColor": "#414142",
+  "stickerPack": "cinema-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

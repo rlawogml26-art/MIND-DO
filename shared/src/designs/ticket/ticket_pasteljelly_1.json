@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["귀여움", "활기참", "설렘"],
   "mainColor": "#A0CFFD",
+  "stickerPack": "pastel-jelly-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28

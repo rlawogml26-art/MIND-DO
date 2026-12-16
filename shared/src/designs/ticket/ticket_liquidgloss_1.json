@@ -5,6 +5,7 @@
   "orientation": "horizontal",
   "tags": ["맑음", "귀여움", "활기참", "축하"],
   "mainColor": "#FDE64D",
+  "stickerPack": "pastel-3d-v1",
   "shape": {
     "cornerRadius": 24,
     "notchRadius": 28
