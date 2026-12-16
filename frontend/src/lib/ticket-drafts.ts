@@ -124,11 +124,13 @@ export async function restoreDraft(user: number, d: SavedDraft) {
     ? { design: { ...highlighted.design, designId: d.pickedDesignId } }
     : highlighted;
   const items = d.stickers.length ? (await loadStickerCatalog()).items : [];
-  const stickers = d.stickers.map((s) => {
+  const stickers = d.stickers.flatMap((s) => {
     const product = items.find((item) => item.id === s.stickerId);
-    if (!product) throw new Error("Missing sticker");
-    return { ...s, name: product.name, previewUrl: product.previewUrl };
+    return product
+      ? [{ ...s, name: product.name, previewUrl: product.previewUrl }]
+      : [];
   });
   return { ...d, photos, stickers, selected };
 }
 export type RestoredDraft = Awaited<ReturnType<typeof restoreDraft>>;
+
