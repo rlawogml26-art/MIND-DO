@@ -245,4 +245,3 @@ const styles = StyleSheet.create({
   deleteText: { fontSize: 14, fontWeight: "600", color: "#B54747" },
   empty: { textAlign: "center", paddingVertical: 72, color: "#686F7E" },
 });
-
