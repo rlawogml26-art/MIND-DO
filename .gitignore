@@ -65,6 +65,24 @@ web_modules/
 # Yarn Integrity file
 .yarn-integrity
 
+# AWS credentials
+.aws/
+
+# Private keys
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+
+# Public RDS certificate
+!deploy/certs/rds-global-bundle.pem
+
+# Local credentials
+credentials.json
+service-account*.json
+
 # dotenv environment variable files
 .env
 .env.*
