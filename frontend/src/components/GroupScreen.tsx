@@ -1,3 +1,4 @@
+import TicketHeader from "./TicketHeader";
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import {
@@ -1944,24 +1945,17 @@ export default function GroupScreen({
   ) {
     return (
       <View style={styles.safe}>
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
-            onPress={() => {
-              if (homeTicket) back();
-              else {
-                requestVersion.current += 1;
-                setLoadingTicketVersion(undefined);
-              }
-            }}
-            style={styles.backBox}
-          >
-            <Text style={styles.backLabel}>‹</Text>
-          </Pressable>
-          <Text style={styles.detailHeaderTitle}>공동 티켓</Text>
-          <View style={styles.ellipsisBox} />
-        </View>
+        <TicketHeader
+          title="공동 티켓"
+          backLabel={homeTicket ? "홈으로 돌아가기" : "뒤로 가기"}
+          onBack={() => {
+            if (homeTicket) back();
+            else {
+              requestVersion.current += 1;
+              setLoadingTicketVersion(undefined);
+            }
+          }}
+        />
         <ActivityIndicator
           accessibilityLabel="공동 티켓을 불러오는 중이에요."
           style={styles.flex}
@@ -1977,22 +1971,11 @@ export default function GroupScreen({
     const ticketWidth = Math.min(360, windowWidth - 24);
     return (
       <View style={styles.safe}>
-        <View style={styles.detailHeader}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              homeTicket ? "홈으로 돌아가기" : "그룹 티켓으로 돌아가기"
-            }
-            onPress={back}
-            style={styles.backBox}
-          >
-            <Text style={styles.backLabel}>‹</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={styles.detailHeaderTitle}>
-            {ticketDetail.groupName} 티켓
-          </Text>
-          <View style={styles.ellipsisBox} />
-        </View>
+        <TicketHeader
+          title="공동 티켓"
+          backLabel={homeTicket ? "홈으로 돌아가기" : "그룹 티켓으로 돌아가기"}
+          onBack={back}
+        />
         <ScrollView
           style={styles.flex}
           contentContainerStyle={styles.memberTicketContent}
@@ -2264,77 +2247,89 @@ export default function GroupScreen({
           </>
         ) : (
           <>
-            <View
-              style={[
-                styles.detailHeader,
-                isDetail && styles.groupDetailHeader,
-                (page === "newGroup" || page === "inviteLink") &&
-                  styles.newGroupHeader,
-                page === "kickSelect" && styles.memberManagementHeader,
-              ]}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="뒤로가기"
-                onPress={back}
+            {page === "newJoint" ||
+            page === "jointDone" ||
+            page === "duplicate" ||
+            page === "firstTicket" ? (
+              <TicketHeader
+                title="공동 티켓"
+                backLabel="뒤로가기"
+                onBack={back}
+              />
+            ) : (
+              <View
                 style={[
-                  styles.backBox,
-                  (isDetail || page === "newGroup" || page === "inviteLink") &&
-                    styles.groupDetailBackBox,
-                ]}
-              >
-                <Text style={styles.backLabel}>‹</Text>
-              </Pressable>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.detailHeaderTitle,
-                  (isDetail || page === "newGroup" || page === "inviteLink") &&
-                    styles.groupDetailHeaderTitle,
+                  styles.detailHeader,
+                  isDetail && styles.groupDetailHeader,
                   (page === "newGroup" || page === "inviteLink") &&
-                    styles.newGroupHeaderTitle,
-                  (page === "kickSelect" || page === "renameGroup") &&
-                    styles.memberManagementHeaderTitle,
+                    styles.newGroupHeader,
+                  page === "kickSelect" && styles.memberManagementHeader,
                 ]}
               >
-                {page === "newGroup"
-                  ? "새 그룹 만들기"
-                  : page === "inviteLink"
-                    ? "그룹 초대"
-                    : page === "renameGroup"
-                      ? "그룹 이름 변경"
-                      : page === "newJoint" || page === "jointDone"
-                        ? selectedGroup?.name || "그룹"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="뒤로가기"
+                  onPress={back}
+                  style={[
+                    styles.backBox,
+                    (isDetail ||
+                      page === "newGroup" ||
+                      page === "inviteLink") &&
+                      styles.groupDetailBackBox,
+                  ]}
+                >
+                  <Text style={styles.backLabel}>‹</Text>
+                </Pressable>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.detailHeaderTitle,
+                    (isDetail ||
+                      page === "newGroup" ||
+                      page === "inviteLink") &&
+                      styles.groupDetailHeaderTitle,
+                    (page === "newGroup" || page === "inviteLink") &&
+                      styles.newGroupHeaderTitle,
+                    (page === "kickSelect" || page === "renameGroup") &&
+                      styles.memberManagementHeaderTitle,
+                  ]}
+                >
+                  {page === "newGroup"
+                    ? "새 그룹 만들기"
+                    : page === "inviteLink"
+                      ? "그룹 초대"
+                      : page === "renameGroup"
+                        ? "그룹 이름 변경"
                         : page === "kickSelect"
                           ? "멤버 관리"
                           : ""}
-              </Text>
-              {isDetail && selectedGroup?.isDefault ? (
-                <View style={styles.ellipsisBox} />
-              ) : isDetail ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="그룹 더보기"
-                  onPress={() => {
-                    setPopup(popup === "more" ? "none" : "more");
-                  }}
-                  style={[styles.ellipsisBox, styles.groupDetailEllipsisBox]}
-                >
-                  <Text style={[styles.ellipsis, styles.groupDetailEllipsis]}>
-                    •••
-                  </Text>
-                </Pressable>
-              ) : (
-                <View
-                  style={[
-                    styles.ellipsisBox,
-                    (page === "newGroup" || page === "inviteLink") &&
-                      styles.newGroupHeaderSpacer,
-                  ]}
-                />
-              )}
-            </View>
-
+                </Text>
+                {isDetail && selectedGroup?.isDefault ? (
+                  <View style={styles.ellipsisBox} />
+                ) : isDetail ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="그룹 더보기"
+                    onPress={() => {
+                      setPopup(popup === "more" ? "none" : "more");
+                    }}
+                    style={[styles.ellipsisBox, styles.groupDetailEllipsisBox]}
+                  >
+                    <Text style={[styles.ellipsis, styles.groupDetailEllipsis]}>
+                      •••
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View
+                    style={[
+                      styles.ellipsisBox,
+                      (page === "newGroup" || page === "inviteLink") &&
+                        styles.newGroupHeaderSpacer,
+                    ]}
+                  />
+                )}
+              </View>
+            )}
             {isDetail && selectedGroup ? (
               <>
                 <ScrollView
