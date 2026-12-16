@@ -303,7 +303,7 @@ export default function StoreScreen({
                 </Pressable>
               </View>
               <View style={styles.fontRow}>
-                {fontProducts.map((font) => (
+                {fontProducts.slice(0, 2).map((font) => (
                   <Pressable
                     key={font.family}
                     onPress={() => openProduct(font)}

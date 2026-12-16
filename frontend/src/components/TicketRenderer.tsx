@@ -85,6 +85,8 @@ type TicketRendererProps = {
   scrollMemo?: boolean;
   // 넓은 미리보기에서는 로딩·실패 안내 문구도 표시한다.
   showPhotoLoading?: boolean;
+  // 발권 연출 중에는 준비 로딩 UI 없이 티켓이 준비된 뒤 표시한다.
+  hideLoadingIndicator?: boolean;
   preparedPhotoUris?: (string | null)[];
   onPreviewReady?: (image: SkImage, height: number) => void;
   snapshotRef?: Ref<() => Promise<Uint8Array | null>>;
@@ -506,6 +508,7 @@ export default function TicketRenderer({
   memoStyle,
   scrollMemo = false,
   showPhotoLoading = false,
+  hideLoadingIndicator = false,
   preparedPhotoUris,
   onPreviewReady,
   snapshotRef,
@@ -661,14 +664,14 @@ export default function TicketRenderer({
   ) {
     return (
       <View style={[styles.photoStatus, { width, height: shownH * scale }]}>
-        {!failed && (
+        {!failed && !hideLoadingIndicator && (
           <ActivityIndicator
             accessibilityLabel={
               showPhotoLoading ? undefined : "티켓을 불러오는 중이에요."
             }
           />
         )}
-        {showPhotoLoading && (
+        {showPhotoLoading && !hideLoadingIndicator && (
           <Text accessibilityLiveRegion="polite">
             {failed
               ? "티켓 이미지를 불러오지 못했어요."
