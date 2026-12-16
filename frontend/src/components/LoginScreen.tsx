@@ -277,7 +277,12 @@ export default function LoginScreen({ onLoggedIn }: LoginScreenProps) {
               returnKeyType="done"
               onSubmitEditing={tryLogin}
             />
-            <View style={styles.loginMessageSlot}>
+            <View
+              style={[
+                styles.loginMessageSlot,
+                hasError && styles.loginMessageSlotError,
+              ]}
+            >
               {hasError && (
                 <Text accessibilityRole="alert" style={styles.errorText}>
                   이메일 주소와 비밀번호를 확인해 주세요.
@@ -470,12 +475,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   loginMessageSlot: { height: 12, marginTop: 4 },
+  loginMessageSlotError: { height: 26, marginTop: 5, paddingBottom: 4 },
   errorText: { color: color.coral, fontSize: 11, lineHeight: 16 },
   forgotLink: {
     color: color.blue,
     fontSize: 12,
     lineHeight: 17,
     fontWeight: "600",
+    marginTop: 3,
   },
   primaryButton: {
     minWidth: 106,
