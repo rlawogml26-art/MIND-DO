@@ -1,5 +1,6 @@
 import TicketHeader from "./TicketHeader";
 import DraftTickets, { DraftButton } from "./DraftTickets";
+import { coralAccent } from "./TicketStickerEditor";
 import {
   clearDraft,
   readDrafts,
@@ -637,6 +638,8 @@ export default function GroupScreen({
 }: GroupScreenProps) {
   const [page, setPage] = useState<Page>("groups");
   const [saved, setSaved] = useState(() => readDrafts(currentUserId));
+  const [draftSelectionMode, setDraftSelectionMode] = useState(false);
+  const [selectedDraftIds, setSelectedDraftIds] = useState<number[]>([]);
   const [fromDrafts, setFromDrafts] = useState(false);
   const [initial, setInitial] = useState<RestoredDraft>();
   const entries = saved.flatMap((d) => {
@@ -650,6 +653,36 @@ export default function GroupScreen({
     } catch {
       Alert.alert("기기에 남은 임시저장 파일을 정리하지 못했어요.");
     }
+  }
+  function cancelDraftSelection() {
+    setDraftSelectionMode(false);
+    setSelectedDraftIds([]);
+  }
+  function toggleDraftSelection(id: number) {
+    setSelectedDraftIds((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  }
+  function deleteSelectedDrafts() {
+    if (selectedDraftIds.length === 0) return;
+    const ids = [...selectedDraftIds];
+    Alert.alert(
+      `임시저장 ${ids.length}개를 삭제할까요?`,
+      "저장된 사진과 편집 내용도 기기에서 삭제돼요.",
+      [
+        { text: "취소", style: "cancel" },
+        {
+          text: "삭제",
+          style: "destructive",
+          onPress: () => {
+            ids.forEach(discardDraft);
+            cancelDraftSelection();
+          },
+        },
+      ],
+    );
   }
   function resumeDate(date: string) {
     const d = saved.find(
@@ -1191,6 +1224,10 @@ export default function GroupScreen({
       page === "inviteLink" ||
       page === "group"
     ) {
+      if (page === "drafts" && draftSelectionMode) {
+        cancelDraftSelection();
+        return;
+      }
       setPage("groups");
       return;
     }
@@ -2034,13 +2071,69 @@ export default function GroupScreen({
           title="임시저장함"
           backLabel="그룹 목록으로 돌아가기"
           onBack={back}
+          actions={
+            draftSelectionMode ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={cancelDraftSelection}
+                  hitSlop={8}
+                >
+                  <Text style={styles.draftHeaderAction}>취소</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: selectedDraftIds.length === 0,
+                  }}
+                  disabled={selectedDraftIds.length === 0}
+                  onPress={deleteSelectedDrafts}
+                  hitSlop={8}
+                >
+                  <Text
+                    style={[
+                      styles.draftHeaderAction,
+                      styles.draftHeaderDelete,
+                      selectedDraftIds.length === 0 &&
+                        styles.draftHeaderDisabled,
+                    ]}
+                  >
+                    삭제
+                    {selectedDraftIds.length
+                      ? ` (${selectedDraftIds.length})`
+                      : ""}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: entries.length === 0 }}
+                disabled={entries.length === 0}
+                onPress={() => setDraftSelectionMode(true)}
+                hitSlop={8}
+              >
+                <Text
+                  style={[
+                    styles.draftHeaderAction,
+                    styles.draftHeaderDelete,
+                    entries.length === 0 && styles.draftHeaderDisabled,
+                  ]}
+                >
+                  삭제
+                </Text>
+              </Pressable>
+            )
+          }
         />
         <DraftTickets
           entries={entries}
           userId={currentUserId}
           width={Math.min(372, windowWidth - 48)}
           onOpen={(id) => void openSharedTicketMembers(id, undefined, true)}
-          onDelete={discardDraft}
+          selectionMode={draftSelectionMode}
+          selectedIds={selectedDraftIds}
+          onToggleSelection={toggleDraftSelection}
         />
       </View>
     );
@@ -3769,6 +3862,9 @@ export default function GroupScreen({
 }
 
 const styles = StyleSheet.create({
+  draftHeaderAction: { fontSize: 15, fontWeight: "600", color: "#252B45" },
+  draftHeaderDelete: { color: coralAccent },
+  draftHeaderDisabled: { opacity: 0.45 },
   jointCreateContent: { width: "100%", gap: 28 },
   jointTicketStub: {
     alignSelf: "center",

@@ -1,9 +1,7 @@
-import { sharedTicketTextValues } from "../lib/ticket-text-values";
 import { Canvas, Path } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -60,7 +58,9 @@ type Props = {
   userId: number;
   width: number;
   onOpen: (id: number) => void;
-  onDelete: (id: number) => void;
+  selectionMode: boolean;
+  selectedIds: number[];
+  onToggleSelection: (id: number) => void;
 };
 type Preview = { ticket: RestoredDraft; values: TicketTextValues };
 
@@ -73,7 +73,12 @@ async function preview(userId: number, draft: SavedDraft): Promise<Preview> {
     throw new Error("Draft unavailable");
   return {
     ticket: await restoreDraft(userId, draft),
-    values: sharedTicketTextValues(detail),
+    values: {
+      title: detail.title,
+      date: detail.ticketDate,
+      groupName: detail.groupName,
+      participants: detail.slots.map((item) => item.name),
+    },
   };
 }
 
@@ -82,9 +87,12 @@ function DraftCard({
   userId,
   width,
   onOpen,
-  onDelete,
+  selectionMode,
+  selectedIds,
+  onToggleSelection,
 }: Props & { entry: Entry }) {
   const { draft, groupName } = entry;
+  const selected = selectedIds.includes(draft.sharedTicketId);
   const [item, setItem] = useState<Preview | null>();
   useEffect(() => {
     let active = true;
@@ -104,15 +112,28 @@ function DraftCard({
     <View style={[styles.card, { width }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${groupName} ${draft.date} 임시저장 이어서 만들기`}
-        onPress={() => onOpen(draft.sharedTicketId)}
+        accessibilityLabel={
+          selectionMode
+            ? `${groupName} ${draft.date} 임시저장 ${selected ? "선택됨" : "선택"}`
+            : `${groupName} ${draft.date} 임시저장 이어서 만들기`
+        }
+        accessibilityState={selectionMode ? { selected } : undefined}
+        onPress={() =>
+          selectionMode
+            ? onToggleSelection(draft.sharedTicketId)
+            : onOpen(draft.sharedTicketId)
+        }
         style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
       >
-        <View style={styles.row}>
+        <View style={[styles.row, styles.groupRow]}>
           <Text style={styles.name} numberOfLines={1}>
             {groupName}
           </Text>
-          <Text style={styles.date}>{draft.date.replaceAll("-", ".")}</Text>
+          {selectionMode && (
+            <View style={[styles.check, selected && styles.checkSelected]}>
+              {selected && <Text style={styles.checkmark}>✓</Text>}
+            </View>
+          )}
         </View>
         <View style={styles.ticket}>
           {item ? (
@@ -131,33 +152,12 @@ function DraftCard({
             <ActivityIndicator color={BRAND_PRIMARY} />
           )}
         </View>
-        <View style={styles.row}>
+        <View style={styles.footer}>
           <Text style={styles.date}>
             {draft.stage === "memo" ? "뒷면 메모" : "앞면 꾸미기"}
           </Text>
           <Text style={styles.resume}>이어서 만들기 ›</Text>
         </View>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${groupName} ${draft.date} 임시저장 삭제`}
-        onPress={() =>
-          Alert.alert(
-            "임시저장을 삭제할까요?",
-            "저장된 사진과 편집 내용도 기기에서 삭제돼요.",
-            [
-              { text: "취소", style: "cancel" },
-              {
-                text: "삭제",
-                style: "destructive",
-                onPress: () => onDelete(draft.sharedTicketId),
-              },
-            ],
-          )
-        }
-        style={({ pressed }) => [styles.delete, { opacity: pressed ? 0.6 : 1 }]}
-      >
-        <Text style={styles.deleteText}>삭제</Text>
       </Pressable>
     </View>
   );
@@ -218,8 +218,8 @@ const styles = StyleSheet.create({
   list: { flexGrow: 1, paddingBottom: 36 },
   card: {
     alignSelf: "center",
-    gap: 12,
-    paddingVertical: 20,
+    gap: 8,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#DDE1E8",
   },
@@ -228,6 +228,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
+  },
+  groupRow: { marginBottom: 8 },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    paddingHorizontal: 2,
+    minHeight: 36,
   },
   ticket: {
     width: "100%",
@@ -241,7 +250,21 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: "600", color: ink, flexShrink: 1 },
   date: { fontSize: 13, color: "#686F7E" },
   resume: { fontSize: 14, fontWeight: "600", color: BRAND_PRIMARY },
-  delete: { alignSelf: "flex-end", paddingVertical: 8, paddingHorizontal: 4 },
-  deleteText: { fontSize: 14, fontWeight: "600", color: "#B54747" },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: "#A8AFBC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkSelected: { backgroundColor: BRAND_PRIMARY, borderColor: BRAND_PRIMARY },
+  checkmark: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 18,
+  },
   empty: { textAlign: "center", paddingVertical: 72, color: "#686F7E" },
 });
