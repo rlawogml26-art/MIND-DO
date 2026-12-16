@@ -769,7 +769,7 @@ export default function SharedTicketEditor({
             designId={selected.design.designId}
             previewWidth={ticketPreviewWidth(
               selected.design.designId,
-              dispenserWidth,
+              Math.min(342, width - 48),
             )}
             values={values}
             date={detail.ticketDate}
