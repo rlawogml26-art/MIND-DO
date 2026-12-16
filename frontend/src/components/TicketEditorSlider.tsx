@@ -12,7 +12,7 @@ function clampTrackX(trackX: number, width: number) {
 export default function TicketEditorSlider({
   label,
   value: committedValue,
-  frameSync = false,
+  frameSync = true,
   min,
   max,
   onChange,
