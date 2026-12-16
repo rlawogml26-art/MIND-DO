@@ -263,6 +263,7 @@ function AppContent() {
             }
           >
             <GroupScreen
+              onOpenGroups={openGroups}
               onOpenTodaysTickets={(date) => {
                 setIssuedTickets({ date });
                 setHomeTicket(null);

@@ -500,7 +500,6 @@ export default function SharedTicketEditor({
         photos,
       );
       onSaved();
-      Alert.alert("임시저장됐어요", undefined, [{ text: "확인" }]);
     }, "임시저장하지 못했어요.");
 
   const save = () =>

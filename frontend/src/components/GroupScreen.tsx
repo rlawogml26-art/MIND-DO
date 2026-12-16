@@ -119,6 +119,7 @@ const AUTO_REFRESH_MS = 5000;
 
 type GroupScreenProps = {
   onOpenHome: () => void;
+  onOpenGroups: () => void;
   onOpenTodaysTickets: (date: string) => void;
   onOpenStore: () => void;
   onOpenMy: () => void;
@@ -622,6 +623,7 @@ function renderParticipantPicker({
 
 export default function GroupScreen({
   onOpenHome,
+  onOpenGroups,
   onOpenTodaysTickets,
   onOpenMy,
   onOpenStore,
@@ -2036,8 +2038,8 @@ export default function GroupScreen({
         onSaved={() => {
           setSaved(readDrafts(currentUserId));
           setInitial(undefined);
-          if (homeTicket) onOpenHome();
-          else setPage("drafts");
+          if (homeTicket) onOpenGroups();
+          setPage("drafts");
         }}
         onCompleted={() => discardDraft(ticketDetail.sharedTicketId)}
         detail={ticketDetail}
