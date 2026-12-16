@@ -91,17 +91,7 @@ const TicketZoom = forwardRef<TicketZoomRef, Props>(function TicketZoom(
     [],
   );
 
-  useEffect(() => {
-    if (!enabled) resetZoom();
-    // resetZoom is intentionally not a dependency: enabled changes only on tab switches.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
-
-  useEffect(() => {
-    setPan(currentPan.current.x, currentPan.current.y, currentScale.current);
-  }, [setPan]);
-
-  const resetZoom = () => {
+  const resetZoom = useCallback(() => {
     currentScale.current = 1;
     zoomScale.value = 1;
     currentPan.current = { x: 0, y: 0 };
@@ -120,7 +110,15 @@ const TicketZoom = forwardRef<TicketZoomRef, Props>(function TicketZoom(
         stiffness: 220,
       }),
     ]).start();
-  };
+  }, [pan, scale, zoomScale]);
+
+  useEffect(() => {
+    if (!enabled) resetZoom();
+  }, [enabled, resetZoom]);
+
+  useEffect(() => {
+    setPan(currentPan.current.x, currentPan.current.y, currentScale.current);
+  }, [setPan]);
 
   const responder = useMemo(
     () =>
