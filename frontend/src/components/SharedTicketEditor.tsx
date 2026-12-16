@@ -17,7 +17,7 @@ import {
   type MemoStyle,
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
-import { Image as ExpoImage } from "expo-image";
+import TicketHeader from "./TicketHeader";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -57,7 +57,6 @@ import TicketStickerEditor, {
   type StickerDraft,
 } from "./TicketStickerEditor";
 import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
-import editorBackIcon from "../../assets/images/ticket-editor-back.svg";
 import { sharedTicketTextValues } from "../lib/ticket-text-values";
 const dispenserOutputPadding = 8;
 const verticalTicket = DESIGN_LAYOUTS.vertical.ticket;
@@ -522,43 +521,33 @@ export default function SharedTicketEditor({
       else setSelected(null);
     };
     const header = (
-      <View
-        style={[styles.assemblyHeader, stage === "memo" && styles.memoHeader]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={stage === "memo" && !issued ? "취소" : "뒤로가기"}
-          onPress={back}
-          disabled={busy || printing}
-          style={styles.assemblyLeft}
-        >
-          {stage === "memo" && !issued ? (
-            <Text style={styles.headerAction}>취소</Text>
-          ) : (
-            <ExpoImage source={editorBackIcon} style={styles.editorBackIcon} />
-          )}
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.assemblyTitle}>
-          {title}
-        </Text>
-        {!issued && stage !== "issue" && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setStage("issue")}
-            disabled={busy || editingUnavailable}
-            style={styles.assemblyRight}
-          >
-            <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
-          </Pressable>
-        )}
-      </View>
+      <TicketHeader
+        title={title}
+        backLabel={stage === "memo" ? "취소" : "뒤로가기"}
+        cancel={stage === "memo"}
+        onBack={back}
+        disabled={busy || printing}
+        actions={
+          !issued &&
+          stage !== "issue" && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setStage("issue")}
+              disabled={busy || editingUnavailable}
+              style={styles.actionBox}
+            >
+              <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
+            </Pressable>
+          )
+        }
+      />
     );
 
     if (stage === "decorate") {
       return (
         <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+          {header}
           <View style={[styles.assembly, styles.decorateHeader]}>
-            {header}
             <View style={styles.faceTabs}>
               <TicketEditorTab
                 label="앞면"
@@ -711,8 +700,8 @@ export default function SharedTicketEditor({
     if (stage === "memo") {
       return (
         <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+          {header}
           <TicketMemoEditor
-            header={header}
             designId={selected.design.designId}
             previewWidth={ticketPreviewWidth(
               selected.design.designId,
@@ -732,8 +721,8 @@ export default function SharedTicketEditor({
 
     return (
       <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+        {header}
         <ScrollView contentContainerStyle={styles.assembly}>
-          {header}
           <View style={styles.dispenserScreen}>
             <View style={[styles.dispenser, { width: dispenserWidth }]}>
               <View
@@ -841,25 +830,16 @@ export default function SharedTicketEditor({
 
   return (
     <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+      <TicketHeader
+        title={detail.ticketDate.replaceAll("-", ".")}
+        backLabel="공동 티켓으로 돌아가기"
+        disabled={busy}
+        onBack={closeEditor}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="공동 티켓으로 돌아가기"
-            disabled={busy}
-            hitSlop={8}
-            onPress={closeEditor}
-            style={styles.backButton}
-          >
-            <Text style={styles.backIcon}>‹</Text>
-          </Pressable>
-          <Text style={styles.date}>
-            {detail.ticketDate.replaceAll("-", ".")}
-          </Text>
-        </View>
         <Text accessibilityRole="header" style={styles.heading}>
           내 티켓 만들기
         </Text>
@@ -1162,29 +1142,7 @@ const styles = StyleSheet.create({
   decorateHeader: { paddingBottom: 0 },
   decorateTools: { flex: 1, paddingTop: 16 },
   stickerTools: { gap: 8, paddingTop: 8, paddingBottom: 12 },
-  memoHeader: { marginHorizontal: 24 },
-  editorBackIcon: { marginLeft: 8, width: 7.8, height: 13.8 },
-  assemblyHeader: {
-    height: 54,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  assemblyTitle: { color: "#282B33", fontSize: 16, fontWeight: "500" },
-  assemblyLeft: {
-    position: "absolute",
-    left: 0,
-    minWidth: 40,
-    height: 44,
-    justifyContent: "center",
-  },
-  assemblyRight: {
-    position: "absolute",
-    right: 0,
-    minWidth: 40,
-    height: 44,
-    justifyContent: "center",
-    alignItems: "flex-end",
-  },
+  actionBox: { height: 44, justifyContent: "center" },
   headerAction: { color: "#282B33", fontSize: 14, fontWeight: "500" },
   blueText: { color: BRAND_PRIMARY },
   faceTabs: {
@@ -1272,23 +1230,12 @@ const styles = StyleSheet.create({
   },
   issueCompleteButton: { minWidth: 167 },
   issueButtonPending: { opacity: 0.5 },
-  content: { paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
-  header: {
-    height: 48,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
+  content: {
+    paddingTop: 20,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 14,
   },
-  backButton: {
-    position: "absolute",
-    left: 0,
-    height: 44,
-    minWidth: 40,
-    justifyContent: "center",
-    zIndex: 1,
-  },
-  backIcon: { color: ink, fontSize: 27 },
-  date: { color: ink, fontSize: 15, fontWeight: "600" },
   heading: { color: ink, fontSize: 16, fontWeight: "600" },
   progress: { flexDirection: "row", gap: 8 },
   progressSegment: {
