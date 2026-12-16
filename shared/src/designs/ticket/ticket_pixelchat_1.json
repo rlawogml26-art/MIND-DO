@@ -218,9 +218,9 @@
     "image": "back.webp",
     "memo": {
       "x": 280,
-      "y": 160,
+      "y": 175,
       "w": 1440,
-      "h": 480,
+      "h": 422,
       "font": "sans",
       "size": 32,
       "weight": "regular",

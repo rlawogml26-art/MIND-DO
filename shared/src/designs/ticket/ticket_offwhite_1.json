@@ -1,9 +1,9 @@
 {
-  "id": "polaroid_offwhite_01",
-  "name": "polaroid_offwhite_01",
-  "category": "polaroid",
+  "id": "ticket_offwhite_1",
+  "name": "ticket_offwhite_1",
+  "category": "ticket",
   "orientation": "horizontal",
-  "tags": ["여행", "차분함"],
+  "tags": ["흐림", "여행", "차분함"],
   "mainColor": "#E6E6E7",
   "shape": {
     "cornerRadius": 24,
@@ -205,6 +205,22 @@
         }
       ],
       "texts": []
+    }
+  },
+  "back": {
+    "image": "back.webp",
+    "memo": {
+      "x": 280,
+      "y": 160,
+      "w": 1440,
+      "h": 480,
+      "font": "sans",
+      "size": 32,
+      "weight": "regular",
+      "color": "#34506E",
+      "align": "left",
+      "lineHeight": 1.5,
+      "letterSpacing": 0
     }
   }
 }
