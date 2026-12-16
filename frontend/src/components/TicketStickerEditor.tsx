@@ -94,7 +94,8 @@ export function TicketEditorTab({
       >
         {label}
       </Text>
-      {selected && (!coral || underlineSelected) &&
+      {selected &&
+        (!coral || underlineSelected) &&
         (coral ? (
           <View style={[styles.underline, styles.coralUnderlineTrack]}>
             <View style={styles.coralUnderlineBar} />

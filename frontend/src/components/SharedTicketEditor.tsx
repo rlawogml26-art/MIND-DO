@@ -186,18 +186,21 @@ export default function SharedTicketEditor({
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
 
-  const addSticker = useCallback((sticker: StickerDraft) => {
-    const center = zoom.current?.center(sticker);
-    const placed = center ? { ...sticker, ...center } : sticker;
-    setActiveStickerIndex(stickers.length);
-    setStickers((current) =>
-      current.length < TICKET_STICKER_MAX ? [...current, placed] : current,
-    );
-    setRecentStickerIds((current) => [
-      sticker.stickerId,
-      ...current.filter((id) => id !== sticker.stickerId),
-    ]);
-  }, [stickers.length]);
+  const addSticker = useCallback(
+    (sticker: StickerDraft) => {
+      const center = zoom.current?.center(sticker);
+      const placed = center ? { ...sticker, ...center } : sticker;
+      setActiveStickerIndex(stickers.length);
+      setStickers((current) =>
+        current.length < TICKET_STICKER_MAX ? [...current, placed] : current,
+      );
+      setRecentStickerIds((current) => [
+        sticker.stickerId,
+        ...current.filter((id) => id !== sticker.stickerId),
+      ]);
+    },
+    [stickers.length],
+  );
 
   function updateSticker(
     index: number,

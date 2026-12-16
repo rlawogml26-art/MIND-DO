@@ -184,7 +184,7 @@ const TicketZoom = forwardRef<TicketZoomRef, Props>(function TicketZoom(
         },
         onPanResponderTerminationRequest: () => false,
       }),
-      [blockPan, enabled, pan, scale, setPan, zoomScale],
+    [blockPan, enabled, pan, scale, setPan, zoomScale],
   );
 
   return (
