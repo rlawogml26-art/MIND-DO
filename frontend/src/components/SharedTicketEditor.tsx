@@ -19,6 +19,8 @@ import {
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
 import TicketHeader from "./TicketHeader";
+import TicketZoom, { type TicketZoomRef } from "./TicketZoom";
+import TicketToolPanel from "./TicketToolPanel";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -53,7 +55,6 @@ import TicketMemoEditor from "./TicketMemoEditor";
 import DesignBrowser from "./DesignBrowser";
 import TicketEditorSlider from "./TicketEditorSlider";
 import TicketStickerEditor, {
-  ticketTabBorderColor,
   StickerPlacementHandles,
   TicketEditorTab,
   type StickerDraft,
@@ -158,12 +159,14 @@ export default function SharedTicketEditor({
     useState(memoAppearance);
   const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
   const [stickerDragging, setStickerDragging] = useState(false);
+  const [catalogHeight, setCatalogHeight] = useState(152);
+  const [decorateAreaHeight, setDecorateAreaHeight] = useState(0);
+  const zoom = useRef<TicketZoomRef>(null);
   const [stickers, setStickers] = useState<StickerDraft[]>(
     initial?.stickers ?? [],
   );
   const [activeStickerIndex, setActiveStickerIndex] = useState<number>();
-  const selectedStickerIndex =
-    activeStickerIndex ?? (stickers.length ? stickers.length - 1 : undefined);
+  const selectedStickerIndex = activeStickerIndex;
   const selectedSticker =
     selectedStickerIndex === undefined
       ? undefined
@@ -185,16 +188,21 @@ export default function SharedTicketEditor({
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
 
-  const addSticker = useCallback((sticker: StickerDraft) => {
-    setActiveStickerIndex(undefined);
-    setStickers((current) =>
-      current.length < TICKET_STICKER_MAX ? [...current, sticker] : current,
-    );
-    setRecentStickerIds((current) => [
-      sticker.stickerId,
-      ...current.filter((id) => id !== sticker.stickerId),
-    ]);
-  }, []);
+  const addSticker = useCallback(
+    (sticker: StickerDraft) => {
+      const center = zoom.current?.center(sticker);
+      const placed = center ? { ...sticker, ...center } : sticker;
+      setActiveStickerIndex(stickers.length);
+      setStickers((current) =>
+        current.length < TICKET_STICKER_MAX ? [...current, placed] : current,
+      );
+      setRecentStickerIds((current) => [
+        sticker.stickerId,
+        ...current.filter((id) => id !== sticker.stickerId),
+      ]);
+    },
+    [stickers.length],
+  );
 
   function updateSticker(
     index: number,
@@ -216,6 +224,27 @@ export default function SharedTicketEditor({
       return next;
     });
   }
+
+  const handleStickerDrag = useCallback((dragging: boolean) => {
+    setStickerDragging(dragging);
+  }, []);
+  const handleStickerDragStart = useCallback((index: number) => {
+    setActiveStickerIndex(index);
+    setStickerDragging(true);
+  }, []);
+
+  const handleStickerPlacementChange = useCallback(
+    (index: number, position: Pick<StickerDraft, "x" | "y"> | null) => {
+      if (position) {
+        updateSticker(index, position);
+        setStickerDragging(false);
+      } else {
+        setStickers((current) => current.filter((_, i) => i !== index));
+        setActiveStickerIndex(undefined);
+      }
+    },
+    [],
+  );
 
   const step = drafts.length ? 2 : 1;
   const orientationLocked =
@@ -549,14 +578,11 @@ export default function SharedTicketEditor({
       DESIGN_LAYOUTS[
         findDesign(selected.design.designId)?.orientation ?? "horizontal"
       ].body;
-    const isVertical =
-      findDesign(selected.design.designId)?.orientation === "vertical";
-    const previewWidth = Math.min(
-      dispenserWidth,
-      (Math.min(dispenserWidth, height / (isVertical ? 2.7 : 3)) * body.w) /
-        body.h,
+    const bodyAspectRatio = body.w / body.h;
+    const zoomBaseWidth = Math.max(
+      1,
+      Math.min(392, width - 32, height * 0.44 * bodyAspectRatio),
     );
-    const previewHeight = (previewWidth * body.h) / body.w;
     const editorDisabled = busy || editingUnavailable;
     const dispenserDesignId =
       issued?.design.designId ?? selected.design.designId;
@@ -621,153 +647,189 @@ export default function SharedTicketEditor({
 
     if (stage === "decorate") {
       return (
-        <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+        <SafeAreaView
+          style={[styles.screen, styles.decoratingScreen]}
+          edges={["left", "right"]}
+        >
           {header}
-          <View style={[styles.assembly, styles.decorateHeader]}>
-            <View style={styles.faceTabs}>
-              <TicketEditorTab
-                label="앞면"
-                selected
-                onPress={() => setStage("decorate")}
-              />
-              <TicketEditorTab
-                label="뒷면 메모"
-                disabled={editorDisabled}
-                onPress={openMemo}
-                style={styles.memoTab}
-              />
-            </View>
-            <View
-              style={[
-                styles.assemblyPreview,
-                frontTool === "스티커" && styles.stickerPreviewSpacing,
-                { width: previewWidth },
-              ]}
-            >
-              <View style={{ width: previewWidth, height: previewHeight }}>
-                <TicketRenderer
-                  designId={selected.design.designId}
-                  photoUris={photos}
-                  values={values}
-                  width={previewWidth}
-                  part="body"
-                  stickers={stickers}
-                  showPhotoLoading
-                />
-                {frontTool === "스티커" && !editorDisabled && (
+          <View
+            style={styles.editorCanvas}
+            onLayout={({ nativeEvent }) =>
+              setDecorateAreaHeight(nativeEvent.layout.height)
+            }
+          >
+            <TicketZoom
+              ref={zoom}
+              enabled={frontTool === "스티커" && !editorDisabled}
+              blockPan={stickerDragging}
+              aspectRatio={bodyAspectRatio}
+              tabs={(resetZoom, zoomed) => (
+                <View style={styles.faceTabs}>
+                  <TicketEditorTab
+                    label="앞면"
+                    selected
+                    onPress={() => setStage("decorate")}
+                  />
+                  <TicketEditorTab
+                    label="뒷면 메모"
+                    disabled={editorDisabled}
+                    onPress={openMemo}
+                    style={styles.memoTab}
+                  />
+                  {zoomed && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="티켓 확대 원래대로"
+                      onPress={resetZoom}
+                      style={styles.zoomReset}
+                    >
+                      <Text
+                        style={[
+                          styles.headerAction,
+                          styles.blueText,
+                          styles.zoomResetText,
+                        ]}
+                      >
+                        원래대로
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              handles={(width, height, zoomScale) =>
+                frontTool === "스티커" && !editorDisabled ? (
                   <StickerPlacementHandles
                     stickers={stickers}
-                    width={previewWidth}
-                    height={previewHeight}
+                    width={width}
+                    height={height}
                     selectedIndex={selectedStickerIndex}
+                    zoomScale={zoomScale}
                     onSelect={setActiveStickerIndex}
-                    onDragChange={setStickerDragging}
-                    onChange={(index, position) => {
-                      if (position) {
-                        updateSticker(index, position);
-                      } else {
-                        setStickers((current) =>
-                          current.filter((_, i) => i !== index),
-                        );
-                        setActiveStickerIndex(undefined);
-                      }
-                    }}
+                    onDragStart={handleStickerDragStart}
+                    onDragChange={handleStickerDrag}
+                    onChange={handleStickerPlacementChange}
                   />
-                )}
-              </View>
-            </View>
-          </View>
-          <View
-            style={[
-              styles.assembly,
-              styles.decorateTools,
-              frontTool === "스티커" && styles.stickerTools,
-            ]}
-          >
-            <View
-              style={[
-                styles.frontTools,
-                frontTool === "스티커" && styles.stickerFrontTools,
-              ]}
+                ) : null
+              }
             >
-              {(["사진", "스티커"] as const).map((tool) => (
-                <TicketEditorTab
-                  key={tool}
-                  label={tool}
-                  coral
-                  selected={frontTool === tool}
-                  disabled={editorDisabled}
-                  onPress={() => setFrontTool(tool)}
-                />
-              ))}
-            </View>
-            {frontTool === "스티커" &&
-              !editorDisabled &&
-              selectedSticker &&
-              selectedStickerIndex !== undefined && (
-                <View>
-                  <TicketEditorSlider
-                    label="크기"
-                    value={selectedSticker.scale}
-                    min={TICKET_STICKER_SCALE_MIN}
-                    max={TICKET_STICKER_SCALE_MAX}
-                    onChange={(scale) =>
-                      updateSticker(selectedStickerIndex, { scale })
+              {(width) => (
+                <View style={{ width, height: (width * body.h) / body.w }}>
+                  <TicketRenderer
+                    designId={selected.design.designId}
+                    photoUris={photos}
+                    values={values}
+                    width={width}
+                    part="body"
+                    stickers={
+                      frontTool === "스티커" && !editorDisabled ? [] : stickers
                     }
-                  />
-                  <TicketEditorSlider
-                    label="회전"
-                    value={selectedSticker.rotation}
-                    min={0}
-                    max={359}
-                    degreeStep={1}
-                    onChange={(rotation) =>
-                      updateSticker(selectedStickerIndex, {
-                        rotation: Math.round(rotation),
-                      })
-                    }
+                    showPhotoLoading
                   />
                 </View>
               )}
-            {frontTool === "스티커" ? (
-              <TicketStickerEditor
-                designPack={
-                  findDesign(selected.design.designId)?.stickerPack ?? null
-                }
-                stickerCount={stickers.length}
-                recentIds={recentStickerIds}
-                disabled={editorDisabled}
-                scrollEnabled={!stickerDragging}
-                onAdd={addSticker}
-              />
-            ) : (
-              <ScrollView contentContainerStyle={styles.photos}>
-                {photos.map((uri, index) => (
-                  <Pressable
-                    key={index}
-                    accessibilityRole="button"
-                    accessibilityLabel={`사진 ${index + 1} 변경`}
-                    disabled={busy || editingUnavailable}
-                    onPress={() => void replacePhotoAt(index)}
-                    style={styles.slot}
-                  >
-                    <Image source={{ uri }} style={styles.photo} />
-                    <Text style={styles.photoChangeBadge}>변경</Text>
-                  </Pressable>
+            </TicketZoom>
+            <TicketToolPanel
+              style={[
+                styles.decorateTools,
+                frontTool === "스티커" && styles.stickerTools,
+              ]}
+              stickers={frontTool === "스티커"}
+              catalogHeight={
+                catalogHeight +
+                (frontTool === "스티커" && selectedSticker && !editorDisabled
+                  ? 84
+                  : 0)
+              }
+              availableHeight={decorateAreaHeight}
+              minPreviewHeight={zoomBaseWidth / bodyAspectRatio + 76}
+            >
+              <View
+                style={[
+                  styles.frontTools,
+                  frontTool === "스티커" && styles.stickerFrontTools,
+                ]}
+              >
+                {(["사진", "스티커"] as const).map((tool) => (
+                  <TicketEditorTab
+                    key={tool}
+                    label={tool}
+                    coral
+                    underlineSelected
+                    selected={frontTool === tool}
+                    disabled={editorDisabled}
+                    onPress={() => setFrontTool(tool)}
+                  />
                 ))}
-                {photos.length < PHOTO_UPLOAD_MAX_COUNT && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="추억 사진 추가"
-                    disabled={busy || editingUnavailable}
-                    onPress={() => void addPhotos()}
-                    style={styles.slot}
-                  >
-                    <Text style={styles.addIcon}>＋</Text>
-                  </Pressable>
+              </View>
+              {frontTool === "스티커" &&
+                !editorDisabled &&
+                selectedSticker &&
+                selectedStickerIndex !== undefined && (
+                  <View>
+                    <TicketEditorSlider
+                      label="크기"
+                      value={selectedSticker.scale}
+                      min={TICKET_STICKER_SCALE_MIN}
+                      max={TICKET_STICKER_SCALE_MAX}
+                      onChange={(scale) =>
+                        updateSticker(selectedStickerIndex, { scale })
+                      }
+                    />
+                    <TicketEditorSlider
+                      label="회전"
+                      value={selectedSticker.rotation}
+                      min={0}
+                      max={359}
+                      degreeStep={1}
+                      onChange={(rotation) =>
+                        updateSticker(selectedStickerIndex, {
+                          rotation: Math.round(rotation),
+                        })
+                      }
+                    />
+                  </View>
                 )}
-              </ScrollView>
-            )}
+              {frontTool === "스티커" ? (
+                <TicketStickerEditor
+                  designPack={
+                    findDesign(selected.design.designId)?.stickerPack ?? null
+                  }
+                  stickerCount={stickers.length}
+                  recentIds={recentStickerIds}
+                  disabled={editorDisabled}
+                  scrollEnabled={!stickerDragging}
+                  onRowHeight={setCatalogHeight}
+                  onAdd={addSticker}
+                />
+              ) : (
+                <ScrollView contentContainerStyle={styles.photos}>
+                  {photos.map((uri, index) => (
+                    <Pressable
+                      key={index}
+                      accessibilityRole="button"
+                      accessibilityLabel={`사진 ${index + 1} 변경`}
+                      disabled={busy || editingUnavailable}
+                      onPress={() => void replacePhotoAt(index)}
+                      style={styles.slot}
+                    >
+                      <Image source={{ uri }} style={styles.photo} />
+                      <Text style={styles.photoChangeBadge}>변경</Text>
+                    </Pressable>
+                  ))}
+                  {photos.length < PHOTO_UPLOAD_MAX_COUNT && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="추억 사진 추가"
+                      disabled={busy || editingUnavailable}
+                      onPress={() => void addPhotos()}
+                      style={styles.slot}
+                    >
+                      <Text style={styles.addIcon}>＋</Text>
+                    </Pressable>
+                  )}
+                </ScrollView>
+              )}
+            </TicketToolPanel>
           </View>
         </SafeAreaView>
       );
@@ -1222,41 +1284,39 @@ const accent = BRAND_PRIMARY;
 const ink = "#303649";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#FFFFFF" },
+  decoratingScreen: { overflow: "hidden" },
+  editorCanvas: { flex: 1, position: "relative", overflow: "hidden" },
   assembly: {
     paddingHorizontal: 24,
     paddingTop: 12,
     paddingBottom: 28,
     gap: 16,
   },
-  decorateHeader: { paddingBottom: 0 },
-  decorateTools: { flex: 1, paddingTop: 16 },
-  stickerTools: { gap: 8, paddingTop: 8, paddingBottom: 12 },
+  decorateTools: {
+    paddingTop: 8,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
+  },
+  stickerTools: { gap: 8, paddingTop: 4 },
   actionBox: { height: 44, justifyContent: "center" },
   headerAction: { color: "#282B33", fontSize: 14, fontWeight: "500" },
   blueText: { color: BRAND_PRIMARY },
   faceTabs: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     minHeight: 40,
   },
   memoTab: { width: 89 },
-  assemblyPreview: {
-    alignSelf: "center",
-    borderRadius: 14,
-    backgroundColor: "#F4F5F7",
-    marginTop: 0,
-    overflow: "hidden",
-  },
+  zoomReset: { marginLeft: "auto", paddingHorizontal: 4 },
+  zoomResetText: { fontSize: 12 },
   frontTools: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: ticketTabBorderColor,
-    borderRadius: 12,
+    minHeight: 40,
     marginTop: 8,
   },
-  stickerPreviewSpacing: { marginTop: 0 },
   stickerFrontTools: { marginTop: 0 },
   photoChangeBadge: {
     position: "absolute",
@@ -1411,6 +1471,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     gap: 8,
+    paddingTop: 12,
     marginBottom: 4,
   },
   slot: {
