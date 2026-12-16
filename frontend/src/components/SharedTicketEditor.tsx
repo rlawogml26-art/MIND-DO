@@ -529,7 +529,7 @@ export default function SharedTicketEditor({
       });
       setPrinting(true);
       setIssued(result);
-      if (initial) onCompleted();
+      onCompleted();
     }, "티켓을 저장하지 못했어요.");
 
   if (selected) {
@@ -1454,3 +1454,4 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
 });
+
