@@ -1,0 +1,227 @@
+{
+  "id": "ticket_boldemoticons_1",
+  "name": "ticket_boldemoticons_1",
+  "category": "ticket",
+  "orientation": "horizontal",
+  "tags": ["귀여움", "활기참"],
+  "mainColor": "#F7E2CE",
+  "stickerPack": "bold-emoticons-v1",
+  "shape": {
+    "cornerRadius": 24,
+    "notchRadius": 28
+  },
+  "stub": {
+    "image": "stub.webp",
+    "texts": [
+      {
+        "bind": "static",
+        "value": "memo:re",
+        "x": 47,
+        "y": 40,
+        "w": 320,
+        "h": 40,
+        "font": "sans",
+        "size": 28,
+        "weight": "bold",
+        "color": "#2B2B2B",
+        "align": "right",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "title",
+        "fallback": "우리의 하루",
+        "x": 63,
+        "y": 283,
+        "w": 297,
+        "h": 130,
+        "font": "sans",
+        "size": 48,
+        "weight": "bold",
+        "color": "#2B2B2B",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 2,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "date",
+        "x": 8,
+        "y": 670,
+        "w": 320,
+        "h": 50,
+        "font": "sans",
+        "size": 30,
+        "weight": "regular",
+        "color": "#2B2B2B",
+        "align": "center",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "groupName",
+        "x": 80,
+        "y": 521,
+        "w": 320,
+        "h": 50,
+        "font": "sans",
+        "size": 28,
+        "weight": "bold",
+        "color": "#2B2B2B",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      },
+      {
+        "bind": "participants",
+        "x": 52,
+        "y": 571,
+        "w": 320,
+        "h": 40,
+        "font": "sans",
+        "size": 22,
+        "weight": "regular",
+        "color": "#2B2B2B",
+        "align": "left",
+        "rotate": 0,
+        "maxLines": 1,
+        "letterSpacing": 0
+      }
+    ]
+  },
+  "body": {
+    "1": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 181,
+          "y": 115,
+          "w": 1076,
+          "h": 596,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "2": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 70,
+          "y": 109,
+          "w": 588,
+          "h": 502,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        },
+        {
+          "x": 675,
+          "y": 109,
+          "w": 544,
+          "h": 502,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "3": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 89,
+          "y": 127,
+          "w": 567,
+          "h": 500,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        },
+        {
+          "x": 670,
+          "y": 253,
+          "w": 493,
+          "h": 441,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        },
+        {
+          "x": 1177,
+          "y": 194,
+          "w": 328,
+          "h": 342,
+          "shape": "rect",
+          "radius": 16,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    },
+    "4": {
+      "under": "body-1-under.webp",
+      "photos": [
+        {
+          "x": 44,
+          "y": 165,
+          "w": 374,
+          "h": 489,
+          "shape": "rect",
+          "radius": 30,
+          "rotate": 0
+        },
+        {
+          "x": 419,
+          "y": 166,
+          "w": 374,
+          "h": 489,
+          "shape": "rect",
+          "radius": 30,
+          "rotate": 0
+        },
+        {
+          "x": 794,
+          "y": 166,
+          "w": 374,
+          "h": 489,
+          "shape": "rect",
+          "radius": 30,
+          "rotate": 0
+        },
+        {
+          "x": 1169,
+          "y": 166,
+          "w": 374,
+          "h": 489,
+          "shape": "rect",
+          "radius": 30,
+          "rotate": 0
+        }
+      ],
+      "texts": []
+    }
+  },
+  "back": {
+    "image": "back.webp",
+    "memo": {
+      "x": 280,
+      "y": 160,
+      "w": 1440,
+      "h": 480,
+      "font": "sans",
+      "size": 32,
+      "weight": "regular",
+      "color": "#34506E",
+      "align": "left",
+      "lineHeight": 1.5,
+      "letterSpacing": 0
+    }
+  }
+}
