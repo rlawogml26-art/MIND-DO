@@ -5,7 +5,7 @@ import {
   type DesignOrientation,
   type TicketTextValues,
 } from "@mind-do/shared";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -18,12 +18,17 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { BRAND_PRIMARY } from "../lib/brand-color";
-import TicketRenderer from "./TicketRenderer";
+import { ArchivePreview, createPreviewCache } from "./TicketRenderer";
 
 const ink = "#282B33";
 const muted = "#767A85";
 const gap = 12;
 const sidePadding = 20;
+
+// 한 번 그린 칸은 작은 그림 한 장으로 남겨, 스크롤로 다시 보일 때 디자인 그림을 다시 읽고
+// 합성하지 않는다. 다시 열어도 같은 사진이면 그대로 쓴다
+const previews = createPreviewCache();
+let previewPhotosKey = "";
 
 type Props = {
   orientation: DesignOrientation;
@@ -48,6 +53,13 @@ export default function DesignBrowser({
   onClose,
 }: Props) {
   const { width } = useWindowDimensions();
+  // 열리는 동안 칸을 그리면 올라오는 화면이 끊긴다. 다 열린 뒤에 목록을 그린다
+  const [shown, setShown] = useState(false);
+  const photosKey = photos.join("|");
+  if (photosKey !== previewPhotosKey) {
+    previews.clear();
+    previewPhotosKey = photosKey;
+  }
   const designs = DESIGNS.filter(
     (design) => design.orientation === orientation,
   );
@@ -67,6 +79,7 @@ export default function DesignBrowser({
       <DesignCell
         design={item}
         photos={photos}
+        photosKey={photosKey}
         values={values}
         width={cellWidth}
         height={cellHeight}
@@ -75,11 +88,25 @@ export default function DesignBrowser({
         onPick={onPick}
       />
     ),
-    [photos, values, cellWidth, cellHeight, recommendedIds, selectedId, onPick],
+    [
+      photos,
+      photosKey,
+      values,
+      cellWidth,
+      cellHeight,
+      recommendedIds,
+      selectedId,
+      onPick,
+    ],
   );
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible
+      animationType="slide"
+      onShow={() => setShown(true)}
+      onRequestClose={onClose}
+    >
       <SafeAreaView style={styles.screen}>
         <View style={styles.header}>
           <Text style={styles.title}>디자인 전체 보기</Text>
@@ -97,21 +124,23 @@ export default function DesignBrowser({
         <Text style={styles.hint}>
           내 사진이 들어간 모습이에요. 마음에 드는 디자인을 눌러 고르세요.
         </Text>
-        <FlatList
-          key={columns}
-          data={designs}
-          keyExtractor={(design) => design.id}
-          numColumns={columns}
-          renderItem={renderItem}
-          columnWrapperStyle={styles.row}
-          contentContainerStyle={styles.list}
-          // 여러 열 목록에서는 아래 숫자가 행 단위다. 칸마다 배경·장식 그림을 따로 읽어서
-          // 한꺼번에 많이 그리면 메모리가 커진다
-          initialNumToRender={vertical ? 2 : 5}
-          maxToRenderPerBatch={2}
-          windowSize={3}
-          removeClippedSubviews
-        />
+        {shown && (
+          <FlatList
+            key={columns}
+            data={designs}
+            keyExtractor={(design) => design.id}
+            numColumns={columns}
+            renderItem={renderItem}
+            columnWrapperStyle={styles.row}
+            contentContainerStyle={styles.list}
+            // 여러 열 목록에서는 아래 숫자가 행 단위다. 처음 그릴 때만 디자인 그림을 읽고
+            // 다 그린 칸은 작은 그림으로 바뀌어 가벼우므로, 앞뒤를 넉넉히 미리 그려 둔다
+            initialNumToRender={vertical ? 2 : 5}
+            maxToRenderPerBatch={2}
+            windowSize={7}
+            removeClippedSubviews
+          />
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -120,6 +149,7 @@ export default function DesignBrowser({
 const DesignCell = memo(function DesignCell({
   design,
   photos,
+  photosKey,
   values,
   width,
   height,
@@ -129,6 +159,7 @@ const DesignCell = memo(function DesignCell({
 }: {
   design: DesignFile;
   photos: string[];
+  photosKey: string;
   values: TicketTextValues;
   width: number;
   height: number;
@@ -145,7 +176,9 @@ const DesignCell = memo(function DesignCell({
       style={[styles.cell, { width }]}
     >
       <View style={{ width, height }}>
-        <TicketRenderer
+        <ArchivePreview
+          cache={previews}
+          cacheKey={`${design.id}:${width}:${photosKey}:${JSON.stringify(values)}`}
           designId={design.id}
           photoUris={photos}
           width={width}
