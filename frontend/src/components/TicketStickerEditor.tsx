@@ -5,7 +5,7 @@ import {
   type TicketDesign,
 } from "@mind-do/shared";
 import { Image } from "expo-image";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +18,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { stickerSource } from "../lib/sticker-images";
 import {
@@ -61,6 +68,7 @@ export function TicketEditorTab({
   onPress,
   style,
   coral = false,
+  underlineSelected = false,
 }: {
   label: string;
   selected?: boolean;
@@ -68,6 +76,7 @@ export function TicketEditorTab({
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   coral?: boolean;
+  underlineSelected?: boolean;
 }) {
   return (
     <Pressable
@@ -85,7 +94,15 @@ export function TicketEditorTab({
       >
         {label}
       </Text>
-      {selected && !coral && <View style={styles.underline} />}
+      {selected &&
+        (!coral || underlineSelected) &&
+        (coral ? (
+          <View style={[styles.underline, styles.coralUnderlineTrack]}>
+            <View style={styles.coralUnderlineBar} />
+          </View>
+        ) : (
+          <View style={styles.underline} />
+        ))}
     </Pressable>
   );
 }
@@ -96,6 +113,7 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
   onAdd,
   disabled,
   scrollEnabled,
+  onRowHeight,
   designPack = null,
 }: {
   stickerCount: number;
@@ -103,9 +121,13 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
   onAdd: (sticker: StickerDraft) => void;
   disabled: boolean;
   scrollEnabled: boolean;
+  onRowHeight?: (height: number) => void;
   // 고른 디자인에 연결된 스티커 팩 (디자인 파일의 stickerPack, AGENTS.md "티켓 디자인")
   designPack?: string | null;
 }) {
+  const [categoriesHeight, setCategoriesHeight] = useState(34);
+  const [filterHeight, setFilterHeight] = useState(0);
+  const [rowHeight, setRowHeight] = useState(0);
   // 디자인에 연결된 팩이 있으면 그 팩이 있는 탭에서 시작한다
   const [category, setCategory] = useState<(typeof categories)[number]>(() =>
     designPack
@@ -195,6 +217,8 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
       }) ?? []);
   const packs = new Set(categoryProducts.map(stickerPack));
   packs.delete(null);
+  const showFilters =
+    (category === "소품" || category === "캐릭터") && packs.size > 0;
   const visible = selectedPack
     ? categoryProducts.filter(
         (product) => stickerPack(product) === selectedPack,
@@ -215,6 +239,13 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
     { length: Math.ceil(visible.length / columns) },
     (_, index) => sorted.slice(index * columns, (index + 1) * columns),
   );
+
+  useEffect(() => {
+    if (!onRowHeight || !rowHeight) return;
+    onRowHeight(
+      categoriesHeight + 16 + (showFilters ? filterHeight : 0) + rowHeight,
+    );
+  }, [categoriesHeight, filterHeight, onRowHeight, rowHeight, showFilters]);
 
   async function addSticker(product: StickerProduct) {
     if (
@@ -256,7 +287,12 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
 
   return (
     <View style={styles.catalog}>
-      <View style={styles.categories}>
+      <View
+        style={styles.categories}
+        onLayout={({ nativeEvent }) =>
+          setCategoriesHeight(nativeEvent.layout.height)
+        }
+      >
         {categories.map((item) => (
           <TicketEditorTab
             key={item}
@@ -276,11 +312,14 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
         contentContainerStyle={styles.stickerListContent}
         scrollEnabled={scrollEnabled}
       >
-        {(category === "소품" || category === "캐릭터") && packs.size > 0 && (
+        {showFilters && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filters}
+            onLayout={({ nativeEvent }) =>
+              setFilterHeight(nativeEvent.layout.height)
+            }
           >
             {[null, ...packChips].map((pack) => (
               <Pressable
@@ -323,7 +362,16 @@ const TicketStickerEditor = memo(function TicketStickerEditor({
         ) : visible.length ? (
           <View style={styles.tiles}>
             {rows.map((row) => (
-              <View key={row[0].id} style={styles.tileRow}>
+              <View
+                key={row[0].id}
+                style={styles.tileRow}
+                onLayout={
+                  rows[0] === row
+                    ? ({ nativeEvent }) =>
+                        setRowHeight(nativeEvent.layout.height)
+                    : undefined
+                }
+              >
                 {row.map((item) => (
                   <View key={item.id} style={styles.tileColumn}>
                     <Pressable
@@ -504,127 +552,194 @@ export function StickerPlacementHandles({
   height,
   selectedIndex,
   onSelect,
+  onDragStart,
   onDragChange,
   onChange,
+  zoomScale,
 }: {
   stickers: StickerDraft[];
   width: number;
   height: number;
   selectedIndex: number | undefined;
   onSelect: (index: number) => void;
+  onDragStart: (index: number) => void;
+  onDragChange: (dragging: boolean) => void;
+  zoomScale: SharedValue<number>;
+  onChange: (
+    index: number,
+    position: Pick<StickerDraft, "x" | "y"> | null,
+  ) => void;
+}) {
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {stickers.map((sticker, index) => {
+        return (
+          <StickerPlacementHandle
+            key={index}
+            sticker={sticker}
+            index={index}
+            width={width}
+            height={height}
+            selected={selectedIndex === index}
+            zoomScale={zoomScale}
+            onSelect={onSelect}
+            onDragStart={onDragStart}
+            onDragChange={onDragChange}
+            onChange={onChange}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+const StickerPlacementHandle = memo(function StickerPlacementHandle({
+  sticker,
+  index,
+  width,
+  height,
+  selected,
+  zoomScale,
+  onSelect,
+  onDragStart,
+  onDragChange,
+  onChange,
+}: {
+  sticker: StickerDraft;
+  index: number;
+  width: number;
+  height: number;
+  selected: boolean;
+  zoomScale: SharedValue<number>;
+  onSelect: (index: number) => void;
+  onDragStart: (index: number) => void;
   onDragChange: (dragging: boolean) => void;
   onChange: (
     index: number,
     position: Pick<StickerDraft, "x" | "y"> | null,
   ) => void;
 }) {
-  const drag = useRef<{
-    pageX: number;
-    pageY: number;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (drag.current) onDragChange(false);
-    };
-  }, [onDragChange]);
-
-  const endDrag = () => {
-    drag.current = null;
-    onDragChange(false);
-  };
+  const { size, x, y, travelX, travelY } = stickerGeometry(
+    width,
+    height,
+    sticker,
+  );
+  const startX = useSharedValue(sticker.x);
+  const startY = useSharedValue(sticker.y);
+  const positionX = useSharedValue(sticker.x);
+  const positionY = useSharedValue(sticker.y);
+  const originX = x - sticker.x * travelX;
+  const originY = y - sticker.y * travelY;
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .minDistance(2)
+      .hitSlop({ top: 20, right: 20, bottom: 20, left: 20 })
+      .onStart(() => {
+        startX.value = sticker.x;
+        startY.value = sticker.y;
+        positionX.value = sticker.x;
+        positionY.value = sticker.y;
+        scheduleOnRN(onDragStart, index);
+      })
+      .onUpdate((event) => {
+        const scale = Math.max(1, zoomScale.value);
+        positionX.value = Math.max(
+          0,
+          Math.min(
+            1,
+            travelX > 0
+              ? startX.value + event.translationX / (travelX * scale)
+              : startX.value,
+          ),
+        );
+        positionY.value = Math.max(
+          0,
+          Math.min(
+            1,
+            travelY > 0
+              ? startY.value + event.translationY / (travelY * scale)
+              : startY.value,
+          ),
+        );
+      })
+      .onEnd(() => {
+        scheduleOnRN(onChange, index, {
+          x: positionX.value,
+          y: positionY.value,
+        });
+      })
+      .onFinalize(() => {
+        scheduleOnRN(onDragChange, false);
+      });
+    const tap = Gesture.Tap()
+      .maxDuration(300)
+      .onEnd(() => scheduleOnRN(onSelect, index));
+    return Gesture.Race(pan, tap);
+  }, [
+    index,
+    onDragStart,
+    onChange,
+    onDragChange,
+    onSelect,
+    positionX,
+    positionY,
+    startX,
+    startY,
+    sticker.x,
+    sticker.y,
+    travelX,
+    travelY,
+    zoomScale,
+  ]);
+  const animatedStyle = useAnimatedStyle(() => ({
+    left: originX + positionX.value * travelX,
+    top: originY + positionY.value * travelY,
+  }));
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {stickers.map((sticker, index) => {
-        const { size, x, y, travelX, travelY } = stickerGeometry(
-          width,
-          height,
-          sticker,
-        );
-        return (
-          <View
-            key={index}
-            accessible
-            accessibilityLabel={`${sticker.name} 스티커`}
-            accessibilityState={{ selected: selectedIndex === index }}
-            accessibilityActions={[
-              { name: "activate" },
-              { name: "delete", label: "스티커 삭제" },
-            ]}
-            onAccessibilityAction={({ nativeEvent }) => {
-              if (nativeEvent.actionName === "activate") onSelect(index);
-              if (nativeEvent.actionName === "delete") onChange(index, null);
-            }}
-            onStartShouldSetResponder={() => true}
-            onResponderTerminationRequest={() => false}
-            onResponderGrant={({ nativeEvent }) => {
-              drag.current = {
-                pageX: nativeEvent.pageX,
-                pageY: nativeEvent.pageY,
-                x: sticker.x,
-                y: sticker.y,
-              };
-              onDragChange(true);
-              onSelect(index);
-            }}
-            onResponderMove={({ nativeEvent }) => {
-              const start = drag.current;
-              if (!start) return;
-              onChange(index, {
-                x: Math.max(
-                  0,
-                  Math.min(
-                    1,
-                    travelX > 0
-                      ? start.x + (nativeEvent.pageX - start.pageX) / travelX
-                      : start.x,
-                  ),
-                ),
-                y: Math.max(
-                  0,
-                  Math.min(
-                    1,
-                    travelY > 0
-                      ? start.y + (nativeEvent.pageY - start.pageY) / travelY
-                      : start.y,
-                  ),
-                ),
-              });
-            }}
-            onResponderRelease={endDrag}
-            onResponderTerminate={endDrag}
-            style={[
-              styles.placement,
-              selectedIndex === index && styles.selected,
-              {
-                left: x,
-                top: y,
-                width: size,
-                height: size,
-                transform: [{ rotate: `${sticker.rotation}deg` }],
-              },
-            ]}
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        collapsable={false}
+        accessible
+        accessibilityLabel={`${sticker.name} 스티커`}
+        accessibilityState={{ selected }}
+        style={[
+          styles.placement,
+          { left: x, top: y, width: size, height: size },
+          animatedStyle,
+        ]}
+      >
+        <View
+          pointerEvents="none"
+          style={[
+            styles.placementFace,
+            { transform: [{ rotate: `${sticker.rotation}deg` }] },
+            selected && styles.selected,
+          ]}
+        >
+          <Image
+            source={stickerSource(sticker.previewUrl)}
+            cachePolicy="memory-disk"
+            contentFit="contain"
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+        {selected && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="스티커 삭제"
+            hitSlop={8}
+            onPress={() => onChange(index, null)}
+            style={styles.remove}
           >
-            {selectedIndex === index && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="스티커 삭제"
-                hitSlop={8}
-                onPress={() => onChange(index, null)}
-                style={styles.remove}
-              >
-                <Text style={styles.removeText}>×</Text>
-              </Pressable>
-            )}
-          </View>
-        );
-      })}
-    </View>
+            <Text style={styles.removeText}>×</Text>
+          </Pressable>
+        )}
+      </Animated.View>
+    </GestureDetector>
   );
-}
+});
 
 const styles = StyleSheet.create({
   lock: {
@@ -708,6 +823,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   coralTabSelected: { color: coralAccent, fontWeight: "700" },
+  coralUnderlineTrack: {
+    left: 0,
+    right: 0,
+    backgroundColor: "transparent",
+    alignItems: "center",
+  },
+  coralUnderlineBar: {
+    width: 34,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: coralAccent,
+  },
   underline: {
     height: 3,
     borderRadius: 1.5,
@@ -778,6 +905,14 @@ const styles = StyleSheet.create({
     minHeight: 40,
   },
   placement: { position: "absolute", borderRadius: 4 },
+  placementFace: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 4,
+  },
   selected: { borderColor: "#0750ED", borderWidth: 1 },
   remove: {
     position: "absolute",

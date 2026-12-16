@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import sliderThumb from "../../assets/images/ticket-memo-thumb.svg";
 
@@ -11,7 +11,8 @@ function clampTrackX(trackX: number, width: number) {
 
 export default function TicketEditorSlider({
   label,
-  value,
+  value: committedValue,
+  frameSync = true,
   min,
   max,
   onChange,
@@ -19,6 +20,7 @@ export default function TicketEditorSlider({
 }: {
   label: string;
   value: number;
+  frameSync?: boolean;
   min: number;
   max: number;
   onChange: (value: number) => void;
@@ -26,9 +28,37 @@ export default function TicketEditorSlider({
 }) {
   const [width, setWidth] = useState(0);
   const drag = useRef<{ pageX: number; trackX: number } | null>(null);
+  const [live, setLive] = useState<number>();
+  const value = live ?? committedValue;
+  const frame = useRef<number | null>(null);
+  const pending = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+  const flush = () => {
+    frame.current = null;
+    if (pending.current !== undefined) onChange(pending.current);
+    pending.current = undefined;
+  };
+  const finish = () => {
+    drag.current = null;
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current);
+      flush();
+    }
+    setLive(undefined);
+  };
   const fraction = (value - min) / (max - min);
-  const update = (next: number) =>
-    onChange(min + Math.min(1, Math.max(0, next)) * (max - min));
+  const update = (next: number) => {
+    const result = min + Math.min(1, Math.max(0, next)) * (max - min);
+    if (!frameSync || !drag.current) return onChange(result);
+    setLive(degreeStep ? Math.round(result) : result);
+    pending.current = result;
+    frame.current ??= requestAnimationFrame(flush);
+  };
   return (
     <View style={styles.slider}>
       <View style={styles.sliderLabel}>
@@ -82,12 +112,8 @@ export default function TicketEditorSlider({
           drag.current = { pageX, trackX };
           update(trackX / width);
         }}
-        onResponderRelease={() => {
-          drag.current = null;
-        }}
-        onResponderTerminate={() => {
-          drag.current = null;
-        }}
+        onResponderRelease={finish}
+        onResponderTerminate={finish}
         style={styles.sliderTouch}
       >
         <View pointerEvents="none" style={styles.track}>

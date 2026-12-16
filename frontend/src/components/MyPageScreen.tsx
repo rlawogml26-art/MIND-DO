@@ -1,3 +1,4 @@
+import TicketHeader from "./TicketHeader";
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import BottomNavigation, { BottomNavigationSpacer } from "./BottomNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -128,7 +129,6 @@ function ArchiveTicketDetail({
     if (preview.ticket) {
       return (
         <TicketPortraitModal
-          part={preview.segment === "personal" ? "body" : undefined}
           ticket={preview.ticket}
           values={values}
           onClose={onClose}
@@ -245,9 +245,8 @@ export default function MyPageScreen({
   ]);
   const [previewCache] = useState(createPreviewCache);
   useEffect(() => {
-    if (screen !== "tickets" || ticketLoading || ticketLoadError)
-      previewCache.clear();
-  }, [previewCache, screen, ticketLoading, ticketLoadError]);
+    if (ticketLoading || ticketLoadError) previewCache.clear();
+  }, [previewCache, ticketLoading, ticketLoadError]);
   const archivePhotos = useArchivePhotoPreviews(
     visibleTickets.flatMap((ticket) => ticket.photos.map((photo) => photo.url)),
     screen === "tickets" && !ticketLoading && !ticketLoadError,
@@ -454,8 +453,7 @@ export default function MyPageScreen({
       ...(ticketViewMode === "all" && index > 0 ? [{ key: month, month }] : []),
       ...monthTickets.map((ticket) => ({ key: ticket.key, ticket })),
     ]);
-    const loadingTicketList =
-      ticketLoading || (ticketTypeFilter !== "shared" && archivePhotos.loading);
+    const loadingTicketList = ticketLoading;
     const showTicketRows =
       ticketTypeFilter !== "shared" && !ticketLoadError && !ticketLoading;
     const ticketLoadingIndicator = (
@@ -581,19 +579,11 @@ export default function MyPageScreen({
     return (
       <View style={styles.screen}>
         <View style={styles.app}>
-          <View style={styles.ticketListHeader}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="마이페이지로 돌아가기"
-              onPress={returnToMy}
-              style={styles.ticketListBackButton}
-            >
-              <Text style={styles.ticketListBackText}>‹</Text>
-            </Pressable>
-
-            <Text style={styles.ticketListTitle}>내 티켓 모아보기</Text>
-          </View>
-
+          <TicketHeader
+            title="내 티켓 모아보기"
+            backLabel="마이페이지로 돌아가기"
+            onBack={returnToMy}
+          />
           <View style={styles.ticketViewTabs}>
             {(
               [
@@ -1496,35 +1486,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "700",
-    textAlign: "center",
-  },
-  ticketListHeader: {
-    position: "relative",
-    height: 58,
-    paddingHorizontal: 20,
-    justifyContent: "center",
-  },
-  ticketListBackButton: {
-    position: "absolute",
-    left: 16,
-    top: 8,
-    zIndex: 1,
-    width: 32,
-    height: 42,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticketListBackText: {
-    fontSize: 26,
-    color: colors["text/primary"],
-  },
-  ticketListTitle: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    fontSize: 16,
-    fontWeight: "500",
-    color: colors["text/primary"],
     textAlign: "center",
   },
   ticketViewTabs: {
