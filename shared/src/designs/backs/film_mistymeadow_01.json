@@ -1,16 +1,16 @@
 {
   "image": "back.webp",
   "memo": {
-    "x": 474,
-    "y": 137,
-    "w": 1400,
-    "h": 500,
+    "x": 280,
+    "y": 160,
+    "w": 1440,
+    "h": 480,
     "font": "sans",
     "size": 32,
     "weight": "regular",
-    "color": "#000000",
-    "align": "center",
-    "lineHeight": 1.4,
+    "color": "#34506E",
+    "align": "left",
+    "lineHeight": 1.5,
     "letterSpacing": 0
   },
   "id": "film_mistymeadow_01",
