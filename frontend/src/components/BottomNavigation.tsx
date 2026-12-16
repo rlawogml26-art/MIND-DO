@@ -1,5 +1,6 @@
 import { Canvas, Path } from "@shopify/react-native-skia";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCanvasResumeKey } from "../hooks/use-canvas-resume-key";
 
 export const groupTicketPath =
   "M4 5 H20 Q22 5 22 7 V9.5 A2.5 2.5 0 0 0 22 14.5 V17 Q22 19 20 19 H4 Q2 19 2 17 V14.5 A2.5 2.5 0 0 0 2 9.5 V7 Q2 5 4 5 Z M9 8 V9 M9 11.5 V12.5 M9 15 V16";
@@ -42,6 +43,7 @@ export default function BottomNavigation({
   activeTab: BottomTab;
   onSelect: (tab: BottomTab) => void;
 }) {
+  const resumeKey = useCanvasResumeKey();
   return (
     <View pointerEvents="box-none" style={styles.outer}>
       <View style={styles.bar}>
@@ -57,7 +59,7 @@ export default function BottomNavigation({
               onPress={() => onSelect(key)}
               style={({ pressed }) => [styles.item, pressed && styles.pressed]}
             >
-              <Canvas style={styles.icon} pointerEvents="none">
+              <Canvas key={resumeKey} style={styles.icon} pointerEvents="none">
                 <Path
                   path={path}
                   style="stroke"
