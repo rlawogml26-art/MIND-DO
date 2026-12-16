@@ -500,10 +500,7 @@ export default function SharedTicketEditor({
         photos,
       );
       onSaved();
-      Alert.alert(
-        "이 기기에 임시저장했어요",
-        "그룹 화면의 티켓 아이콘에서 이어서 만들 수 있어요.",
-      );
+      Alert.alert("임시저장됐어요", undefined, [{ text: "확인" }]);
     }, "임시저장하지 못했어요.");
 
   const save = () =>
