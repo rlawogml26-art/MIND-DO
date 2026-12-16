@@ -1,3 +1,4 @@
+import { saveDraft, type RestoredDraft } from "../lib/ticket-drafts";
 import { BRAND_PRIMARY } from "../lib/brand-color";
 import {
   DESIGN_LAYOUTS,
@@ -17,7 +18,7 @@ import {
   type MemoStyle,
   type SharedTicketDetailResponse,
 } from "@mind-do/shared";
-import { Image as ExpoImage } from "expo-image";
+import TicketHeader from "./TicketHeader";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -57,7 +58,6 @@ import TicketStickerEditor, {
   type StickerDraft,
 } from "./TicketStickerEditor";
 import dispenserMori from "../../assets/images/ticket-dispenser-mori.png";
-import editorBackIcon from "../../assets/images/ticket-editor-back.svg";
 import { sharedTicketTextValues } from "../lib/ticket-text-values";
 const dispenserOutputPadding = 8;
 const verticalTicket = DESIGN_LAYOUTS.vertical.ticket;
@@ -69,6 +69,10 @@ function ticketPreviewWidth(designId: string, width: number) {
 }
 
 type Props = {
+  userId: number;
+  initial?: RestoredDraft;
+  onSaved: () => void;
+  onCompleted: () => void;
   detail: SharedTicketDetailResponse;
   onClose: () => void;
   onIssued: () => void;
@@ -107,6 +111,10 @@ function uploadPhoto(
 }
 
 export default function SharedTicketEditor({
+  userId,
+  initial,
+  onSaved,
+  onCompleted,
   detail,
   onClose,
   onIssued,
@@ -120,29 +128,38 @@ export default function SharedTicketEditor({
     dispenserTicketHeight + 34,
   );
   const dispenserOutputHeight = dispenserWidth + 14;
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
-  const [drafts, setDrafts] = useState<AiDraft[]>([]);
-  const [orientation, setOrientation] =
-    useState<DesignOrientation>("horizontal");
-  const [highlightedDraftNo, setHighlightedDraftNo] = useState<number>();
+  const [drafts, setDrafts] = useState<AiDraft[]>(initial?.drafts ?? []);
+  const [orientation, setOrientation] = useState<DesignOrientation>(
+    initial?.orientation ?? "horizontal",
+  );
+  const [highlightedDraftNo, setHighlightedDraftNo] = useState<
+    number | undefined
+  >(initial?.selectedNo);
   const [regenerationRemaining, setRegenerationRemaining] = useState<
     number | null | undefined
-  >();
+  >(initial?.regenerationRemaining);
   const [selected, setSelected] = useState<Pick<AiDraft, "design"> | null>(
-    null,
+    initial?.selected ?? null,
   );
   // "디자인 전체 보기"에서 고른 디자인 (AI 추천 3개 밖의 디자인도 고를 수 있다, 12/15)
-  const [pickedDesignId, setPickedDesignId] = useState<string | null>(null);
+  const [pickedDesignId, setPickedDesignId] = useState<string | null>(
+    initial?.pickedDesignId ?? null,
+  );
   const [browsing, setBrowsing] = useState(false);
-  const [mood, setMood] = useState("");
-  const [memo, setMemo] = useState("");
-  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>({});
+  const [mood, setMood] = useState(initial?.mood ?? "");
+  const [memo, setMemo] = useState(initial?.memo ?? "");
+  const [memoAppearance, setMemoAppearance] = useState<MemoStyle>(
+    initial?.memoAppearance ?? {},
+  );
   const [memoAppearanceBeforeEdit, setMemoAppearanceBeforeEdit] =
     useState(memoAppearance);
   const [frontTool, setFrontTool] = useState<"사진" | "스티커">("사진");
   const [stickerDragging, setStickerDragging] = useState(false);
-  const [stickers, setStickers] = useState<StickerDraft[]>([]);
+  const [stickers, setStickers] = useState<StickerDraft[]>(
+    initial?.stickers ?? [],
+  );
   const [activeStickerIndex, setActiveStickerIndex] = useState<number>();
   const selectedStickerIndex =
     activeStickerIndex ?? (stickers.length ? stickers.length - 1 : undefined);
@@ -158,8 +175,10 @@ export default function SharedTicketEditor({
   // 사진을 고르면 분위기를 입력하는 동안 한 장씩 미리 올려 둔다. "초안 만들기"를 누른 뒤 기다리는 시간을 줄이기 위해서다.
   // 사진마다 올리기를 기억해, 사진을 더하거나 바꿔도 그대로인 사진은 다시 올리지 않는다
   const photoUploads = useRef(new Map<string, Promise<string>>());
-  const [stage, setStage] = useState<"decorate" | "memo" | "issue">("decorate");
-  const [memoBeforeEdit, setMemoBeforeEdit] = useState("");
+  const [stage, setStage] = useState<"decorate" | "memo" | "issue">(
+    initial?.stage ?? "decorate",
+  );
+  const [memoBeforeEdit, setMemoBeforeEdit] = useState(initial?.memo ?? "");
   const [issued, setIssued] = useState<IssuedTicketResponse | null>(null);
   const [printing, setPrinting] = useState(false);
   const [printProgress] = useState(() => new Animated.Value(0));
@@ -446,11 +465,42 @@ export default function SharedTicketEditor({
       onClose();
       return;
     }
-    Alert.alert("티켓 만들기를 그만할까요?", "초안은 다시 불러올 수 없어요.", [
-      { text: "이어서 만들기", style: "cancel" },
-      { text: "나가기", style: "destructive", onPress: onClose },
-    ]);
+    Alert.alert(
+      "티켓 만들기를 그만할까요?",
+      initial
+        ? "마지막 임시저장 이후 변경한 내용은 사라져요."
+        : "초안은 다시 불러올 수 없어요.",
+      [
+        { text: "이어서 만들기", style: "cancel" },
+        { text: "나가기", style: "destructive", onPress: onClose },
+      ],
+    );
   };
+
+  const saveProgress = () =>
+    run(async () => {
+      if (!selected || issued || stage === "issue") return;
+      await saveDraft(
+        userId,
+        {
+          groupId: detail.groupId,
+          sharedTicketId: detail.sharedTicketId,
+          date: detail.ticketDate,
+          drafts,
+          selectedNo: highlightedDraft.draftNo,
+          pickedDesignId,
+          regenerationRemaining,
+          orientation,
+          mood,
+          memo,
+          memoAppearance,
+          stickers,
+          stage,
+        },
+        photos,
+      );
+      onSaved();
+    }, "임시저장하지 못했어요.");
 
   const save = () =>
     run(async () => {
@@ -479,6 +529,7 @@ export default function SharedTicketEditor({
       });
       setPrinting(true);
       setIssued(result);
+      onCompleted();
     }, "티켓을 저장하지 못했어요.");
 
   if (selected) {
@@ -521,44 +572,46 @@ export default function SharedTicketEditor({
       } else if (stage === "issue") setStage("decorate");
       else setSelected(null);
     };
+    const issuedPhotos =
+      issued && initial ? issued.photos.map((photo) => photo.url) : photos;
     const header = (
-      <View
-        style={[styles.assemblyHeader, stage === "memo" && styles.memoHeader]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={stage === "memo" && !issued ? "취소" : "뒤로가기"}
-          onPress={back}
-          disabled={busy || printing}
-          style={styles.assemblyLeft}
-        >
-          {stage === "memo" && !issued ? (
-            <Text style={styles.headerAction}>취소</Text>
-          ) : (
-            <ExpoImage source={editorBackIcon} style={styles.editorBackIcon} />
-          )}
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.assemblyTitle}>
-          {title}
-        </Text>
-        {!issued && stage !== "issue" && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setStage("issue")}
-            disabled={busy || editingUnavailable}
-            style={styles.assemblyRight}
-          >
-            <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
-          </Pressable>
-        )}
-      </View>
+      <TicketHeader
+        title={title}
+        backLabel={stage === "memo" ? "취소" : "뒤로가기"}
+        cancel={stage === "memo"}
+        onBack={back}
+        disabled={busy || printing}
+        actions={
+          !issued &&
+          stage !== "issue" && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void saveProgress()}
+                disabled={busy || editingUnavailable}
+                style={styles.actionBox}
+              >
+                <Text style={styles.headerAction}>임시저장</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setStage("issue")}
+                disabled={busy || editingUnavailable}
+                style={styles.actionBox}
+              >
+                <Text style={[styles.headerAction, styles.blueText]}>완료</Text>
+              </Pressable>
+            </>
+          )
+        }
+      />
     );
 
     if (stage === "decorate") {
       return (
         <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+          {header}
           <View style={[styles.assembly, styles.decorateHeader]}>
-            {header}
             <View style={styles.faceTabs}>
               <TicketEditorTab
                 label="앞면"
@@ -711,8 +764,8 @@ export default function SharedTicketEditor({
     if (stage === "memo") {
       return (
         <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+          {header}
           <TicketMemoEditor
-            header={header}
             designId={selected.design.designId}
             previewWidth={ticketPreviewWidth(
               selected.design.designId,
@@ -732,8 +785,8 @@ export default function SharedTicketEditor({
 
     return (
       <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+        {header}
         <ScrollView contentContainerStyle={styles.assembly}>
-          {header}
           <View style={styles.dispenserScreen}>
             <View style={[styles.dispenser, { width: dispenserWidth }]}>
               <View
@@ -777,7 +830,7 @@ export default function SharedTicketEditor({
                     <TicketRenderer
                       designId={dispenserDesignId}
                       stickers={stickers}
-                      photoUris={photos}
+                      photoUris={issuedPhotos}
                       values={values}
                       width={dispenserTicketHeight}
                       showPhotoLoading
@@ -793,7 +846,7 @@ export default function SharedTicketEditor({
                       <TicketRenderer
                         designId={dispenserDesignId}
                         stickers={stickers}
-                        photoUris={photos}
+                        photoUris={issuedPhotos}
                         values={values}
                         width={dispenserWidth}
                         showPhotoLoading
@@ -841,25 +894,16 @@ export default function SharedTicketEditor({
 
   return (
     <SafeAreaView style={styles.screen} edges={["left", "right"]}>
+      <TicketHeader
+        title={detail.ticketDate.replaceAll("-", ".")}
+        backLabel="공동 티켓으로 돌아가기"
+        disabled={busy}
+        onBack={closeEditor}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="공동 티켓으로 돌아가기"
-            disabled={busy}
-            hitSlop={8}
-            onPress={closeEditor}
-            style={styles.backButton}
-          >
-            <Text style={styles.backIcon}>‹</Text>
-          </Pressable>
-          <Text style={styles.date}>
-            {detail.ticketDate.replaceAll("-", ".")}
-          </Text>
-        </View>
         <Text accessibilityRole="header" style={styles.heading}>
           내 티켓 만들기
         </Text>
@@ -1162,29 +1206,7 @@ const styles = StyleSheet.create({
   decorateHeader: { paddingBottom: 0 },
   decorateTools: { flex: 1, paddingTop: 16 },
   stickerTools: { gap: 8, paddingTop: 8, paddingBottom: 12 },
-  memoHeader: { marginHorizontal: 24 },
-  editorBackIcon: { marginLeft: 8, width: 7.8, height: 13.8 },
-  assemblyHeader: {
-    height: 54,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  assemblyTitle: { color: "#282B33", fontSize: 16, fontWeight: "500" },
-  assemblyLeft: {
-    position: "absolute",
-    left: 0,
-    minWidth: 40,
-    height: 44,
-    justifyContent: "center",
-  },
-  assemblyRight: {
-    position: "absolute",
-    right: 0,
-    minWidth: 40,
-    height: 44,
-    justifyContent: "center",
-    alignItems: "flex-end",
-  },
+  actionBox: { height: 44, justifyContent: "center" },
   headerAction: { color: "#282B33", fontSize: 14, fontWeight: "500" },
   blueText: { color: BRAND_PRIMARY },
   faceTabs: {
@@ -1272,23 +1294,12 @@ const styles = StyleSheet.create({
   },
   issueCompleteButton: { minWidth: 167 },
   issueButtonPending: { opacity: 0.5 },
-  content: { paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
-  header: {
-    height: 48,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
+  content: {
+    paddingTop: 20,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 14,
   },
-  backButton: {
-    position: "absolute",
-    left: 0,
-    height: 44,
-    minWidth: 40,
-    justifyContent: "center",
-    zIndex: 1,
-  },
-  backIcon: { color: ink, fontSize: 27 },
-  date: { color: ink, fontSize: 15, fontWeight: "600" },
   heading: { color: ink, fontSize: 16, fontWeight: "600" },
   progress: { flexDirection: "row", gap: 8 },
   progressSegment: {

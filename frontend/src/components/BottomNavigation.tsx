@@ -1,6 +1,9 @@
 import { Canvas, Path } from "@shopify/react-native-skia";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+export const groupTicketPath =
+  "M4 5 H20 Q22 5 22 7 V9.5 A2.5 2.5 0 0 0 22 14.5 V17 Q22 19 20 19 H4 Q2 19 2 17 V14.5 A2.5 2.5 0 0 0 2 9.5 V7 Q2 5 4 5 Z M9 8 V9 M9 11.5 V12.5 M9 15 V16";
+
 const tabs = [
   {
     key: "home",
@@ -10,7 +13,7 @@ const tabs = [
   {
     key: "group",
     label: "그룹",
-    path: "M4 5 H20 Q22 5 22 7 V9.5 A2.5 2.5 0 0 0 22 14.5 V17 Q22 19 20 19 H4 Q2 19 2 17 V14.5 A2.5 2.5 0 0 0 2 9.5 V7 Q2 5 4 5 Z M9 8 V9 M9 11.5 V12.5 M9 15 V16",
+    path: groupTicketPath,
   },
   {
     key: "store",
