@@ -3,6 +3,7 @@ import { Canvas, Path } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -55,7 +56,12 @@ export function DraftButton({
 }
 
 type Entry = { draft: SavedDraft; groupName: string };
-type Props = { userId: number; width: number; onOpen: (id: number) => void };
+type Props = {
+  userId: number;
+  width: number;
+  onOpen: (id: number) => void;
+  onDelete: (id: number) => void;
+};
 type Preview = { ticket: RestoredDraft; values: TicketTextValues };
 
 async function preview(userId: number, draft: SavedDraft): Promise<Preview> {
@@ -71,7 +77,13 @@ async function preview(userId: number, draft: SavedDraft): Promise<Preview> {
   };
 }
 
-function DraftCard({ entry, userId, width, onOpen }: Props & { entry: Entry }) {
+function DraftCard({
+  entry,
+  userId,
+  width,
+  onOpen,
+  onDelete,
+}: Props & { entry: Entry }) {
   const { draft, groupName } = entry;
   const [item, setItem] = useState<Preview | null>();
   useEffect(() => {
@@ -89,45 +101,65 @@ function DraftCard({ entry, userId, width, onOpen }: Props & { entry: Entry }) {
     };
   }, [draft, userId]);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${groupName} ${draft.date} 임시저장 이어서 만들기`}
-      onPress={() => onOpen(draft.sharedTicketId)}
-      style={({ pressed }) => [
-        styles.card,
-        { width, opacity: pressed ? 0.7 : 1 },
-      ]}
-    >
-      <View style={styles.row}>
-        <Text style={styles.name} numberOfLines={1}>
-          {groupName}
-        </Text>
-        <Text style={styles.date}>{draft.date.replaceAll("-", ".")}</Text>
-      </View>
-      <View style={styles.ticket}>
-        {item ? (
-          <TicketRenderer
-            width={width}
-            lieDown
-            showPhotoLoading
-            designId={item.ticket.selected.design.designId}
-            photoUris={item.ticket.photos}
-            stickers={item.ticket.stickers}
-            values={item.values}
-          />
-        ) : item === null ? (
-          <Text style={styles.date}>미리보기를 불러오지 못했어요</Text>
-        ) : (
-          <ActivityIndicator color={BRAND_PRIMARY} />
-        )}
-      </View>
-      <View style={styles.row}>
-        <Text style={styles.date}>
-          {draft.stage === "memo" ? "뒷면 메모" : "앞면 꾸미기"}
-        </Text>
-        <Text style={styles.resume}>이어서 만들기 ›</Text>
-      </View>
-    </Pressable>
+    <View style={[styles.card, { width }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${groupName} ${draft.date} 임시저장 이어서 만들기`}
+        onPress={() => onOpen(draft.sharedTicketId)}
+        style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
+      >
+        <View style={styles.row}>
+          <Text style={styles.name} numberOfLines={1}>
+            {groupName}
+          </Text>
+          <Text style={styles.date}>{draft.date.replaceAll("-", ".")}</Text>
+        </View>
+        <View style={styles.ticket}>
+          {item ? (
+            <TicketRenderer
+              width={width}
+              lieDown
+              showPhotoLoading
+              designId={item.ticket.selected.design.designId}
+              photoUris={item.ticket.photos}
+              stickers={item.ticket.stickers}
+              values={item.values}
+            />
+          ) : item === null ? (
+            <Text style={styles.date}>미리보기를 불러오지 못했어요</Text>
+          ) : (
+            <ActivityIndicator color={BRAND_PRIMARY} />
+          )}
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.date}>
+            {draft.stage === "memo" ? "뒷면 메모" : "앞면 꾸미기"}
+          </Text>
+          <Text style={styles.resume}>이어서 만들기 ›</Text>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${groupName} ${draft.date} 임시저장 삭제`}
+        onPress={() =>
+          Alert.alert(
+            "임시저장을 삭제할까요?",
+            "저장된 사진과 편집 내용도 기기에서 삭제돼요.",
+            [
+              { text: "취소", style: "cancel" },
+              {
+                text: "삭제",
+                style: "destructive",
+                onPress: () => onDelete(draft.sharedTicketId),
+              },
+            ],
+          )
+        }
+        style={({ pressed }) => [styles.delete, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={styles.deleteText}>삭제</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -209,5 +241,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: "600", color: ink, flexShrink: 1 },
   date: { fontSize: 13, color: "#686F7E" },
   resume: { fontSize: 14, fontWeight: "600", color: BRAND_PRIMARY },
+  delete: { alignSelf: "flex-end", paddingVertical: 8, paddingHorizontal: 4 },
+  deleteText: { fontSize: 14, fontWeight: "600", color: "#B54747" },
   empty: { textAlign: "center", paddingVertical: 72, color: "#686F7E" },
 });
+
