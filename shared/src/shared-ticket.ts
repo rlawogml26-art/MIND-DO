@@ -13,8 +13,6 @@ export const jointTitleSchema = z.string().trim().max(JOINT_TITLE_MAX);
 
 // 개인 티켓 뒷면 메모 (분위기 프롬프트와 다른 값)
 export const PERSONAL_TICKET_MEMO_MAX = 500;
-// 생성자 본인은 자동으로 들어가므로 따로 고를 수 있는 초대자는 정원 - 1명
-export const SHARED_TICKET_INVITEES_MAX = GROUP_MAX_MEMBERS - 1;
 
 export const SLOT_STATUS_EMPTY = "EMPTY";
 export const SLOT_STATUS_COMPLETED = "COMPLETED";
@@ -74,9 +72,10 @@ export const createSharedTicketRequestSchema = z.object({
   title: optionalTrimmedText(JOINT_TITLE_MAX),
   // 공동 쪽 글자 글꼴 (12/15). 글꼴 파일이 있는 글꼴만 고를 수 있다. 없으면 디자인 파일의 글꼴
   font: z.enum(MEMO_FONT_IDS).nullish(),
+  // 앱은 생성자 본인도 넣어 보낸다(서버가 중복을 빼고 맨 앞에 둔다). 그래서 6명 그룹에서 전원을 고르면 6개다
   inviteeIds: z
     .array(positiveIdSchema)
-    .max(SHARED_TICKET_INVITEES_MAX)
+    .max(GROUP_MAX_MEMBERS)
     .refine((ids) => new Set(ids).size === ids.length),
 });
 
