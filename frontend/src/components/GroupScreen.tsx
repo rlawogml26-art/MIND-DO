@@ -1666,11 +1666,16 @@ export default function GroupScreen({
       const group = await getGroupDetail(detail.groupId);
       if (version !== requestVersion.current) return;
       const existing = new Set(detail.slots.map((slot) => slot.userId));
+      const candidates = group.members.filter(
+        (member) => !existing.has(member.userId),
+      );
+      if (!candidates.length) {
+        Alert.alert("추가할 수 있는 멤버가 없어요.");
+        return;
+      }
       setInviteeEditor({
         sharedTicketId: detail.sharedTicketId,
-        candidates: group.members.filter(
-          (member) => !existing.has(member.userId),
-        ),
+        candidates,
         selected: [],
       });
     });
@@ -2293,7 +2298,8 @@ export default function GroupScreen({
         </ScrollView>
         {inviteeEditor?.sharedTicketId === ticketDetail.sharedTicketId && (
           <Modal transparent visible onRequestClose={closeInviteeEditor}>
-            <SafeAreaView style={styles.flex} mode="margin">
+            {/* SafeAreaView로 감싸면 목록이 비어 짧아질 때 여백 계산이 반복돼 팝업이 떨린다. 가운데 팝업이라 안전 영역이 필요 없다 */}
+            <View style={styles.flex}>
               {renderParticipantPicker({
                 members: inviteeEditor.candidates.map((member) => ({
                   id: String(member.userId),
@@ -2319,7 +2325,7 @@ export default function GroupScreen({
                 pending: inviteePending,
                 confirmDisabled: inviteeEditor.selected.length === 0,
               })}
-            </SafeAreaView>
+            </View>
           </Modal>
         )}
         {selectedTicket && (
